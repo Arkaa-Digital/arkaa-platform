@@ -1,0 +1,30 @@
+asyncapi: 3.0.0
+info:
+  title: Arkaa platform event envelope
+  version: 1.0.0
+channels: {}
+components:
+  messages:
+    PlatformEvent:
+      contentType: application/cloudevents+json
+      payload:
+        type: object
+        required: [specversion, id, source, type, time, subject, data]
+        properties:
+          specversion: {const: '1.0'}
+          id: {type: string, format: uuid}
+          source: {type: string, format: uri-reference}
+          type: {type: string, pattern: '^[a-z]+\.[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*\.v[1-9][0-9]*$'}
+          time: {type: string, format: date-time}
+          subject: {type: string}
+          data:
+            type: object
+            required: [eventId, occurredAt, tenantId, facilityId, actorId, traceId, data]
+            properties:
+              eventId: {type: string, format: uuid}
+              occurredAt: {type: string, format: date-time}
+              tenantId: {type: string, format: uuid}
+              facilityId: {type: string, format: uuid}
+              actorId: {type: string, format: uuid}
+              traceId: {type: string}
+              data: {type: object}
