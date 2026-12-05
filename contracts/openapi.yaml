@@ -1,0 +1,36 @@
+openapi: 3.1.0
+info:
+  title: Arkaa resource server security
+  version: 1.0.0
+paths: {}
+security:
+  - KeycloakBearer: []
+components:
+  securitySchemes:
+    KeycloakBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Keycloak access token signed by the configured issuer for this resource audience.
+  parameters:
+    TenantId:
+      in: header
+      name: X-Tenant-Id
+      required: true
+      description: Tenant selected in the signed tenant_id claim.
+      schema:
+        type: string
+        format: uuid
+    FacilityId:
+      in: header
+      name: X-Facility-Id
+      required: true
+      description: Facility selected in the signed facility_id claim.
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Unauthenticated:
+      description: Missing or invalid access token.
+    Forbidden:
+      description: Tenant, facility, permission or data scope denied.
