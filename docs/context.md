@@ -13,4 +13,14 @@ The shared kernel provides immutable tenant and facility contexts, UUID v7,
 typed clinical references, exact decimal money and quantity, and RFC 9457 problem
 details with stable codes. Its Maven build enforces 90% line coverage.
 
-Next: CORE-003 adds persistence auditing and tenant row-level security.
+Services using PostgreSQL import `PersistenceConfiguration` and bind a
+`PersistenceContext` before entering a transaction. JPA and JDBC share that
+transaction's tenant setting. `AuditedEntity` fills the audit metadata and JPA
+maintains the optimistic lock version.
+
+Run `ServiceMigrations.migrate` with migration credentials for each service's
+`<name>service` schema. Add migrations under `db/migration/<name>service` and
+call `enable_tenant_rls` for each tenant-owned table. Give the runtime role the
+required grants without ownership, superuser or BYPASSRLS privileges.
+
+Next: CORE-004 adds transactional event publishing.
