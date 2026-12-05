@@ -1,0 +1,56 @@
+package com.arkaa.audit.adapter.capture;
+
+import com.arkaa.audit.application.AuditEvent;
+import com.arkaa.audit.application.AuditEventSink;
+import com.arkaa.kernel.domain.UuidV7;
+import com.arkaa.platform.persistence.PersistenceContext;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+public class AuditCapture {
+  private static final Pattern SENSITIVE =
+      Pattern.compile("aadhaar|password|passcode|otp|pannumber|pancard|passport|secret|token");
+
+  private final UuidV7 ids = new UuidV7();
+  private final AuditEventSink sink;
+
+  public AuditCapture(AuditEventSink sink) {
+    this.sink = sink;
+  }
+
+  public void record(
+      String action,
+      AuditSubject subject,
+      Map<String, String> before,
+      Map<String, String> after,
+      String reason) {
+    var context = PersistenceContext.require();
+    sink.publish(
+        new AuditEvent(
+            ids.generate(),
+            context.tenant().tenantId(),
+            context.actorId(),
+            Instant.now(),
+            subject.auditModule(),
+            subject.auditEntityType(),
+            subject.auditEntityId(),
+            action,
+            mask(before),
+            mask(after),
+            reason));
+  }
+
+  private static Map<String, String> mask(Map<String, String> fields) {
+    var masked = new HashMap<String, String>();
+    fields.forEach((field, value) -> {
+      var normalized = field.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+      masked.put(
+          field,
+          normalized.equals("pan") || SENSITIVE.matcher(normalized).find() ? "changed" : value);
+    });
+    return masked;
+  }
+}
