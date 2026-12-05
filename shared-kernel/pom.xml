@@ -4,4 +4,32 @@
     <groupId>com.arkaa</groupId><artifactId>arkaa-platform</artifactId><version>0.1.0-SNAPSHOT</version>
   </parent>
   <artifactId>shared-kernel</artifactId>
+  <dependencies>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope>
+    </dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.jacoco</groupId>
+        <artifactId>jacoco-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>domain-coverage</id>
+            <configuration>
+              <rules combine.self="override">
+                <rule>
+                  <element>BUNDLE</element>
+                  <limits>
+                    <limit><counter>LINE</counter><minimum>0.90</minimum></limit>
+                  </limits>
+                </rule>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
 </project>
