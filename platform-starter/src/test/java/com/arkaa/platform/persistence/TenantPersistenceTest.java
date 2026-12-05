@@ -38,6 +38,7 @@ class TenantPersistenceTest extends PostgresTestBase {
       var factory = entityManagerFactory(app);
       try {
         var manager = new PersistenceConfiguration().transactionManager(factory.getObject());
+        manager.afterPropertiesSet();
         var transactions = new TransactionTemplate(manager);
         var em = SharedEntityManagerCreator.createSharedEntityManager(factory.getObject());
         var sql = new JdbcTemplate(app);

@@ -16,9 +16,14 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 public class PersistenceConfiguration {
   @Bean
   public JpaTransactionManager transactionManager(EntityManagerFactory factory) {
-    var manager = new JpaTransactionManager(factory);
-    manager.setJpaDialect(new TenantJpaDialect());
-    return manager;
+    return new JpaTransactionManager(factory) {
+      @Override
+      public void afterPropertiesSet() {
+        super.afterPropertiesSet();
+        // The factory's default dialect is applied during initialization.
+        setJpaDialect(new TenantJpaDialect());
+      }
+    };
   }
 
   private static final class TenantJpaDialect extends HibernateJpaDialect {
