@@ -91,4 +91,9 @@ tenant and platform-default order. Migrate `configurationservice` and grant runt
 read access. Use `ConfigurationStore` in a tenant transaction with trusted scope
 IDs. On entity writes, pass required-rule and option lookups to `ExtValidator`.
 
+The workflow module validates pipeline definitions and checks named connector
+permissions against the supplied tenant directory. Dry runs evaluate sample
+and reference rows without invoking connectors. Immutable uploads and
+publication are tracked by CORE-016.
+
 Next: see issues labelled `status:ready`.
