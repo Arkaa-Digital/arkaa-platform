@@ -30,6 +30,7 @@
     <module>services/encounter</module>
     <module>services/gateway</module>
     <module>apps/compact</module>
+    <module>architecture-tests</module>
   </modules>
 
   <properties>
@@ -89,6 +90,17 @@
         </executions>
       </plugin>
       <plugin>
+        <groupId>com.github.spotbugs</groupId>
+        <artifactId>spotbugs-maven-plugin</artifactId>
+        <version>4.10.5.0</version>
+        <configuration>
+          <excludeBugsFile>${maven.multiModuleProjectDirectory}/config/static-analysis-baseline.xml</excludeBugsFile>
+        </configuration>
+        <executions>
+          <execution><goals><goal>check</goal></goals></execution>
+        </executions>
+      </plugin>
+      <plugin>
         <groupId>org.jacoco</groupId>
         <artifactId>jacoco-maven-plugin</artifactId>
         <version>0.8.16</version>
@@ -98,8 +110,13 @@
             <goals><goal>prepare-agent</goal></goals>
           </execution>
           <execution>
+            <id>coverage-report</id>
+            <phase>prepare-package</phase>
+            <goals><goal>report</goal></goals>
+          </execution>
+          <execution>
             <id>domain-coverage</id>
-            <goals><goal>report</goal><goal>check</goal></goals>
+            <goals><goal>check</goal></goals>
             <configuration>
               <rules>
                 <rule>

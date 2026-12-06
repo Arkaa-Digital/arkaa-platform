@@ -7,5 +7,9 @@
     <module name="AvoidStarImport"/>
     <module name="EmptyStatement"/>
     <module name="UnusedImports"/>
+    <module name="PackageName">
+      <property name="format" value="^com\.arkaa(\.[a-z][a-z0-9]*)+$"/>
+    </module>
+    <module name="TypeName"/>
   </module>
 </module>

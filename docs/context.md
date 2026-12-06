@@ -3,7 +3,9 @@
 Phase 0 starts with a Java 25 and Spring Boot 4 Maven reactor. It contains the
 Arkaa BOM, shared kernel, platform starter, service placeholders and a runnable
 compact application. Run `./mvnw verify` from the repository root with a Java 25
-JDK to exercise formatting, style, architecture and domain coverage gates.
+JDK to run static analysis, check the domain layer, and generate coverage reports.
+Register new services as test dependencies in `architecture-tests/pom.xml` so
+the domain rule includes their classes.
 
 The file module provides `initiate`, `complete` and `download`, versioned
 object storage and scanning adapters, and tenant-scoped `file_store`
@@ -14,11 +16,14 @@ and 60 seconds respectively. The `fil.file.available.v1` and
 `fil.file.quarantined.v1` events, pending cleanup after 24 hours, and deriving
 `retain_until` are follow-up work.
 
-Pull requests use the shared Java 25 workflow to verify, test and build the
-reactor. Pushes to main and version tags also publish the compact application
-image and scan it by digest. Version tags publish a release after the scan
-passes. The scheduled dependency check runs when the repository has an
-`NVD_API_KEY` secret.
+Pull requests verify the reactor, publish coverage and test reports, and scan
+the dependency inventory. A changed module with executable code must reach
+70% line coverage. At the introduction of this gate, the compact application
+covered 1 of 3 lines and the audit service covered 91 of 133. Those modules
+must reach the floor when changed. Pushes to main and version tags publish and
+scan the compact application image by digest. Version tags publish a release
+after the scan passes. The scheduled dependency check runs when the repository
+has an `NVD_API_KEY` secret.
 
 The shared kernel provides immutable tenant and facility contexts, UUID v7,
 typed clinical references, exact decimal money and quantity, and RFC 9457 problem

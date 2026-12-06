@@ -7,5 +7,6 @@
 !platform-starter/
 !services/
 !apps/
+!architecture-tests/
 !config/
 **/target/
