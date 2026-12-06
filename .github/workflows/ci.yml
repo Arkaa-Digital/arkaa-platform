@@ -37,3 +37,45 @@ jobs:
     permissions:
       contents: write
     uses: Arkaa-Digital/arkaa-deploy/.github/workflows/release.yml@20810f1e1ecea60b5ca7f05dca9a0e09081d56fa
+
+  pull-request-quality:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Generate coverage and dependency inventory
+        id: inventory
+        run: ./mvnw -B package org.cyclonedx:cyclonedx-maven-plugin:2.9.3:makeAggregateBom
+      - name: Check changed module coverage
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_*.py'
+          python3 scripts/changed_coverage.py "$BASE_SHA"
+      - name: Publish coverage and test reports
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: quality-reports
+          path: |
+            **/target/site/jacoco/**
+            **/target/surefire-reports/TEST-*.xml
+      - name: Scan application dependencies
+        if: ${{ !cancelled() && steps.inventory.outcome == 'success' }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          scan-type: sbom
+          scan-ref: target/bom.json
+          severity: HIGH,CRITICAL
+          exit-code: '1'
