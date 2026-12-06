@@ -1,18 +1,26 @@
 package com.arkaa.configuration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arkaa.configuration.adapter.out.persistence.ConfigurationStore;
+import com.arkaa.configuration.adapter.out.persistence.GlobalIndicatorStore;
 import com.arkaa.configuration.application.ExtValidator;
+import com.arkaa.kernel.domain.TenantContext;
+import com.arkaa.platform.persistence.PersistenceContext;
 import com.arkaa.platform.persistence.ServiceMigrations;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -41,6 +49,8 @@ class ConfigurationTest {
     jdbc.execute("grant usage on schema configurationservice to configuration_runtime");
     jdbc.execute(
         "grant select on all tables in schema configurationservice to configuration_runtime");
+    jdbc.execute(
+        "grant insert, update on configurationservice.global_indicator_label to configuration_runtime");
     jdbc.update(
         """
         insert into configurationservice.config_key_master
@@ -112,6 +122,105 @@ class ConfigurationTest {
     }
   }
 
+  @Test
+  void seedsEveryIndicatorAndKeepsSampleValuesOutOfProduction() throws Exception {
+    var jdbc = new JdbcTemplate(SOURCE);
+    var expected =
+        java.util.stream.IntStream.rangeClosed(1, 41)
+            .mapToObj(number -> "GI-%04d".formatted(number))
+            .toList();
+    assertEquals(
+        expected,
+        jdbc.queryForList(
+            "select indicator_code from configurationservice.global_indicator order by indicator_code",
+            String.class));
+    try (var connection = SOURCE.getConnection()) {
+      connection.setAutoCommit(false);
+      var runtime = runtime(connection, TENANT);
+      inTenant(
+          TENANT,
+          () -> {
+            assertTrue(indicators(runtime, false).lookup("GI-0001").isEmpty());
+            var bloodGroups = indicators(runtime, true).lookup("GI-0001");
+            assertEquals("A+", bloodGroups.getFirst().label());
+            assertTrue(bloodGroups.stream().allMatch(option -> option.demoOnly()));
+            assertTrue(
+                indicators(runtime, true).lookup("GI-0008").stream()
+                    .noneMatch(option -> option.label().equals("...")));
+          });
+    }
+  }
+
+  @Test
+  void scopesLabelOverridesToTheTenantAndCachesReadOnlyResults() throws Exception {
+    try (var connection = SOURCE.getConnection()) {
+      connection.setAutoCommit(false);
+      var runtime = runtime(connection, TENANT);
+      var catalogue = indicators(runtime, true);
+      inTenant(
+          TENANT,
+          () -> {
+            var original = catalogue.lookup("GI-0001").getFirst();
+            assertTrue(catalogue.overrideLabel("GI-0001", original.code(), "Example label"));
+            var renamed = catalogue.lookup("GI-0001").getFirst();
+            assertEquals(original.code(), renamed.code());
+            assertEquals(original.value(), renamed.value());
+            assertEquals("Example label", renamed.label());
+            assertTrue(!catalogue.overrideLabel("GI-0002", original.code(), "Wrong indicator"));
+          });
+      connection.commit();
+      runtime(connection, TENANT);
+      TransactionSynchronizationManager.setCurrentTransactionReadOnly(true);
+      try {
+        inTenant(
+            TENANT,
+            () -> {
+              var first = catalogue.lookup("GI-0001");
+              assertEquals("Example label", first.getFirst().label());
+              assertSame(first, catalogue.lookup("GI-0001"));
+            });
+        UUID otherTenant = UUID.randomUUID();
+        runtime(connection, otherTenant);
+        inTenant(
+            otherTenant,
+            () -> {
+              assertEquals("A+", catalogue.lookup("GI-0001").getFirst().label());
+            });
+      } finally {
+        TransactionSynchronizationManager.setCurrentTransactionReadOnly(false);
+      }
+    }
+  }
+
+  @Test
+  void deprecationHidesTheOptionWithoutDeletingHistory() throws Exception {
+    var administrator = new JdbcTemplate(SOURCE);
+    var catalogue = indicators(administrator, true);
+    inTenant(
+        TENANT,
+        () -> {
+          var code = catalogue.lookup("GI-0002").getFirst().code();
+          assertTrue(catalogue.deprecate(code));
+          assertTrue(!catalogue.deprecate(code));
+          assertTrue(
+              catalogue.lookup("GI-0002").stream().noneMatch(option -> option.code().equals(code)));
+          assertEquals(
+              Boolean.TRUE,
+              administrator.queryForObject(
+                  "select is_deprecated from configurationservice.global_indicator_detail where detail_code = ?",
+                  Boolean.class,
+                  code));
+        });
+  }
+
+  private static void inTenant(UUID tenant, Runnable action) {
+    PersistenceContext.run(new TenantContext(tenant), DEPARTMENT, action);
+  }
+
+  private static GlobalIndicatorStore indicators(JdbcTemplate jdbc, boolean demo) {
+    return new GlobalIndicatorStore(jdbc, Clock.fixed(NOW, ZoneOffset.UTC), demo);
+  }
+
   private static int errors(ExtValidator validator, String entity, String payload) {
     return validator
         .validate(entity, JSON.readTree(payload), "true"::equals, (code, value) -> false)
@@ -119,10 +228,14 @@ class ConfigurationTest {
   }
 
   private static ConfigurationStore store(java.sql.Connection connection, UUID tenant) {
+    return new ConfigurationStore(runtime(connection, tenant));
+  }
+
+  private static JdbcTemplate runtime(java.sql.Connection connection, UUID tenant) {
     var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
     jdbc.execute("set local role configuration_runtime");
     jdbc.queryForObject(
         "select set_config('app.tenant_id', ?, true)", String.class, tenant.toString());
-    return new ConfigurationStore(jdbc);
+    return jdbc;
   }
 }
