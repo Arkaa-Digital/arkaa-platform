@@ -13,11 +13,15 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.utility.DockerImageName;
 
 class GatewayPolicyTest {
   private static final UUID TENANT = UUID.randomUUID();
@@ -145,6 +149,28 @@ class GatewayPolicyTest {
     ingress.addHeader("X-Forwarded-For", "192.0.2.10,192.0.2.20");
     assertEquals(400, exchange(ingress, key -> 1L).getStatus());
     assertEquals(403, exchange(request(path, "shared.test", "192.0.2.10"), key -> 1L).getStatus());
+  }
+
+  @Test
+  void distributedCounterSharesIncrementsAndSetsAnExpiry() {
+    try (var store =
+        new GenericContainer<>(DockerImageName.parse("valkey/valkey:8-alpine"))
+            .withExposedPorts(6379)) {
+      store.start();
+      var connection = new LettuceConnectionFactory(store.getHost(), store.getMappedPort(6379));
+      connection.afterPropertiesSet();
+      try {
+        var first = new StringRedisTemplate(connection);
+        var second = new StringRedisTemplate(connection);
+        assertEquals(1L, GatewayApplication.counter(first).increment("example:one"));
+        assertEquals(2L, GatewayApplication.counter(second).increment("example:one"));
+        assertEquals(1L, GatewayApplication.counter(second).increment("example:two"));
+        var ttl = first.getExpire("example:one");
+        assertTrue(ttl > 0 && ttl <= 60);
+      } finally {
+        connection.destroy();
+      }
+    }
   }
 
   private MockHttpServletResponse exchange(
