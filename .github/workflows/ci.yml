@@ -14,6 +14,13 @@ jobs:
       contents: read
     uses: Arkaa-Digital/arkaa-deploy/.github/workflows/java-build.yml@20810f1e1ecea60b5ca7f05dca9a0e09081d56fa
 
+  image-check:
+    needs: verify
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: Arkaa-Digital/arkaa-deploy/.github/workflows/image-check.yml@0fd0daae5f621096bafcdbe5949138daf760a7bb
+
   image:
     needs: verify
     if: github.event_name == 'push'
