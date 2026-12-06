@@ -14,8 +14,10 @@ and 60 seconds respectively. The `fil.file.available.v1` and
 `fil.file.quarantined.v1` events, pending cleanup after 24 hours, and deriving
 `retain_until` are follow-up work.
 
-Pull requests build and test the reactor, publish the test results and scan the
-Maven SBOM with Trivy. The scheduled OWASP check runs when the repository has an
+Pull requests use the shared Java 25 workflow to verify, test and build the
+reactor. Pushes to main and version tags also publish the compact application
+image and scan it by digest. Version tags publish a release after the scan
+passes. The scheduled dependency check runs when the repository has an
 `NVD_API_KEY` secret.
 
 The shared kernel provides immutable tenant and facility contexts, UUID v7,

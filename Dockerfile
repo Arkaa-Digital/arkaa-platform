@@ -1,0 +1,11 @@
+FROM eclipse-temurin:25-jdk-alpine AS build
+WORKDIR /src
+COPY . .
+RUN ./mvnw --batch-mode -pl apps/compact -am -DskipTests package
+
+FROM eclipse-temurin:25-jre-alpine
+WORKDIR /app
+COPY --from=build /src/apps/compact/target/compact-*.jar app.jar
+USER 10001:10001
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]
