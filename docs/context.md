@@ -21,7 +21,9 @@ the dependency inventory. A changed module with executable code must reach
 70% line coverage. At the introduction of this gate, the compact application
 covered 1 of 3 lines and the audit service covered 91 of 133. Those modules
 must reach the floor when changed. Pushes to main and version tags publish and
-scan the compact application image by digest. Version tags publish a release
+scan the compact application image by digest. The runtime stage applies
+Alpine security updates at build time (`apk upgrade --no-cache`) and runs as
+`10001:10001`; `scripts/test_dockerfile.py` guards both. Version tags publish a release
 after the scan passes. The scheduled dependency check runs when the repository
 has an `NVD_API_KEY` secret.
 
