@@ -90,6 +90,19 @@ The configuration module resolves effective settings in department, facility,
 tenant and platform-default order. Migrate `configurationservice` and grant runtime
 read access. Use `ConfigurationStore` in a tenant transaction with trusted scope
 IDs. On entity writes, pass required-rule and option lookups to `ExtValidator`.
+`GlobalIndicatorLookup` serves selectable values with tenant display overrides.
+Use a read-only tenant transaction for the five-minute cache. Phase 0 detail
+seeds are demo-only. Enable them explicitly for demo environments.
+Grant the runtime read access to both catalog tables and read/insert/update on
+`global_indicator_label`. Use the catalog owner to deprecate details. The
+runtime can override display text within its tenant and historical codes are
+retained after deprecation. CORE-010 records the Phase 0 schema decisions and
+the data dictionary follow-up.
+
+The gateway module contains tenant routing checks, trace propagation and
+request limit policy. The runnable routes and shared counter are tracked
+by CORE-022. A trusted ingress must overwrite forwarded host and address
+headers with single authoritative values.
 
 The document module publishes versioned templates and records generated PDFs.
 Import `DocumentConfiguration` with the platform persistence and resource server,
