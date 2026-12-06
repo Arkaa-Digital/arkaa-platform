@@ -20,11 +20,14 @@ CREATE TABLE tenant_master (
     created_by uuid NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT now(),
     updated_by uuid NOT NULL,
-    version integer NOT NULL DEFAULT 0
+    version bigint NOT NULL DEFAULT 0,
+    deleted_at timestamptz,
+    deleted_by uuid,
+    CONSTRAINT ck_tenant_master__deleted_consistency CHECK ((deleted_at IS NULL) = (deleted_by IS NULL))
 );
 ALTER TABLE tenant_master ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tenant_master FORCE ROW LEVEL SECURITY;
-CREATE POLICY tenant_profile ON tenant_master
+CREATE POLICY rls_tenant_master__tenant_isolation ON tenant_master
   USING (id = nullif(current_setting('app.tenant_id', true), '')::uuid)
   WITH CHECK (id = nullif(current_setting('app.tenant_id', true), '')::uuid);
 
@@ -52,12 +55,20 @@ CREATE TABLE facility_master (
     created_by uuid NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT now(),
     updated_by uuid NOT NULL,
-    version integer NOT NULL DEFAULT 0,
+    version bigint NOT NULL DEFAULT 0,
     deleted_at timestamptz,
     deleted_by uuid,
+    CONSTRAINT ck_facility_master__deleted_consistency CHECK ((deleted_at IS NULL) = (deleted_by IS NULL)),
     request_key varchar(128) NOT NULL,
     request_hash char(64) NOT NULL,
     UNIQUE (tenant_id, code),
     UNIQUE (tenant_id, request_key)
 );
-SELECT enable_tenant_rls('facility_master');
+ALTER TABLE facility_master ENABLE ROW LEVEL SECURITY;
+ALTER TABLE facility_master FORCE ROW LEVEL SECURITY;
+CREATE POLICY rls_facility_master__tenant_isolation ON facility_master
+  USING (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+  WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+
+COMMENT ON TABLE tenant_master IS 'Tenant profile and lifecycle record.';
+COMMENT ON TABLE facility_master IS 'Tenant facilities with address and operational status.';

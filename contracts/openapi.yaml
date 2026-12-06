@@ -233,7 +233,7 @@ components:
             id: {type: string, format: uuid}
             status: {enum: [ACTIVE, INACTIVE]}
             inactiveFrom: {type: [string, 'null'], format: date}
-            version: {type: integer}
+            version: {type: integer, format: int64}
     FacilityInput:
       type: object
       required: [code, name, type, address, stateCode, timezone]
@@ -324,7 +324,7 @@ components:
                 required: [code, version]
                 properties:
                   code: {type: string}
-                  version: {type: integer}
+                  version: {type: integer, format: int64}
   requestBodies:
     FacilityInput:
       required: true

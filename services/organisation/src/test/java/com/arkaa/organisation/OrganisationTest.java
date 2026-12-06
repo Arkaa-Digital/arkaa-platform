@@ -76,17 +76,17 @@ class OrganisationTest {
     source.setURL(DATABASE.getJdbcUrl());
     source.setUser(DATABASE.getUsername());
     source.setPassword(DATABASE.getPassword());
-    ServiceMigrations.migrate(source, "organisationservice");
+    ServiceMigrations.migrate(source, "organisation_service");
     var admin = new JdbcTemplate(source);
     admin.execute("create role org_runtime login password 'synthetic'");
-    admin.execute("grant usage on schema organisationservice to org_runtime");
+    admin.execute("grant usage on schema organisation_service to org_runtime");
     admin.execute(
-        "grant select, insert, update on all tables in schema organisationservice to org_runtime");
-    admin.execute("grant usage on all sequences in schema organisationservice to org_runtime");
+        "grant select, insert, update on all tables in schema organisation_service to org_runtime");
+    admin.execute("grant usage on all sequences in schema organisation_service to org_runtime");
     for (UUID id : new UUID[] {TENANT, ANOTHER}) {
       admin.update(
           """
-          insert into organisationservice.tenant_master
+          insert into organisation_service.tenant_master
             (id, code, legal_name, display_name, slug, tenant_type, country_code, currency_code,
              default_timezone, plan_tier, deployment_profile, data_region, contract_start, primary_contact,
              status, created_by, updated_by)
@@ -209,7 +209,7 @@ class OrganisationTest {
       assertEquals(
           3,
           owner.queryForObject(
-              "select count(*) from organisationservice.outbox_event", Integer.class));
+              "select count(*) from organisation_service.outbox_event", Integer.class));
     }
   }
 

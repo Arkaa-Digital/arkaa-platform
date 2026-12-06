@@ -136,10 +136,10 @@ public class OrganisationController {
     return problem(HttpStatus.BAD_REQUEST, failure.code(), failure.getMessage()).getBody();
   }
 
-  private static int version(String match) {
-    if (match.matches("\"[0-9]{1,10}\"")) {
+  private static long version(String match) {
+    if (match.matches("\"[0-9]{1,19}\"")) {
       try {
-        return Integer.parseInt(match.substring(1, match.length() - 1));
+        return Long.parseLong(match.substring(1, match.length() - 1));
       } catch (NumberFormatException ignored) {
         // Values outside the version range are invalid.
       }
@@ -147,7 +147,7 @@ public class OrganisationController {
     throw problem(HttpStatus.BAD_REQUEST, "INVALID-VERSION", "A quoted record version is required");
   }
 
-  private static String tag(int version) {
+  private static String tag(long version) {
     return "\"" + version + "\"";
   }
 
@@ -161,7 +161,7 @@ public class OrganisationController {
     return new ErrorResponseException(status, body, null);
   }
 
-  public record ProfileView(String code, @JsonUnwrapped ProfileInput fields, int version) {
+  public record ProfileView(String code, @JsonUnwrapped ProfileInput fields, long version) {
     static ProfileView of(Profile profile) {
       return new ProfileView(profile.code(), profile.fields(), profile.version());
     }
@@ -172,7 +172,7 @@ public class OrganisationController {
       @JsonUnwrapped FacilityInput fields,
       String status,
       LocalDate inactiveFrom,
-      int version) {
+      long version) {
     static FacilityView of(Facility facility) {
       return new FacilityView(
           facility.id(),

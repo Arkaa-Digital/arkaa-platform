@@ -17,7 +17,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 public final class OrganisationStore implements Organisation {
-  private static final String FACILITY = "organisationservice.facility_master";
+  private static final String FACILITY = "organisation_service.facility_master";
   private static final String PROFILE_COLUMNS =
       "code, legal_name, display_name, primary_contact, version";
   private static final String FACILITY_COLUMNS =
@@ -33,7 +33,7 @@ public final class OrganisationStore implements Organisation {
   public Optional<Profile> profile() {
     return jdbc
         .query(
-            "SELECT " + PROFILE_COLUMNS + " FROM organisationservice.tenant_master WHERE id = ?",
+            "SELECT " + PROFILE_COLUMNS + " FROM organisation_service.tenant_master WHERE id = ?",
             profileRow(),
             scope().tenant().tenantId())
         .stream()
@@ -41,11 +41,11 @@ public final class OrganisationStore implements Organisation {
   }
 
   @Override
-  public Optional<Profile> updateProfile(ProfileInput input, int expectedVersion) {
+  public Optional<Profile> updateProfile(ProfileInput input, long expectedVersion) {
     return jdbc
         .query(
             """
-            UPDATE organisationservice.tenant_master SET legal_name = ?, display_name = ?,
+            UPDATE organisation_service.tenant_master SET legal_name = ?, display_name = ?,
             primary_contact = ?::jsonb, updated_by = ?, updated_at = now(), version = version + 1
             WHERE id = ? AND version = ? RETURNING
             """
@@ -105,7 +105,7 @@ public final class OrganisationStore implements Organisation {
     var inserted =
         jdbc.query(
             """
-            INSERT INTO organisationservice.facility_master
+            INSERT INTO organisation_service.facility_master
               (id, tenant_id, code, name, facility_type, address, state_code, timezone, gstin,
                created_by, updated_by, request_key, request_hash)
             VALUES (?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?)
@@ -145,12 +145,12 @@ public final class OrganisationStore implements Organisation {
   }
 
   @Override
-  public Optional<Facility> update(UUID id, FacilityInput input, int expectedVersion) {
+  public Optional<Facility> update(UUID id, FacilityInput input, long expectedVersion) {
     var result =
         jdbc
             .query(
                 """
-                UPDATE organisationservice.facility_master SET name = ?, facility_type = ?, address = ?::jsonb,
+                UPDATE organisation_service.facility_master SET name = ?, facility_type = ?, address = ?::jsonb,
                   state_code = ?, timezone = ?, gstin = ?, updated_by = ?, updated_at = now(), version = version + 1
                 WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL AND status = 'ACTIVE' AND version = ? AND code = ? RETURNING
                 """
@@ -183,7 +183,7 @@ public final class OrganisationStore implements Organisation {
     var changed =
         jdbc.query(
             """
-            UPDATE organisationservice.facility_master SET status = 'INACTIVE', inactive_from = ?,
+            UPDATE organisation_service.facility_master SET status = 'INACTIVE', inactive_from = ?,
               updated_by = ?, updated_at = now(), version = version + 1
             WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL AND status = 'ACTIVE'
               AND ? <= (now() AT TIME ZONE timezone)::date
@@ -211,7 +211,7 @@ public final class OrganisationStore implements Organisation {
                 row.getString(2),
                 row.getString(3),
                 json.readValue(row.getString(4), new TypeReference<Map<String, Object>>() {})),
-            row.getInt(5));
+            row.getLong(5));
   }
 
   private RowMapper<Facility> facilityRow() {
@@ -228,7 +228,7 @@ public final class OrganisationStore implements Organisation {
                 row.getString(8)),
             row.getString(9),
             row.getObject(10, LocalDate.class),
-            row.getInt(11));
+            row.getLong(11));
   }
 
   private String hash(FacilityInput input) {

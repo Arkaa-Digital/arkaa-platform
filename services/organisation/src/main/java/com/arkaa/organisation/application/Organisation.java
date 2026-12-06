@@ -10,7 +10,7 @@ import java.util.UUID;
 public interface Organisation {
   Optional<Profile> profile();
 
-  Optional<Profile> updateProfile(ProfileInput input, int expectedVersion);
+  Optional<Profile> updateProfile(ProfileInput input, long expectedVersion);
 
   List<Facility> search(String term, String cursor);
 
@@ -18,7 +18,7 @@ public interface Organisation {
 
   Facility create(UUID id, FacilityInput input, String requestKey);
 
-  Optional<Facility> update(UUID id, FacilityInput input, int expectedVersion);
+  Optional<Facility> update(UUID id, FacilityInput input, long expectedVersion);
 
   Optional<DeactivationResult> deactivate(UUID id, LocalDate effectiveDate);
 
@@ -35,7 +35,7 @@ public interface Organisation {
     }
   }
 
-  record Profile(String code, ProfileInput fields, int version) {}
+  record Profile(String code, ProfileInput fields, long version) {}
 
   record FacilityInput(
       String code,
@@ -56,7 +56,7 @@ public interface Organisation {
   }
 
   record Facility(
-      UUID id, FacilityInput fields, String status, LocalDate inactiveFrom, int version) {}
+      UUID id, FacilityInput fields, String status, LocalDate inactiveFrom, long version) {}
 
   final class Conflict extends RuntimeException {
     public Conflict(String message) {

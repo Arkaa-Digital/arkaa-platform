@@ -42,7 +42,7 @@ public class OrganisationAdministration {
   }
 
   @Transactional
-  public Optional<Profile> updateProfile(ProfileInput input, int version) {
+  public Optional<Profile> updateProfile(ProfileInput input, long version) {
     if (!valid(input.legalName(), 200)
         || !valid(input.displayName(), 120)
         || input.primaryContact() == null) {
@@ -77,7 +77,7 @@ public class OrganisationAdministration {
   }
 
   @Transactional
-  public Optional<Facility> update(UUID id, FacilityInput input, int version, String trace) {
+  public Optional<Facility> update(UUID id, FacilityInput input, long version, String trace) {
     validate(input);
     var original = records.facility(id);
     if (original.isEmpty()) return Optional.empty();

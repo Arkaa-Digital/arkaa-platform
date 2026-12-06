@@ -23,8 +23,8 @@ final class EventTransactions {
   }
 
   static String schema(String schema) {
-    if (!schema.matches("[a-z][a-z0-9]{0,55}service")) {
-      throw new IllegalArgumentException("Expected a <name>service schema");
+    if (!schema.matches("[a-z][a-z0-9]{0,55}_?service")) {
+      throw new IllegalArgumentException("Expected a service schema name");
     }
     return schema;
   }

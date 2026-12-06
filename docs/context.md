@@ -114,7 +114,7 @@ and reference rows without invoking connectors. Immutable uploads and
 publication are tracked by CORE-016.
 
 The organisation executable exposes the current tenant profile and facility administration.
-Migrate `organisationservice` and grant the runtime tenant-scoped access to profiles,
+Migrate `organisation_service` and grant the runtime tenant-scoped access to profiles,
 facilities and the event outbox. Facility codes are immutable. Deactivation preserves the
 record and its effective date. Tenant onboarding and occupancy-dependent bed changes
 remain separate workflows.
