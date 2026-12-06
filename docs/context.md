@@ -31,11 +31,14 @@ schema, and disable its schema initialization. Use synchronous transactional
 listeners to retain the scoped tenant. Retry failed publications under the same
 tenant and a worker actor.
 
-Distributed runtimes enable `distributed`, supply a string Kafka template with
-broker acknowledgements and set `arkaa.events.topic`. A worker binds a tenant
-and actor before calling `KafkaEventRelay.relayBatch`. Delivery is at least once
-and keyed by subject. `ProcessedEvents` guards database effects in the
-consumer transaction.
+Distributed runtimes enable `distributed`, supply a broker producer with
+acknowledgements, and set `arkaa.events.topic`. Register an
+`EventMaintenance.TenantSource` to run tenant-scoped relay and cleanup under a
+system actor. Set `arkaa.events.batch-delay` to control the interval and
+`arkaa.events.retention` to an approved ISO-8601 duration to enable cleanup of
+completed records. Grant the worker delete access only when cleanup is enabled.
+Delivery is at least once and ordered per subject. `ProcessedEvents` guards
+database effects in the consumer transaction.
 
 Servlet APIs import `ResourceServerConfiguration` and configure
 `spring.security.oauth2.resourceserver.jwt.issuer-uri` and

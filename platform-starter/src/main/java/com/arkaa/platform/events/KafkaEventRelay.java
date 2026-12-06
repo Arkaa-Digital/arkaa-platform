@@ -2,6 +2,8 @@ package com.arkaa.platform.events;
 
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -40,13 +42,14 @@ public final class KafkaEventRelay {
         .headers()
         .add("content-type", "application/cloudevents+json".getBytes(StandardCharsets.UTF_8));
     try {
-      kafka.send(record).get();
+      kafka.send(record).get(5, TimeUnit.SECONDS);
     } catch (InterruptedException failure) {
       Thread.currentThread().interrupt();
-      throw new IllegalStateException("Kafka relay interrupted", failure);
+      throw new IllegalStateException("Event relay interrupted", failure);
+    } catch (TimeoutException failure) {
+      throw new IllegalStateException("Timed out awaiting event acknowledgement", failure);
     } catch (ExecutionException failure) {
-      throw new IllegalStateException(
-          "Kafka did not acknowledge an outbox event", failure.getCause());
+      throw new IllegalStateException("Event delivery failed", failure.getCause());
     }
   }
 

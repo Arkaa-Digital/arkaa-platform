@@ -7,7 +7,6 @@ import com.arkaa.kernel.domain.TenantContext;
 import com.arkaa.kernel.domain.UuidV7;
 import com.arkaa.platform.persistence.PersistenceContext;
 import com.arkaa.platform.persistence.PostgresTestBase;
-import com.arkaa.platform.persistence.ServiceMigrations;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -21,7 +20,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.mock.MockProducerFactory;
@@ -32,12 +30,15 @@ import tools.jackson.databind.json.JsonMapper;
 class OutboxTest extends PostgresTestBase {
   @Test
   void rollsBackPublishesInOrderRetriesAndDeduplicates() {
-    try (var db =
-        new SingleConnectionDataSource(
-            POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), true)) {
-      ServiceMigrations.migrate(db, "eventtestservice");
+    {
+      var db =
+          EventDatabase.migrate(
+              POSTGRES.getJdbcUrl(),
+              POSTGRES.getUsername(),
+              POSTGRES.getPassword(),
+              "eventtestservice");
       var sql = new JdbcTemplate(db);
-      var manager = new JdbcTransactionManager(db);
+      var manager = tenantManager(db);
       var tx = new TransactionTemplate(manager);
       var json = JsonMapper.builder().build();
       var outbox = new JdbcOutbox(sql, json, "eventtestservice");
@@ -118,6 +119,158 @@ class OutboxTest extends PostgresTestBase {
       assertEquals(List.of(first.eventId(), second.eventId()), published);
       assertEquals(1, deliveries.get());
     }
+  }
+
+  @Test
+  void relayCanDeliverCommittedEventsWhileProducerIsOpen() throws Exception {
+    var db =
+        EventDatabase.migrate(
+            POSTGRES.getJdbcUrl(),
+            POSTGRES.getUsername(),
+            POSTGRES.getPassword(),
+            "concurrenttestservice");
+    var sql = new JdbcTemplate(db);
+    var tx = new TransactionTemplate(tenantManager(db));
+    var outbox = new JdbcOutbox(sql, JsonMapper.builder().build(), "concurrenttestservice");
+    var tenant = new TenantContext(UUID.randomUUID());
+    var actor = UUID.randomUUID();
+    var ready = new java.util.concurrent.CountDownLatch(1);
+    var release = new java.util.concurrent.CountDownLatch(1);
+    try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+      PersistenceContext.run(
+          tenant,
+          actor,
+          () ->
+              tx.executeWithoutResult(
+                  status -> outbox.publish(event(tenant.tenantId(), actor, "same-subject"))));
+      var producer =
+          executor.submit(() ->
+              PersistenceContext.run(
+                  tenant,
+                  actor,
+                  () ->
+                      tx.executeWithoutResult(status -> {
+                        outbox.publish(event(tenant.tenantId(), actor, "same-subject"));
+                        ready.countDown();
+                        try {
+                          if (!release.await(10, java.util.concurrent.TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("Producer was not released");
+                          }
+                        } catch (InterruptedException interrupted) {
+                          Thread.currentThread().interrupt();
+                          throw new IllegalStateException(interrupted);
+                        }
+                      })));
+      try {
+        org.junit.jupiter.api.Assertions.assertTrue(
+            ready.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        PersistenceContext.run(
+            tenant,
+            actor,
+            () ->
+                tx.executeWithoutResult(status -> {
+                  assertEquals(1, outbox.relay(10, (subject, payload) -> {}));
+                  sql.execute("SET LOCAL enable_seqscan = off");
+                  var plan =
+                      sql.queryForList(
+                          """
+                          EXPLAIN SELECT event_id, subject, payload FROM concurrenttestservice.outbox_event
+                          WHERE tenant_id = ? AND published_at IS NULL ORDER BY sequence_id LIMIT 10
+                          """,
+                          String.class,
+                          tenant.tenantId());
+                  org.junit.jupiter.api.Assertions.assertTrue(
+                      plan.stream().anyMatch(line -> line.contains("outbox_event_pending_idx")));
+                }));
+      } finally {
+        release.countDown();
+      }
+      producer.get(5, java.util.concurrent.TimeUnit.SECONDS);
+      PersistenceContext.run(
+          new TenantContext(UUID.randomUUID()),
+          actor,
+          () ->
+              tx.executeWithoutResult(status -> {
+                assertEquals(
+                    0,
+                    sql.queryForObject(
+                        "SELECT count(*) FROM concurrenttestservice.outbox_event", Integer.class));
+                assertEquals(0, outbox.relay(10, (subject, payload) -> {}));
+              }));
+    }
+  }
+
+  @Test
+  void consumerDeduplicationIsScopedToTenant() {
+    var db =
+        EventDatabase.migrate(
+            POSTGRES.getJdbcUrl(),
+            POSTGRES.getUsername(),
+            POSTGRES.getPassword(),
+            "consumertestservice");
+    var sql = new JdbcTemplate(db);
+    var tx = new TransactionTemplate(tenantManager(db));
+    var processed = new ProcessedEvents(sql, "consumertestservice");
+    var actor = UUID.randomUUID();
+    var eventId = UUID.randomUUID();
+    var delivered = new AtomicInteger();
+    for (int i = 0; i < 2; i++) {
+      PersistenceContext.run(
+          new TenantContext(UUID.randomUUID()),
+          actor,
+          () ->
+              tx.executeWithoutResult(status -> {
+                assertEquals(
+                    0,
+                    sql.queryForObject(
+                        "SELECT count(*) FROM consumertestservice.processed_event", Integer.class));
+                processed.consumeOnce("demo", eventId, delivered::incrementAndGet);
+                processed.consumeOnce("demo", eventId, delivered::incrementAndGet);
+              }));
+    }
+    assertEquals(2, delivered.get());
+  }
+
+  @Test
+  void rejectsInvalidEnvelopeMetadata() {
+    var id = UUID.randomUUID();
+    var source = URI.create("urn:arkaa:demo");
+    var now = Instant.now();
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new EventEnvelope(
+                id, source, "demo.invalid", now, id, id, id, "trace", "subject", Map.of()));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new EventEnvelope(id, source, null, now, id, id, id, "trace", "subject", Map.of()));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new EventEnvelope(
+                id, source, "demo.item.created.v1", now, id, id, id, null, "subject", Map.of()));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new EventEnvelope(
+                id, source, "demo.item.created.v1", now, id, id, id, "trace", null, Map.of()));
+  }
+
+  static JdbcTransactionManager tenantManager(javax.sql.DataSource db) {
+    return new JdbcTransactionManager(db) {
+      @Override
+      protected void prepareTransactionalConnection(
+          java.sql.Connection connection,
+          org.springframework.transaction.TransactionDefinition definition)
+          throws java.sql.SQLException {
+        super.prepareTransactionalConnection(connection, definition);
+        try (var statement =
+            connection.prepareStatement("select set_config('app.tenant_id', ?, true)")) {
+          statement.setString(1, PersistenceContext.require().tenant().tenantId().toString());
+          statement.execute();
+        }
+      }
+    };
   }
 
   static EventEnvelope event(UUID tenant, UUID actor, String subject) {

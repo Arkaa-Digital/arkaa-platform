@@ -29,9 +29,12 @@ public record EventEnvelope(
     Objects.requireNonNull(tenantId, "tenantId");
     Objects.requireNonNull(facilityId, "facilityId");
     Objects.requireNonNull(actorId, "actorId");
-    if (!TYPE.matcher(type).matches()
+    if (type == null
+        || !TYPE.matcher(type).matches()
         || source.toString().isBlank()
+        || traceId == null
         || traceId.isBlank()
+        || subject == null
         || subject.isBlank()) {
       throw new IllegalArgumentException("Invalid event metadata");
     }

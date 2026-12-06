@@ -14,13 +14,16 @@ final class JdbcOutbox implements EventPublisher {
   JdbcOutbox(JdbcTemplate jdbc, ObjectMapper json, String schema) {
     this.jdbc = jdbc;
     this.json = json;
-    table = EventTransactions.schema(schema) + ".outbox";
+    table = EventTransactions.schema(schema) + ".outbox_event";
   }
 
   @Override
   public void publish(EventEnvelope event) {
     var context = EventTransactions.require(event);
-    lock(event.tenantId(), false);
+    jdbc.queryForObject(
+        "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
+        (row, index) -> true,
+        table + ":publish:" + event.tenantId() + ":" + event.subject());
     var payload =
         json.writeValueAsString(
             Map.of(
@@ -72,7 +75,11 @@ final class JdbcOutbox implements EventPublisher {
     }
     var context = EventTransactions.require();
     var tenant = context.tenant().tenantId();
-    if (!lock(tenant, true)) {
+    if (!Boolean.TRUE.equals(
+        jdbc.queryForObject(
+            "SELECT pg_try_advisory_xact_lock(hashtextextended(?, 0))",
+            Boolean.class,
+            table + ":relay:" + tenant))) {
       return 0;
     }
     var pending =
@@ -96,15 +103,6 @@ final class JdbcOutbox implements EventPublisher {
           event.id());
     }
     return pending.size();
-  }
-
-  private boolean lock(UUID tenant, boolean tryOnly) {
-    // Allocate sequence numbers and relay in commit order for this schema and tenant.
-    String function = tryOnly ? "pg_try_advisory_xact_lock" : "pg_advisory_xact_lock";
-    return jdbc.queryForObject(
-        "SELECT " + function + "(hashtextextended(?, 0))",
-        (result, index) -> !tryOnly || result.getBoolean(1),
-        table + ":" + tenant);
   }
 
   private record Pending(UUID id, String subject, String payload) {}
