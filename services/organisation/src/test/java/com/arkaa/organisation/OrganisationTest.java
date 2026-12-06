@@ -90,8 +90,8 @@ class OrganisationTest {
             (id, code, legal_name, display_name, slug, tenant_type, country_code, currency_code,
              default_timezone, plan_tier, deployment_profile, data_region, contract_start, primary_contact,
              status, created_by, updated_by)
-          values (?, ?, 'Sample Legal', 'Sample', ?, 'CLINIC', 'IN', 'INR', 'Asia/Kolkata', 'STANDARD',
-                  'SHARED', 'IN', current_date, '{}', 'ACTIVE', ?, ?)
+          values (?, ?, 'Sample Legal', 'Sample', ?, 'CLINIC', 'IN', 'INR', 'Asia/Kolkata', 'STARTER',
+                  'COMPACT', 'IN', current_date, '{}', 'ACTIVE', ?, ?)
           """,
           id,
           id.toString().substring(0, 8),
@@ -115,7 +115,7 @@ class OrganisationTest {
                 "New sample",
                 store
                     .updateProfile(
-                        new ProfileInput("Sample Legal", "New sample", JSON.createObjectNode()))
+                        new ProfileInput("Sample Legal", "New sample", JSON.createObjectNode()), 0)
                     .orElseThrow()
                     .fields()
                     .displayName());
@@ -131,7 +131,7 @@ class OrganisationTest {
             assertEquals(id, store.create(id, input, "sample-key").id());
             assertEquals(id, store.create(UUID.randomUUID(), input, "sample-key").id());
             assertEquals(id, store.search("Sample Clinic", "").getFirst().id());
-            assertEquals(1, store.update(id, input).orElseThrow().version());
+            assertEquals(1, store.update(id, input, 0).orElseThrow().version());
             assertThrows(
                 com.arkaa.organisation.application.Organisation.Conflict.class,
                 () -> store.deactivate(id, LocalDate.of(3000, 1, 1)));
@@ -184,15 +184,35 @@ class OrganisationTest {
       var payload = JSON.readTree(created.body());
       assertEquals("HTTP", payload.path("code").asString());
       assertEquals(created.body(), request(client, "POST", facilities, "editor", input).body());
+      assertEquals(
+          409,
+          request(
+                  client,
+                  "POST",
+                  facilities,
+                  "editor",
+                  input.replace("Sample Test", "Different sample"))
+              .statusCode());
+      assertEquals(
+          409, request(client, "POST", facilities, "editor", input, "different-key").statusCode());
+      assertEquals(
+          400,
+          request(client, "POST", facilities, "editor", input.replace("Sample Test", ""))
+              .statusCode());
+      var after = request(client, "GET", facilities + "?cursor=HTTP", "editor", "");
+      assertEquals(200, after.statusCode());
+      assertEquals(0, JSON.readTree(after.body()).path("items").size());
       String facility = facilities + "/" + payload.path("id").asString();
       assertEquals(
           409,
           request(client, "PUT", facility, "editor", input.replace("HTTP", "NEW")).statusCode());
       assertEquals(200, request(client, "PUT", facility, "editor", input).statusCode());
+      assertEquals(409, request(client, "PUT", facility, "editor", input).statusCode());
       String deactivate = facility + "/deactivation";
       String effective = "{\"effectiveDate\":\"2026-01-01\"}";
       assertEquals(200, request(client, "PUT", deactivate, "editor", effective).statusCode());
       assertEquals(200, request(client, "PUT", deactivate, "editor", effective).statusCode());
+      assertEquals(409, request(client, "PUT", facility, "editor", input).statusCode());
       assertEquals(
           3,
           owner.queryForObject(
@@ -202,13 +222,20 @@ class OrganisationTest {
 
   private static HttpResponse<String> request(
       HttpClient client, String method, String url, String token, String body) throws Exception {
+    return request(client, method, url, token, body, "http-key");
+  }
+
+  private static HttpResponse<String> request(
+      HttpClient client, String method, String url, String token, String body, String key)
+      throws Exception {
     return client.send(
         HttpRequest.newBuilder(URI.create(url))
             .header("Authorization", "Bearer " + token)
             .header("X-Tenant-Id", TENANT.toString())
             .header("X-Facility-Id", ACTOR.toString())
             .header("Content-Type", "application/json")
-            .header("Idempotency-Key", "http-key")
+            .header("Idempotency-Key", key)
+            .header("If-Match", "\"0\"")
             .method(method, HttpRequest.BodyPublishers.ofString(body))
             .build(),
         HttpResponse.BodyHandlers.ofString());

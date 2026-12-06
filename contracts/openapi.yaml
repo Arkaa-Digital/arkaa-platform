@@ -134,9 +134,12 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/Facility'}
     put:
+      parameters:
+        - {$ref: '#/components/parameters/OrganisationVersion'}
       requestBody: {$ref: '#/components/requestBodies/FacilityInput'}
       responses:
         '200': {$ref: '#/components/responses/Facility'}
+        '409': {description: Record version changed or the update conflicts with its current state}
   /api/organisation/v1/facilities:
     parameters:
       - $ref: '#/components/parameters/TenantId'
@@ -172,6 +175,8 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/TenantProfile'}
     put:
+      parameters:
+        - {$ref: '#/components/parameters/OrganisationVersion'}
       requestBody:
         required: true
         content:
@@ -179,6 +184,7 @@ paths:
             schema: {$ref: '#/components/schemas/ProfileInput'}
       responses:
         '200': {$ref: '#/components/responses/TenantProfile'}
+        '409': {description: Record version changed or the update conflicts with its current state}
 security:
   - KeycloakBearer: []
 components:
@@ -269,6 +275,12 @@ components:
       schema:
         type: string
         format: uuid
+    OrganisationVersion:
+      name: If-Match
+      in: header
+      required: true
+      schema: {type: string}
+      description: Quoted record version from the ETag.
   responses:
     SessionProblem:
       description: Authentication required or session access denied
@@ -313,3 +325,9 @@ components:
                 properties:
                   code: {type: string}
                   version: {type: integer}
+  requestBodies:
+    FacilityInput:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/FacilityInput'}

@@ -20,6 +20,7 @@ import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.ErrorResponseException;
@@ -54,14 +55,16 @@ public class OrganisationController {
   }
 
   @GetMapping("/profile")
-  public Profile profile() {
+  public ResponseEntity<Profile> profile() {
     requireTenant(PROFILE);
-    return organisation.profile().orElseThrow(OrganisationController::missing);
+    var profile = organisation.profile().orElseThrow(OrganisationController::missing);
+    return ResponseEntity.ok().eTag(tag(profile.version())).body(profile);
   }
 
   @PutMapping("/profile")
   @Transactional
-  public Profile updateProfile(@RequestBody ProfileInput input) {
+  public ResponseEntity<Profile> updateProfile(
+      @RequestBody ProfileInput input, @RequestHeader("If-Match") String match) {
     requireTenant(PROFILE);
     if (!valid(input.legalName(), 200)
         || !valid(input.displayName(), 120)
@@ -69,7 +72,14 @@ public class OrganisationController {
         || !input.primaryContact().isObject()) {
       throw problem(HttpStatus.BAD_REQUEST, "INVALID-PROFILE", "Profile fields are invalid");
     }
-    return organisation.updateProfile(input).orElseThrow(OrganisationController::missing);
+    var profile =
+        organisation
+            .updateProfile(input, version(match))
+            .orElseThrow(() ->
+                organisation.profile().isPresent()
+                    ? problem(HttpStatus.CONFLICT, "PROFILE-CONFLICT", "Profile version changed")
+                    : missing());
+    return ResponseEntity.ok().eTag(tag(profile.version())).body(profile);
   }
 
   @GetMapping("/facilities")
@@ -88,9 +98,10 @@ public class OrganisationController {
   }
 
   @GetMapping("/facilities/{id}")
-  public Facility facility(@PathVariable UUID id) {
+  public ResponseEntity<Facility> facility(@PathVariable UUID id) {
     requireTenant(FACILITY);
-    return organisation.facility(id).orElseThrow(OrganisationController::missing);
+    var result = organisation.facility(id).orElseThrow(OrganisationController::missing);
+    return ResponseEntity.ok().eTag(tag(result.version())).body(result);
   }
 
   @PostMapping("/facilities")
@@ -113,15 +124,17 @@ public class OrganisationController {
 
   @PutMapping("/facilities/{id}")
   @Transactional
-  public Facility update(
+  public ResponseEntity<Facility> update(
       @PathVariable UUID id,
       @RequestBody FacilityInput input,
+      @RequestHeader("If-Match") String match,
       @RequestHeader(value = "traceparent", required = false) String trace) {
     requireTenant(FACILITY);
     validate(input);
-    var result = organisation.update(id, input).orElseThrow(OrganisationController::missing);
+    var result =
+        organisation.update(id, input, version(match)).orElseThrow(OrganisationController::missing);
     publish(id, "organisation.facility.updated.v1", trace);
-    return result;
+    return ResponseEntity.ok().eTag(tag(result.version())).body(result);
   }
 
   @PutMapping("/facilities/{id}/deactivation")
@@ -193,6 +206,21 @@ public class OrganisationController {
         || (input.gstin() != null && !input.gstin().matches("[0-9A-Z]{15}"))) {
       throw problem(HttpStatus.BAD_REQUEST, "INVALID-FACILITY", "Facility fields are invalid");
     }
+  }
+
+  private static int version(String match) {
+    if (match.matches("\"[0-9]{1,10}\"")) {
+      try {
+        return Integer.parseInt(match.substring(1, match.length() - 1));
+      } catch (NumberFormatException ignored) {
+        // Values outside the version range are invalid.
+      }
+    }
+    throw problem(HttpStatus.BAD_REQUEST, "INVALID-VERSION", "A quoted record version is required");
+  }
+
+  private static String tag(int version) {
+    return "\"" + version + "\"";
   }
 
   private static boolean valid(String text, int maxLength) {

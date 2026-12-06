@@ -10,7 +10,7 @@ import tools.jackson.databind.JsonNode;
 public interface Organisation {
   Optional<Profile> profile();
 
-  Optional<Profile> updateProfile(ProfileInput input);
+  Optional<Profile> updateProfile(ProfileInput input, int expectedVersion);
 
   List<Facility> search(String term, String cursor);
 
@@ -18,7 +18,7 @@ public interface Organisation {
 
   Facility create(UUID id, FacilityInput input, String requestKey);
 
-  Optional<Facility> update(UUID id, FacilityInput input);
+  Optional<Facility> update(UUID id, FacilityInput input, int expectedVersion);
 
   Optional<DeactivationResult> deactivate(UUID id, LocalDate effectiveDate);
 

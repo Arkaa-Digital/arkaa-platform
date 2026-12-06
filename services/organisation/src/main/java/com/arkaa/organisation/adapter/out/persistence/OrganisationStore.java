@@ -39,13 +39,13 @@ public final class OrganisationStore implements Organisation {
   }
 
   @Override
-  public Optional<Profile> updateProfile(ProfileInput input) {
+  public Optional<Profile> updateProfile(ProfileInput input, int expectedVersion) {
     return jdbc
         .query(
             """
             UPDATE organisationservice.tenant_master SET legal_name = ?, display_name = ?,
             primary_contact = ?::jsonb, updated_by = ?, updated_at = now(), version = version + 1
-            WHERE id = ? RETURNING
+            WHERE id = ? AND version = ? RETURNING
             """
                 + PROFILE_COLUMNS,
             profileRow(),
@@ -53,7 +53,8 @@ public final class OrganisationStore implements Organisation {
             input.displayName(),
             input.primaryContact().toString(),
             scope().actorId(),
-            scope().tenant().tenantId())
+            scope().tenant().tenantId(),
+            expectedVersion)
         .stream()
         .findFirst();
   }
@@ -142,31 +143,38 @@ public final class OrganisationStore implements Organisation {
   }
 
   @Override
-  public Optional<Facility> update(UUID id, FacilityInput input) {
+  public Optional<Facility> update(UUID id, FacilityInput input, int expectedVersion) {
     var original = facility(id);
+    if (original.isPresent() && !original.get().status().equals("ACTIVE")) {
+      throw new Conflict("Inactive facilities are read-only");
+    }
     if (original.isPresent() && !original.get().fields().code().equals(input.code())) {
       throw new Conflict("Facility code is immutable");
     }
-    return jdbc
-        .query(
-            """
-            UPDATE organisationservice.facility_master SET name = ?, facility_type = ?, address = ?::jsonb,
-              state_code = ?, timezone = ?, gstin = ?, updated_by = ?, updated_at = now(), version = version + 1
-            WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL RETURNING
-            """
-                + FACILITY_COLUMNS,
-            facilityRow(),
-            input.name(),
-            input.type(),
-            input.address().toString(),
-            input.stateCode(),
-            input.timezone(),
-            input.gstin(),
-            scope().actorId(),
-            scope().tenant().tenantId(),
-            id)
-        .stream()
-        .findFirst();
+    var result =
+        jdbc
+            .query(
+                """
+                UPDATE organisationservice.facility_master SET name = ?, facility_type = ?, address = ?::jsonb,
+                  state_code = ?, timezone = ?, gstin = ?, updated_by = ?, updated_at = now(), version = version + 1
+                WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL AND status = 'ACTIVE' AND version = ? RETURNING
+                """
+                    + FACILITY_COLUMNS,
+                facilityRow(),
+                input.name(),
+                input.type(),
+                input.address().toString(),
+                input.stateCode(),
+                input.timezone(),
+                input.gstin(),
+                scope().actorId(),
+                scope().tenant().tenantId(),
+                id,
+                expectedVersion)
+            .stream()
+            .findFirst();
+    if (result.isEmpty() && original.isPresent()) throw new Conflict("Facility version changed");
+    return result;
   }
 
   @Override
