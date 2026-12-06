@@ -30,15 +30,16 @@ public class PersistenceConfiguration {
     @Override
     public Object beginTransaction(EntityManager entityManager, TransactionDefinition definition)
         throws SQLException {
-      var tenantId = PersistenceContext.require().tenant().tenantId();
+      var context = PersistenceContext.require();
       var transaction = super.beginTransaction(entityManager, definition);
       entityManager
           .unwrap(Session.class)
           .doWork(connection -> {
             try (var statement =
                 connection.prepareStatement(
-                    "select pg_catalog.set_config('app.tenant_id', ?, true)")) {
-              statement.setString(1, tenantId.toString());
+                    "select pg_catalog.set_config('app.tenant_id', ?, true), pg_catalog.set_config('app.actor_id', ?, true)")) {
+              statement.setString(1, context.tenant().tenantId().toString());
+              statement.setString(2, context.actorId().toString());
               statement.execute();
             }
           });
