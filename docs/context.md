@@ -61,9 +61,12 @@ database effects in the consumer transaction.
 The audit module supplies capture and store configurations for audited writes
 and reads. Supply a transactional event sink, tenant enumeration and alert
 routing. Run migrations with the migration role and grant the audit runtime
-schema and sequence usage plus SELECT and INSERT on the log. Register the
-monthly provisioner with migration credentials to call `create_month`. The
-integrity job checks each tenant chain nightly. Signed checkpoints for
+schema and sequence usage plus SELECT and INSERT on the log. The runtime role
+holds no DDL rights and production partitions come from the deploy migration
+step. To opt into the scheduler outside that path, set
+`arkaa.audit.partition-provisioner.enabled=true` and supply a separate
+`auditPartitionMigrationDataSource` with migration credentials. Missing
+partitions are reported by UTC month. The integrity job checks each tenant chain nightly. Signed checkpoints for
 detecting tail deletion are follow-up work.
 
 Servlet APIs import `ResourceServerConfiguration` and configure
@@ -89,5 +92,23 @@ The configuration module resolves effective settings in department, facility,
 tenant and platform-default order. Migrate `configurationservice` and grant runtime
 read access. Use `ConfigurationStore` in a tenant transaction with trusted scope
 IDs. On entity writes, pass required-rule and option lookups to `ExtValidator`.
+`GlobalIndicatorLookup` serves selectable values with tenant display overrides.
+Use a read-only tenant transaction for the five-minute cache. Phase 0 detail
+seeds are demo-only. Enable them explicitly for demo environments.
+Grant the runtime read access to both catalog tables and read/insert/update on
+`global_indicator_label`. Use the catalog owner to deprecate details. The
+runtime can override display text within its tenant and historical codes are
+retained after deprecation. CORE-010 records the Phase 0 schema decisions and
+the data dictionary follow-up.
+
+The gateway module contains tenant routing checks, trace propagation and
+request limit policy. The runnable routes and shared counter are tracked
+by CORE-022. A trusted ingress must overwrite forwarded host and address
+headers with single authoritative values.
+
+The workflow module validates pipeline definitions and checks named connector
+permissions against the supplied tenant directory. Dry runs evaluate sample
+and reference rows without invoking connectors. Immutable uploads and
+publication are tracked by CORE-016.
 
 Next: see issues labelled `status:ready`.
