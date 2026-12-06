@@ -1,8 +1,12 @@
 package com.arkaa.audit.adapter.persistence;
 
+import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcOperations;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 @Configuration(proxyBeanMethods = false)
@@ -16,5 +20,15 @@ public class AuditStoreConfiguration {
   @Bean
   AuditIntegrityJob auditIntegrityJob(AuditLog log, AuditIntegrityJob.Scope scope) {
     return new AuditIntegrityJob(log, scope);
+  }
+
+  @Bean
+  @ConditionalOnProperty(
+      prefix = "arkaa.audit.partition-provisioner",
+      name = "enabled",
+      havingValue = "true")
+  AuditPartitionProvisioner auditPartitionProvisioner(
+      @Qualifier("auditPartitionMigrationDataSource") DataSource migrations) {
+    return new AuditPartitionProvisioner(new JdbcTemplate(migrations));
   }
 }

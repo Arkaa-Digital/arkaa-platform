@@ -1,24 +1,36 @@
 package com.arkaa.audit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.arkaa.audit.adapter.persistence.AuditIntegrityJob;
 import com.arkaa.audit.adapter.persistence.AuditLog;
+import com.arkaa.audit.adapter.persistence.AuditPartitionProvisioner;
+import com.arkaa.audit.adapter.persistence.AuditStoreConfiguration;
 import com.arkaa.audit.application.AuditEvent;
+import com.arkaa.audit.application.MissingAuditPartition;
 import com.arkaa.kernel.domain.TenantContext;
 import com.arkaa.platform.persistence.PersistenceContext;
 import com.arkaa.platform.persistence.ServiceMigrations;
 import java.time.Instant;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -147,6 +159,108 @@ class AuditLogTest {
               runtime.queryForObject("select count(*) from auditservice.audit_log", Integer.class));
           assertEquals(0, log.brokenRows().size());
         });
+  }
+
+  @Test
+  void partitionScheduleIsOptInAndUsesMigrationCredentials() {
+    try (var defaultContext = auditContext(false)) {
+      assertFalse(partitionScheduled(defaultContext));
+      assertTrue(defaultContext.getBeansOfType(AuditPartitionProvisioner.class).isEmpty());
+    }
+    try (var enabled = auditContext(true)) {
+      assertTrue(partitionScheduled(enabled));
+      var task = enabled.getBean(AuditPartitionProvisioner.class);
+      task.provision();
+      task.provision();
+      var current = YearMonth.now(ZoneOffset.UTC);
+      for (int offset = 0; offset <= 12; offset++) {
+        String month = current.plusMonths(offset).toString().replace('-', '_');
+        assertEquals(
+            Boolean.TRUE,
+            database.queryForObject(
+                "select to_regclass(?) is not null",
+                Boolean.class,
+                "auditservice.audit_log_" + month));
+      }
+    }
+  }
+
+  @Test
+  void missingPartitionReportsTheUtcMonthAndDoesNotMaskOtherCheckViolations() {
+    var tenant = UUID.randomUUID();
+    var actor = UUID.randomUUID();
+    var log = new AuditLog(runtime);
+    var missing =
+        new AuditEvent(
+            UUID.randomUUID(),
+            tenant,
+            actor,
+            Instant.parse("2099-02-01T00:00:00Z"),
+            "PAT",
+            "registration",
+            UUID.randomUUID(),
+            "VIEW",
+            Map.of(),
+            Map.of(),
+            "Synthetic example");
+    var failure =
+        assertThrows(
+            MissingAuditPartition.class, () -> inTenant(tenant, actor, () -> log.append(missing)));
+    assertEquals(YearMonth.of(2099, 2), failure.month());
+    assertTrue(failure.getMessage().contains("2099-02"));
+
+    var invalid =
+        new AuditEvent(
+            UUID.randomUUID(),
+            tenant,
+            actor,
+            Instant.parse("2026-12-01T00:00:00Z"),
+            "PAT",
+            "registration",
+            UUID.randomUUID(),
+            "INVALID",
+            Map.of(),
+            Map.of(),
+            "Synthetic example");
+    assertThrows(
+        DataAccessException.class, () -> inTenant(tenant, actor, () -> log.append(invalid)));
+  }
+
+  private static boolean partitionScheduled(AnnotationConfigApplicationContext context) {
+    return context.getBean(ScheduledAnnotationBeanPostProcessor.class).getScheduledTasks().stream()
+        .anyMatch(task -> task.toString().contains("AuditPartitionProvisioner.provision"));
+  }
+
+  private static AnnotationConfigApplicationContext auditContext(boolean enabled) {
+    var context = new AnnotationConfigApplicationContext();
+    context.register(AuditStoreConfiguration.class);
+    context.registerBean(JdbcTemplate.class, () -> new JdbcTemplate(runtime.getDataSource()));
+    context.registerBean(
+        AuditIntegrityJob.Scope.class,
+        () ->
+            new AuditIntegrityJob.Scope() {
+              public Iterable<TenantContext> tenants() {
+                return List.of();
+              }
+
+              public UUID actorId() {
+                return new UUID(0, 1);
+              }
+
+              public void chainBroken(TenantContext tenant, List<UUID> brokenRows) {}
+            });
+    if (enabled) {
+      context
+          .getEnvironment()
+          .getPropertySources()
+          .addFirst(
+              new org.springframework.core.env.MapPropertySource(
+                  "enabled", Map.of("arkaa.audit.partition-provisioner.enabled", true)));
+      context.registerBean(
+          "auditPartitionMigrationDataSource", DataSource.class, database::getDataSource);
+    }
+    context.refresh();
+    return context;
   }
 
   private static AuditEvent event(UUID tenant, UUID actor) {
