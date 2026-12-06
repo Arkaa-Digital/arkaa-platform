@@ -70,4 +70,9 @@ Use `@RequiresPermission` on protected methods and
 filter also binds the actor and tenant for persistence. IAM can implement
 `BreakGlassHook` to initiate its emergency-access workflow.
 
+The configuration module resolves effective settings in department, facility,
+tenant and platform-default order. Migrate `configurationservice` and grant runtime
+read access. Use `ConfigurationStore` in a tenant transaction with trusted scope
+IDs. On entity writes, pass required-rule and option lookups to `ExtValidator`.
+
 Next: see issues labelled `status:ready`.
