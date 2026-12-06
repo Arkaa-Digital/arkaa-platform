@@ -1,4 +1,4 @@
-CREATE TABLE outbox (
+CREATE TABLE outbox_event (
     tenant_id uuid NOT NULL,
     event_id uuid NOT NULL,
     sequence_id bigint GENERATED ALWAYS AS IDENTITY,
@@ -13,8 +13,8 @@ CREATE TABLE outbox (
     version bigint NOT NULL DEFAULT 0,
     PRIMARY KEY (tenant_id, event_id)
 );
-CREATE INDEX outbox_pending_idx ON outbox (tenant_id, sequence_id) WHERE published_at IS NULL;
-SELECT enable_tenant_rls('outbox');
+CREATE INDEX outbox_event_pending_idx ON outbox_event (tenant_id, sequence_id) WHERE published_at IS NULL;
+SELECT enable_tenant_rls('outbox_event');
 
 CREATE TABLE processed_event (
     tenant_id uuid NOT NULL,

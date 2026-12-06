@@ -6,7 +6,6 @@ import com.arkaa.kernel.domain.TenantContext;
 import com.arkaa.platform.persistence.PersistenceConfiguration;
 import com.arkaa.platform.persistence.PersistenceContext;
 import com.arkaa.platform.persistence.PostgresTestBase;
-import com.arkaa.platform.persistence.ServiceMigrations;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.WebApplicationType;
@@ -16,7 +15,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -24,18 +22,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 class PackedEventsTest extends PostgresTestBase {
   @Test
   void registersAndCompletesOnlyCommittedPublications() {
-    try (var owner =
-        new SingleConnectionDataSource(
-            POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), true)) {
-      ServiceMigrations.migrate(owner, "packedtestservice");
-    }
+    EventDatabase.migrate(
+        POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), "packedtestservice");
     try (var app =
         new SpringApplicationBuilder(PackedApp.class)
             .web(WebApplicationType.NONE)
             .properties(
                 "spring.datasource.url=" + POSTGRES.getJdbcUrl(),
-                "spring.datasource.username=" + POSTGRES.getUsername(),
-                "spring.datasource.password=" + POSTGRES.getPassword(),
+                "spring.datasource.username=" + EventDatabase.ROLE,
+                "spring.datasource.password=" + EventDatabase.PASSWORD,
                 "arkaa.events.schema=packedtestservice",
                 "spring.modulith.events.jdbc.schema=packedtestservice",
                 "spring.modulith.events.jdbc.schema-initialization.enabled=false")
@@ -61,17 +56,26 @@ class PackedEventsTest extends PostgresTestBase {
                 status -> publisher.publish(OutboxTest.event(tenant, actor, "item-b")));
           });
       assertEquals("item-b", app.getBean(Listener.class).subject());
-      assertEquals(
-          1,
-          sql.queryForObject(
-              "SELECT count(*) FROM packedtestservice.event_publication"
-                  + " WHERE completion_date IS NOT NULL AND tenant_id = ?",
-              Integer.class,
-              tenant));
-      assertEquals(
-          1,
-          sql.queryForObject(
-              "SELECT count(*) FROM packedtestservice.event_publication", Integer.class));
+      PersistenceContext.run(
+          new TenantContext(tenant),
+          actor,
+          () ->
+              tx.executeWithoutResult(status ->
+                  assertEquals(
+                      1,
+                      sql.queryForObject(
+                          "SELECT count(*) FROM packedtestservice.event_publication WHERE completion_date IS NOT NULL",
+                          Integer.class))));
+      PersistenceContext.run(
+          new TenantContext(UUID.randomUUID()),
+          actor,
+          () ->
+              tx.executeWithoutResult(status ->
+                  assertEquals(
+                      0,
+                      sql.queryForObject(
+                          "SELECT count(*) FROM packedtestservice.event_publication",
+                          Integer.class))));
     }
   }
 
