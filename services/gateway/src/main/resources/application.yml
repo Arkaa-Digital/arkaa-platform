@@ -1,0 +1,20 @@
+server:
+  forward-headers-strategy: none
+spring:
+  mvc:
+    problemdetails:
+      enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${ARKAA_GATEWAY_ISSUER}
+          audiences: ${ARKAA_GATEWAY_AUDIENCE}
+  cloud:
+    gateway:
+      server:
+        webmvc:
+          forwarded-request-headers-filter:
+            enabled: false
+          x-forwarded-request-headers-filter:
+            enabled: false

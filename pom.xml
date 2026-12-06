@@ -41,6 +41,11 @@
 
   <dependencyManagement>
     <dependencies>
+      <dependency>
+        <groupId>org.springframework.cloud</groupId>
+        <artifactId>spring-cloud-starter-gateway-server-webmvc</artifactId>
+        <version>5.0.5</version>
+      </dependency>
       <!-- Keep Kafka codecs patched until the managed Kafka client updates them. -->
       <dependency>
         <groupId>at.yawk.lz4</groupId>
