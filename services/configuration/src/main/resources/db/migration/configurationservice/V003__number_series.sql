@@ -55,13 +55,11 @@ CREATE TABLE number_allocation (
     version integer NOT NULL DEFAULT 0,
     FOREIGN KEY (tenant_id, series_id, series_code)
       REFERENCES number_series_master (tenant_id, id, series_code),
-    UNIQUE (series_id, period, allocated_value),
+    UNIQUE (series_id, allocated_value),
     UNIQUE (tenant_id, series_code, entity_id),
     CHECK ((status = 'VOIDED') = (void_reason IS NOT NULL))
 );
 
-CREATE UNIQUE INDEX number_allocation_uhid_value
-    ON number_allocation (series_id, allocated_value) WHERE series_code = 'UHID';
 
 SELECT enable_tenant_rls('number_series_master');
 SELECT enable_tenant_rls('facility_billing_registration');

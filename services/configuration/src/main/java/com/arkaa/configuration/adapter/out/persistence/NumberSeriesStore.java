@@ -62,7 +62,8 @@ public final class NumberSeriesStore {
     if (period.compareTo(counter.period()) < 0) {
       throw new IllegalArgumentException("The numbering period has already closed");
     }
-    long value = period.equals(counter.period()) ? counter.next() : 1;
+    long value =
+        (counter.period().isEmpty() || period.equals(counter.period())) ? counter.next() : 1;
     String formatted = NumberPattern.render(counter.pattern(), facilityCode, date, value);
     if (invoice && !formatted.matches("[A-Za-z0-9/-]{1,16}")) {
       throw new IllegalArgumentException("Invoice numbers must be 1 to 16 permitted characters");

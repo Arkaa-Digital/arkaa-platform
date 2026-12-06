@@ -177,7 +177,7 @@ class NumberSeriesTest {
   }
 
   @Test
-  void neverReusesAUhidWhenAPatternOmitsTheResetPeriod() {
+  void neverReusesIdentifiersWhenPatternsOmitTheResetPeriod() {
     seed(OTHER, null, "UHID", "UH-{SEQ:3}", "YEARLY", null);
     assertEquals(
         "UH-001",
@@ -191,6 +191,20 @@ class NumberSeriesTest {
                 status ->
                     series.allocate(
                         "UHID", FACILITY_A, "A", DATE.plusYears(1), UUID.randomUUID())));
+    seed(OTHER, FACILITY_A, "IP_ADMISSION", "IP-{SEQ:3}", "MONTHLY", null);
+    assertEquals(
+        "IP-001",
+        transaction(
+            OTHER,
+            status -> series.allocate("IP_ADMISSION", FACILITY_A, "A", DATE, UUID.randomUUID())));
+    assertThrows(
+        DuplicateKeyException.class,
+        () ->
+            transaction(
+                OTHER,
+                status ->
+                    series.allocate(
+                        "IP_ADMISSION", FACILITY_A, "A", DATE.plusDays(1), UUID.randomUUID())));
   }
 
   @Test
