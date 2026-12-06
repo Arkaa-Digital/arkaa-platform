@@ -5,6 +5,15 @@ Arkaa BOM, shared kernel, platform starter, service placeholders and a runnable
 compact application. Run `./mvnw verify` from the repository root with a Java 25
 JDK to exercise formatting, style, architecture and domain coverage gates.
 
+The file module provides `initiate`, `complete` and `download`, versioned
+object storage and scanning adapters, and tenant-scoped `file_store`
+metadata. Import `FileConfiguration` and supply the access, download audit
+and scanner beans. Grant the runtime role schema usage and SELECT, INSERT
+and UPDATE on the table. Upload and download links default to five minutes
+and 60 seconds respectively. The `fil.file.available.v1` and
+`fil.file.quarantined.v1` events, pending cleanup after 24 hours, and deriving
+`retain_until` are follow-up work.
+
 Pull requests build and test the reactor, publish the test results and scan the
 Maven SBOM with Trivy. The scheduled OWASP check runs when the repository has an
 `NVD_API_KEY` secret.
