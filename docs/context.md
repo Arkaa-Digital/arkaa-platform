@@ -93,6 +93,7 @@ seeds are demo-only. Enable them explicitly for demo environments.
 Grant the runtime read access to both catalog tables and read/insert/update on
 `global_indicator_label`. Use the catalog owner to deprecate details. The
 runtime can override display text within its tenant and historical codes are
-retained after deprecation.
+retained after deprecation. CORE-010 records the Phase 0 schema decisions and
+the data dictionary follow-up.
 
 Next: see issues labelled `status:ready`.
