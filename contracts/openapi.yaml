@@ -107,6 +107,78 @@ paths:
         '204': {description: Tenant override absent}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/IndicatorProblem'}
+  /api/organisation/v1/facilities/{id}/deactivation:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - $ref: '#/components/parameters/FacilityId'
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      description: Deactivate on an effective date no later than the facility's current local date.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [effectiveDate]
+              properties:
+                effectiveDate: {type: string, format: date}
+      responses:
+        '200': {$ref: '#/components/responses/Facility'}
+  /api/organisation/v1/facilities/{id}:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - $ref: '#/components/parameters/FacilityId'
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      responses:
+        '200': {$ref: '#/components/responses/Facility'}
+    put:
+      requestBody: {$ref: '#/components/requestBodies/FacilityInput'}
+      responses:
+        '200': {$ref: '#/components/responses/Facility'}
+  /api/organisation/v1/facilities:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - $ref: '#/components/parameters/FacilityId'
+    get:
+      parameters:
+        - {name: search, in: query, schema: {type: string, maxLength: 200}}
+        - {name: cursor, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: Up to 200 facilities ordered by immutable code
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Facility'}
+                  nextCursor: {type: [string, 'null']}
+    post:
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, maxLength: 128}}
+      requestBody: {$ref: '#/components/requestBodies/FacilityInput'}
+      responses:
+        '201': {$ref: '#/components/responses/Facility'}
+  /api/organisation/v1/profile:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - $ref: '#/components/parameters/FacilityId'
+    get:
+      responses:
+        '200': {$ref: '#/components/responses/TenantProfile'}
+    put:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProfileInput'}
+      responses:
+        '200': {$ref: '#/components/responses/TenantProfile'}
 security:
   - KeycloakBearer: []
 components:
@@ -146,6 +218,34 @@ components:
               label: {type: string}
               demoOnly: {type: boolean}
         nextCursor: {type: [string, 'null']}
+    Facility:
+      allOf:
+        - $ref: '#/components/schemas/FacilityInput'
+        - type: object
+          required: [id, status, version]
+          properties:
+            id: {type: string, format: uuid}
+            status: {enum: [ACTIVE, INACTIVE]}
+            inactiveFrom: {type: [string, 'null'], format: date}
+            version: {type: integer}
+    FacilityInput:
+      type: object
+      required: [code, name, type, address, stateCode, timezone]
+      properties:
+        code: {type: string, pattern: '^[A-Z0-9_-]{1,20}$'}
+        name: {type: string, minLength: 1, maxLength: 200}
+        type: {enum: [HOSPITAL, CLINIC, DAY_CARE, LAB, PHARMACY, DIAGNOSTIC]}
+        address: {type: object}
+        stateCode: {type: string, minLength: 1, maxLength: 5}
+        timezone: {type: string, maxLength: 40}
+        gstin: {type: [string, 'null'], maxLength: 15}
+    ProfileInput:
+      type: object
+      required: [legalName, displayName, primaryContact]
+      properties:
+        legalName: {type: string, minLength: 1, maxLength: 200}
+        displayName: {type: string, minLength: 1, maxLength: 120}
+        primaryContact: {type: object}
   parameters:
     IndicatorCode: {in: path, name: indicator, required: true, schema: {type: string}}
     IndicatorCursor:
@@ -196,3 +296,20 @@ components:
       description: Missing or invalid access token.
     Forbidden:
       description: Tenant, facility, permission or data scope denied.
+    Facility:
+      description: Facility record
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Facility'}
+    TenantProfile:
+      description: Current tenant profile
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ProfileInput'
+              - type: object
+                required: [code, version]
+                properties:
+                  code: {type: string}
+                  version: {type: integer}

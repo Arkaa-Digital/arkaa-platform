@@ -2,9 +2,40 @@ asyncapi: 3.0.0
 info:
   title: Arkaa platform event envelope
   version: 1.0.0
-channels: {}
+channels:
+  organisationEvents:
+    address: organisation.events
+    messages:
+      facilityCreated: {$ref: '#/components/messages/FacilityCreated'}
+      facilityUpdated: {$ref: '#/components/messages/FacilityUpdated'}
+      facilityDeactivated: {$ref: '#/components/messages/FacilityDeactivated'}
+operations:
+  publishFacilityEvent:
+    action: send
+    channel: {$ref: '#/channels/organisationEvents'}
 components:
   messages:
+    FacilityCreated:
+      name: organisation.facility.created.v1
+      payload:
+        allOf:
+          - $ref: '#/components/messages/PlatformEvent/payload'
+          - properties:
+              type: {const: organisation.facility.created.v1}
+    FacilityUpdated:
+      name: organisation.facility.updated.v1
+      payload:
+        allOf:
+          - $ref: '#/components/messages/PlatformEvent/payload'
+          - properties:
+              type: {const: organisation.facility.updated.v1}
+    FacilityDeactivated:
+      name: organisation.facility.deactivated.v1
+      payload:
+        allOf:
+          - $ref: '#/components/messages/PlatformEvent/payload'
+          - properties:
+              type: {const: organisation.facility.deactivated.v1}
     PlatformEvent:
       contentType: application/cloudevents+json
       payload:
