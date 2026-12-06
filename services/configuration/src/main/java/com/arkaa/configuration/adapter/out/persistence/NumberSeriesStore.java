@@ -73,8 +73,8 @@ public final class NumberSeriesStore {
         """
         INSERT INTO configurationservice.number_allocation
           (id, tenant_id, series_id, series_code, period, allocated_value, entity_type, entity_id,
-           created_by, updated_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           facility_id, created_by, updated_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         ids.generate(),
         tenant,
@@ -84,6 +84,7 @@ public final class NumberSeriesStore {
         formatted,
         code,
         entity,
+        facility,
         context.actorId(),
         context.actorId());
     jdbc.update(

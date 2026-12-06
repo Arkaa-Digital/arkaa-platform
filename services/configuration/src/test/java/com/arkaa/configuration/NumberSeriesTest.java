@@ -65,9 +65,10 @@ class NumberSeriesTest {
       jdbc.update(
           """
           insert into configurationservice.facility_billing_registration
-            (tenant_id, facility_id, gst_registration, created_by, updated_by)
-          values (?, ?, '00XXXXX0000X0Z0', ?, ?)
+            (id, tenant_id, facility_id, gst_registration, created_by, updated_by)
+          values (?, ?, ?, '00XXXXX0000X0Z0', ?, ?)
           """,
+          UUID.randomUUID(),
           TENANT,
           id,
           ACTOR,
@@ -117,12 +118,17 @@ class NumberSeriesTest {
     assertEquals(
         "INV-2526-1001",
         transaction(TENANT, status -> series.allocate("INVOICE", FACILITY_A, "FAC", DATE, entity)));
-    transaction(
-        TENANT,
-        status -> {
-          series.voidAllocation("INVOICE", entity, "Sample cancellation");
-          return null;
-        });
+    assertEquals(
+        FACILITY_B,
+        transaction(
+            TENANT,
+            status -> {
+              series.voidAllocation("INVOICE", entity, "Sample cancellation");
+              return jdbc.queryForObject(
+                  "select facility_id from configurationservice.number_allocation where entity_id = ?",
+                  UUID.class,
+                  entity);
+            }));
     assertThrows(
         IllegalStateException.class,
         () ->
