@@ -64,7 +64,7 @@ class GatewayPolicyTest {
     var counter = new AtomicInteger();
     GatewayFilter.Counter counts =
         key -> {
-          assertTrue(key.endsWith("192.0.2.20"));
+          assertEquals("gateway:verification:192.0.2.20", key);
           return (long) counter.incrementAndGet();
         };
     assertEquals(200, exchange(request, counts).getStatus());
@@ -89,6 +89,62 @@ class GatewayPolicyTest {
               throw new DataAccessResourceFailureException("Counter unavailable");
             });
     assertEquals(503, problem.getStatus());
+    assertEquals("application/problem+json", problem.getContentType());
+  }
+
+  @Test
+  void invalidOrRepeatedTraceParentIsReplaced() throws Exception {
+    authenticate(TENANT);
+    for (var values :
+        java.util.List.of(java.util.List.of("invalid"), java.util.List.of(TRACE, TRACE))) {
+      var request = request("/api/records", "shared.test", "192.0.2.10");
+      values.forEach(value -> request.addHeader("traceparent", value));
+      request.addHeader("tracestate", "example=sample");
+      var trace = exchange(request, key -> 1L).getHeader("traceparent");
+      assertTrue(trace.matches("00-[a-f0-9]{32}-[a-f0-9]{16}-00"));
+      assertEquals(trace, forwarded.get().getHeader("traceparent"));
+      assertEquals(null, forwarded.get().getHeader("tracestate"));
+    }
+  }
+
+  @Test
+  void protectedCountersAreIndependentAndClientTenantMustMatch() throws Exception {
+    var counts = new java.util.HashMap<String, Long>();
+    GatewayFilter.Counter counter = key -> counts.merge(key, 1L, Long::sum);
+    var request = request("/api/records", "shared.test", "192.0.2.10");
+    authenticate(TENANT);
+    for (int i = 0; i < 3; i++) {
+      assertEquals(200, exchange(request, counter).getStatus());
+    }
+    assertEquals(429, exchange(request, counter).getStatus());
+    UUID other = UUID.randomUUID();
+    authenticate(other);
+    assertEquals(200, exchange(request, counter).getStatus());
+    request.addHeader("X-Tenant-Id", TENANT.toString());
+    assertEquals(403, exchange(request, counter).getStatus());
+    assertEquals(Map.of("gateway:tenant:" + TENANT, 4L, "gateway:tenant:" + other, 1L), counts);
+  }
+
+  @Test
+  void publicVerificationChecksSocketAddressIngressAndHost() throws Exception {
+    String path = "/api/document/v1/verifications/abcdefghijklmnopqrst";
+    var direct = request(path, "example.test", "192.0.2.10");
+    direct.addHeader("X-Forwarded-For", "192.0.2.20");
+    assertEquals(
+        429,
+        exchange(
+                direct,
+                key -> {
+                  assertEquals("gateway:verification:192.0.2.10", key);
+                  return 2L;
+                })
+            .getStatus());
+    var ingress = request(path, "example.test", "127.0.0.1");
+    ingress.addHeader("X-Forwarded-Host", "example.test");
+    assertEquals(400, exchange(ingress, key -> 1L).getStatus());
+    ingress.addHeader("X-Forwarded-For", "192.0.2.10,192.0.2.20");
+    assertEquals(400, exchange(ingress, key -> 1L).getStatus());
+    assertEquals(403, exchange(request(path, "shared.test", "192.0.2.10"), key -> 1L).getStatus());
   }
 
   private MockHttpServletResponse exchange(

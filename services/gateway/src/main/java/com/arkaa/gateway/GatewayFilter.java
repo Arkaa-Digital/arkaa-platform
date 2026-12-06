@@ -14,7 +14,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -39,6 +38,7 @@ final class GatewayFilter extends OncePerRequestFilter {
 
   @FunctionalInterface
   interface Counter {
+    /** Increment an atomic counter that expires one minute after its first request. */
     Long increment(String key);
   }
 
@@ -91,7 +91,7 @@ final class GatewayFilter extends OncePerRequestFilter {
     Long count;
     try {
       count = counter.increment(key);
-    } catch (DataAccessException failure) {
+    } catch (RuntimeException failure) {
       count = null;
     }
     if (count == null) {
@@ -220,7 +220,8 @@ final class GatewayFilter extends OncePerRequestFilter {
       String lower = name.toLowerCase(Locale.ROOT);
       return lower.equals("forwarded")
           || lower.startsWith("x-forwarded-")
-          || (anonymous && lower.equals("authorization"));
+          || (anonymous && lower.equals("authorization"))
+          || (lower.equals("tracestate") && !trace.equals(super.getHeader(TRACE)));
     }
   }
 }
