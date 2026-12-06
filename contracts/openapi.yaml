@@ -185,6 +185,81 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/TenantProfile'}
         '409': {description: Record version changed or the update conflicts with its current state}
+  /api/workflow/v1/pipelines:
+    parameters:
+      - {$ref: '#/components/parameters/TenantId'}
+      - {$ref: '#/components/parameters/FacilityId'}
+    post:
+      summary: Upload an immutable pipeline definition version
+      parameters:
+        - {$ref: '#/components/parameters/PipelineRequestKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '../services/workflow/src/main/resources/pipeline.v1.schema.json'}
+      responses:
+        '201':
+          description: Definition code and immutable version number
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, version]
+                properties:
+                  code: {type: string}
+                  version: {type: integer, minimum: 1}
+        '409': {description: Request key was previously used for a different upload}
+        '422': {$ref: '#/components/responses/InvalidPipeline'}
+  /api/workflow/v1/pipelines/{code}/versions/{version}:
+    parameters:
+      - {$ref: '#/components/parameters/TenantId'}
+      - {$ref: '#/components/parameters/FacilityId'}
+      - {$ref: '#/components/parameters/PipelineCode'}
+      - {$ref: '#/components/parameters/PipelineVersion'}
+    get:
+      responses:
+        '200':
+          description: Stored version
+          content:
+            application/json:
+              schema: {$ref: '../services/workflow/src/main/resources/pipeline.v1.schema.json'}
+        '404': {description: Version absent in the current tenant}
+  /api/workflow/v1/pipelines/{code}/versions/{version}:dry-run:
+    parameters:
+      - {$ref: '#/components/parameters/TenantId'}
+      - {$ref: '#/components/parameters/FacilityId'}
+      - {$ref: '#/components/parameters/PipelineCode'}
+      - {$ref: '#/components/parameters/PipelineVersion'}
+    post:
+      summary: Evaluate without invoking connectors or writing any state
+      parameters:
+        - {$ref: '#/components/parameters/PipelineRequestKey'}
+      requestBody: {$ref: '#/components/requestBodies/PipelineSamples'}
+      responses:
+        '200':
+          description: Evaluated sample rows
+          content:
+            application/json:
+              schema: {type: array, items: {type: object}}
+        '404': {description: Version absent in the current tenant}
+        '422': {$ref: '#/components/responses/InvalidPipeline'}
+  /api/workflow/v1/pipelines/{code}/versions/{version}:publish:
+    parameters:
+      - {$ref: '#/components/parameters/TenantId'}
+      - {$ref: '#/components/parameters/FacilityId'}
+      - {$ref: '#/components/parameters/PipelineCode'}
+      - {$ref: '#/components/parameters/PipelineVersion'}
+    post:
+      summary: Validate and test the stored definition before publication by a tenant administrator
+      parameters:
+        - {$ref: '#/components/parameters/PipelineRequestKey'}
+      requestBody: {$ref: '#/components/requestBodies/PipelineSamples'}
+      responses:
+        '204': {description: Version published}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Version absent in the current tenant}
+        '422': {$ref: '#/components/responses/InvalidPipeline'}
 security:
   - KeycloakBearer: []
 components:
@@ -281,6 +356,13 @@ components:
       required: true
       schema: {type: string}
       description: Quoted record version from the ETag.
+    PipelineCode: {in: path, name: code, required: true, schema: {type: string}}
+    PipelineVersion: {in: path, name: version, required: true, schema: {type: integer, minimum: 1}}
+    PipelineRequestKey:
+      in: header
+      name: Idempotency-Key
+      required: true
+      schema: {type: string, minLength: 1, maxLength: 128}
   responses:
     SessionProblem:
       description: Authentication required or session access denied
@@ -325,9 +407,32 @@ components:
                 properties:
                   code: {type: string}
                   version: {type: integer, format: int64}
+    InvalidPipeline:
+      description: Validation or sample evaluation failed
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required: [status, code, errors]
+            properties:
+              status: {type: integer}
+              code: {type: string}
+              errors: {type: array, items: {type: string}}
   requestBodies:
     FacilityInput:
       required: true
       content:
         application/json:
           schema: {$ref: '#/components/schemas/FacilityInput'}
+    PipelineSamples:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [rows]
+            properties:
+              rows: {type: array, items: {type: object}}
+              references:
+                type: object
+                additionalProperties: {type: array, items: {type: object}}
