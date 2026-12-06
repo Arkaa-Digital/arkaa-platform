@@ -88,4 +88,9 @@ tenant and platform-default order. Migrate `configurationservice` and grant runt
 read access. Use `ConfigurationStore` in a tenant transaction with trusted scope
 IDs. On entity writes, pass required-rule and option lookups to `ExtValidator`.
 
+The gateway module contains tenant routing checks, trace propagation and
+request limit policy. The runnable routes and shared counter are tracked
+by CORE-022. A trusted ingress must overwrite forwarded host and address
+headers with single authoritative values.
+
 Next: see issues labelled `status:ready`.
