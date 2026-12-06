@@ -99,6 +99,11 @@ runtime can override display text within its tenant and historical codes are
 retained after deprecation. CORE-010 records the Phase 0 schema decisions and
 the data dictionary follow-up.
 
+The gateway module contains tenant routing checks, trace propagation and
+request limit policy. The runnable routes and shared counter are tracked
+by CORE-022. A trusted ingress must overwrite forwarded host and address
+headers with single authoritative values.
+
 The workflow module validates pipeline definitions and checks named connector
 permissions against the supplied tenant directory. Dry runs evaluate sample
 and reference rows without invoking connectors. Immutable uploads and
