@@ -5,12 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
 import jakarta.servlet.RequestDispatcher;
+import java.net.ConnectException;
 import java.net.InetSocketAddress;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -21,6 +24,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.web.client.ResourceAccessException;
 import org.testcontainers.containers.GenericContainer;
 
 class GatewayApplicationTest {
@@ -86,6 +90,25 @@ class GatewayApplicationTest {
       assertEquals(status, response.getStatus());
       assertEquals("application/problem+json", response.getContentType());
       assertTrue(response.getContentAsString().contains("GATEWAY-REQUEST-FAILED"));
+    }
+  }
+
+  @Test
+  void classifiesUpstreamTransportFailures() throws Exception {
+    for (var entry :
+        Map.of(
+                502, new ConnectException("Unavailable"),
+                504, new SocketTimeoutException("Timed out"))
+            .entrySet()) {
+      var request = new MockHttpServletRequest();
+      request.setAttribute(RequestDispatcher.ERROR_STATUS_CODE, 500);
+      request.setAttribute(
+          RequestDispatcher.ERROR_EXCEPTION,
+          new ResourceAccessException("Upstream request failed", entry.getValue()));
+      var response = new MockHttpServletResponse();
+      new GatewayErrors().error(request, response);
+      assertEquals(entry.getKey().intValue(), response.getStatus());
+      assertEquals("application/problem+json", response.getContentType());
     }
   }
 
