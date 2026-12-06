@@ -70,4 +70,11 @@ Use `@RequiresPermission` on protected methods and
 filter also binds the actor and tenant for persistence. IAM can implement
 `BreakGlassHook` to initiate its emergency-access workflow.
 
+The document module publishes versioned templates and records generated PDFs.
+Import `DocumentConfiguration` with the platform persistence and resource server,
+supply a `PdfStorage` adapter to the file service, and set the HTTPS
+`arkaa.document.verification-origin`. Grant the document runtime schema usage,
+SELECT and INSERT on its tables, and EXECUTE on `verify_document(text)`.
+Pass trusted snapshots and facility identifiers from the owning module.
+
 Next: see issues labelled `status:ready`.

@@ -1,0 +1,39 @@
+package com.arkaa.document;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.arkaa.document.adapter.PdfRenderer;
+import com.arkaa.document.application.DocumentService.Published;
+import com.google.zxing.BinaryBitmap;
+import com.google.zxing.client.j2se.BufferedImageLuminanceSource;
+import com.google.zxing.common.HybridBinarizer;
+import com.google.zxing.qrcode.QRCodeReader;
+import java.net.URI;
+import java.util.Map;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.rendering.PDFRenderer;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.junit.jupiter.api.Test;
+
+class DocumentTest {
+  @Test
+  void printsRegistrationCardWithScannableVerificationUrl() throws Exception {
+    var url = URI.create("https://example.test/api/document/v1/verifications/abcdefghijklmnopqrst");
+    var bytes =
+        new PdfRenderer()
+            .render(
+                new Published(null, "CARD", 1, "<h1>Registration</h1><p>{{name}}</p>", "", "A5"),
+                Map.of("name", "Sample <b>Patient</b>"),
+                url);
+
+    try (var pdf = Loader.loadPDF(bytes)) {
+      assertEquals(
+          "Registration\nSample <b>Patient</b>", new PDFTextStripper().getText(pdf).strip());
+      assertTrue(pdf.getPage(0).getMediaBox().getWidth() < 430);
+      var page = new PDFRenderer(pdf).renderImageWithDPI(0, 144);
+      var bitmap = new BinaryBitmap(new HybridBinarizer(new BufferedImageLuminanceSource(page)));
+      assertEquals(url.toString(), new QRCodeReader().decode(bitmap).getText());
+    }
+  }
+}
