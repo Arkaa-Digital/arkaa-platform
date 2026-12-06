@@ -1,161 +1,44 @@
 package com.arkaa.file.application;
 
+import com.arkaa.file.application.port.out.ContentInspectionPort;
+import com.arkaa.file.application.port.out.DownloadAuditPort;
+import com.arkaa.file.application.port.out.FileAccessPort;
+import com.arkaa.file.application.port.out.FileAccessPort.Operation;
+import com.arkaa.file.application.port.out.MetadataStorePort;
+import com.arkaa.file.application.port.out.ObjectStorePort;
+import com.arkaa.file.domain.FileMetadata;
+import com.arkaa.file.domain.Status;
+import com.arkaa.file.domain.Upload;
+import com.arkaa.file.domain.UploadPolicy;
 import com.arkaa.kernel.domain.UuidV7;
 import com.arkaa.platform.persistence.PersistenceContext;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.springframework.transaction.annotation.Transactional;
 
 public class FileService {
   private static final DateTimeFormatter OBJECT_MONTH =
       DateTimeFormatter.ofPattern("uuuu/MM").withZone(ZoneOffset.UTC);
 
-  public enum Status {
-    PENDING,
-    AVAILABLE,
-    QUARANTINED
-  }
-
-  public enum Retention {
-    CLINICAL,
-    FINANCIAL,
-    LEGAL,
-    OPERATIONAL,
-    TEMP
-  }
-
-  public enum Operation {
-    UPLOAD,
-    DOWNLOAD
-  }
-
-  public record Upload(
-      UUID facilityId,
-      String ownerModule,
-      String entityType,
-      UUID entityId,
-      UUID patientId,
-      String originalName,
-      String mimeType,
-      long sizeBytes,
-      Retention retention,
-      LocalDate retainUntil) {
-    public Upload {
-      Objects.requireNonNull(facilityId);
-      Objects.requireNonNull(retention);
-      if (ownerModule == null
-          || !ownerModule.matches("[a-z][a-z0-9-]{0,9}")
-          || originalName == null
-          || originalName.isBlank()
-          || originalName.length() > 200
-          || originalName.chars().anyMatch(Character::isISOControl)
-          || (entityType == null) != (entityId == null)
-          || entityType != null && (entityType.isBlank() || entityType.length() > 40)
-          || sizeBytes < 1
-          || mimeType == null
-          || mimeType.length() > 80) {
-        throw new IllegalArgumentException("Invalid file metadata");
-      }
-    }
-  }
-
-  public record FileMetadata(
-      UUID id,
-      UUID tenantId,
-      String key,
-      Upload upload,
-      UUID createdBy,
-      Instant createdAt,
-      Status status,
-      String objectVersion,
-      String sha256) {}
-
-  public record UploadPolicy(Set<String> mimeTypes, long maxBytes) {
-    public UploadPolicy {
-      mimeTypes = Set.copyOf(mimeTypes);
-      if (mimeTypes.isEmpty() || maxBytes < 1) {
-        throw new IllegalArgumentException(
-            "An upload policy requires MIME types and a positive size limit");
-      }
-    }
-  }
-
-  public record SignedUrl(URI url, Map<String, List<String>> headers, Duration validFor) {
-    public SignedUrl {
-      headers =
-          headers.entrySet().stream()
-              .collect(
-                  Collectors.toUnmodifiableMap(
-                      Map.Entry::getKey, entry -> List.copyOf(entry.getValue())));
-    }
-  }
-
   public record UploadLink(UUID fileId, SignedUrl url) {}
 
-  public interface MetadataStore {
-    void insert(FileMetadata file);
-
-    Optional<FileMetadata> find(UUID id);
-
-    FileMetadata settle(FileMetadata file);
-  }
-
-  public interface ObjectStore {
-    record StoredObject(String version, long size, InputStream body) implements AutoCloseable {
-      @Override
-      public void close() throws IOException {
-        body.close();
-      }
-    }
-
-    SignedUrl signPut(String key, String mime, long size, Duration ttl);
-
-    SignedUrl signGet(String key, String version, Duration ttl);
-
-    StoredObject open(String key);
-  }
-
-  @FunctionalInterface
-  public interface Access {
-    void require(PersistenceContext context, Upload upload, Operation operation);
-  }
-
-  @FunctionalInterface
-  public interface DownloadAudit {
-    void record(FileMetadata file);
-  }
-
-  public interface ContentInspection {
-    boolean isClean(Path path) throws IOException;
-
-    String mimeType(Path path) throws IOException;
-  }
-
-  private final MetadataStore metadata;
-  private final ObjectStore storage;
-  private final Access access;
-  private final DownloadAudit audit;
-  private final ContentInspection inspection;
+  private final MetadataStorePort metadata;
+  private final ObjectStorePort storage;
+  private final FileAccessPort access;
+  private final DownloadAuditPort audit;
+  private final ContentInspectionPort inspection;
   private final Clock clock;
   private final UuidV7 ids;
   private final Duration uploadExpiry;
@@ -163,11 +46,11 @@ public class FileService {
   private final Map<String, UploadPolicy> policies;
 
   public FileService(
-      MetadataStore metadata,
-      ObjectStore storage,
-      Access access,
-      DownloadAudit audit,
-      ContentInspection inspection,
+      MetadataStorePort metadata,
+      ObjectStorePort storage,
+      FileAccessPort access,
+      DownloadAuditPort audit,
+      ContentInspectionPort inspection,
       Clock clock,
       Duration uploadExpiry,
       Duration downloadExpiry,

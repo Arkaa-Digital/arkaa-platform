@@ -16,7 +16,7 @@ CREATE TABLE fileservice.file_store (
     patient_id uuid,
     scan_status varchar(20) NOT NULL CHECK (scan_status IN ('PENDING', 'AVAILABLE', 'QUARANTINED')),
     object_version text,
-    created_at timestamptz NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
     created_by uuid NOT NULL,
     updated_at timestamptz NOT NULL,
     updated_by uuid NOT NULL,

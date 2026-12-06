@@ -1,10 +1,10 @@
 package com.arkaa.file.adapter.persistence;
 
-import com.arkaa.file.application.FileService.FileMetadata;
-import com.arkaa.file.application.FileService.MetadataStore;
-import com.arkaa.file.application.FileService.Retention;
-import com.arkaa.file.application.FileService.Status;
-import com.arkaa.file.application.FileService.Upload;
+import com.arkaa.file.application.port.out.MetadataStorePort;
+import com.arkaa.file.domain.FileMetadata;
+import com.arkaa.file.domain.Retention;
+import com.arkaa.file.domain.Status;
+import com.arkaa.file.domain.Upload;
 import com.arkaa.platform.persistence.PersistenceContext;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -15,7 +15,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcOperations;
 
-public class JdbcFileMetadata implements MetadataStore {
+public class JdbcFileMetadata implements MetadataStorePort {
   private final JdbcOperations jdbc;
   private final Clock clock;
 

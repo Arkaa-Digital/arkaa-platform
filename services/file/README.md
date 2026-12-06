@@ -7,8 +7,8 @@ UPDATE on the metadata table.
 
 Import `FileConfiguration` alongside the platform tenant transaction
 configuration. Bind the authenticated persistence context before calling the
-service. Supply a `FileService.Access` implementation that verifies facility,
-module and record permissions, a transactional `FileService.DownloadAudit`
+service. Supply a `FileAccessPort` implementation that verifies facility,
+module and record permissions, a transactional `DownloadAuditPort`
 implementation for patient file access, and a `FileContentInspection.Scanner`
 implementation. A streaming scanner adapter is available for deployments with
 a private scanning endpoint. Inspection errors leave the file pending for
@@ -40,3 +40,14 @@ Set `region`, `endpoint` and `path-style` according to the deployment.
 The endpoint in signed links must be reachable by clients. Supply credentials
 through the deployment environment. Configure bucket lifecycle rules to
 expire abandoned uploads and preserve objects under retention or legal hold.
+
+Pending records have no digest or immutable object version. A rejected record
+can also lack a digest if inspection could not safely read the full body.
+Available records require both. The database lifecycle follows the file
+specification. Track dictionary alignment for lifecycle names, digest
+nullability, and the object-version column.
+
+Follow-up work covers file-available and file-quarantined events, duplicate
+hash handling, pending metadata cleanup after 24 hours, deriving
+`retain_until` from the retention class, and isolating quarantined object
+versions within storage.

@@ -1,13 +1,14 @@
 package com.arkaa.file;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arkaa.file.adapter.persistence.JdbcFileMetadata;
-import com.arkaa.file.application.FileService.FileMetadata;
-import com.arkaa.file.application.FileService.Retention;
-import com.arkaa.file.application.FileService.Status;
-import com.arkaa.file.application.FileService.Upload;
+import com.arkaa.file.domain.FileMetadata;
+import com.arkaa.file.domain.Retention;
+import com.arkaa.file.domain.Status;
+import com.arkaa.file.domain.Upload;
 import com.arkaa.kernel.domain.TenantContext;
 import com.arkaa.platform.persistence.PersistenceContext;
 import com.arkaa.platform.persistence.ServiceMigrations;
@@ -15,6 +16,7 @@ import java.time.Clock;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.testcontainers.junit.jupiter.Container;
@@ -109,6 +111,18 @@ class FileMetadataTest {
           String.class,
           UUID.randomUUID().toString());
       assertTrue(store.find(file.id()).isEmpty());
+      var foreignInsert =
+          new FileMetadata(
+              UUID.randomUUID(),
+              tenant.tenantId(),
+              "another-key",
+              upload,
+              actor,
+              clock.instant(),
+              Status.PENDING,
+              null,
+              null);
+      assertThrows(DataAccessException.class, () -> store.insert(foreignInsert));
       connection.rollback();
     }
   }

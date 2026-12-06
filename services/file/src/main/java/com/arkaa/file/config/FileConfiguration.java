@@ -4,6 +4,8 @@ import com.arkaa.file.adapter.inspection.FileContentInspection;
 import com.arkaa.file.adapter.persistence.JdbcFileMetadata;
 import com.arkaa.file.adapter.storage.S3ObjectStore;
 import com.arkaa.file.application.FileService;
+import com.arkaa.file.application.port.out.DownloadAuditPort;
+import com.arkaa.file.application.port.out.FileAccessPort;
 import java.time.Clock;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -47,8 +49,8 @@ public class FileConfiguration {
       JdbcOperations jdbc,
       S3Client fileStorageClient,
       S3Presigner fileStoragePresigner,
-      FileService.Access access,
-      FileService.DownloadAudit audit,
+      FileAccessPort access,
+      DownloadAuditPort audit,
       FileContentInspection.Scanner scanner) {
     var clock = Clock.systemUTC();
     return new FileService(

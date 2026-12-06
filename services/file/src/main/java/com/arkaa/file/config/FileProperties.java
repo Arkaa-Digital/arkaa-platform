@@ -1,6 +1,6 @@
 package com.arkaa.file.config;
 
-import com.arkaa.file.application.FileService.UploadPolicy;
+import com.arkaa.file.domain.UploadPolicy;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Map;

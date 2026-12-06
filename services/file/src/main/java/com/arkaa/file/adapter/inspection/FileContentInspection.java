@@ -1,12 +1,12 @@
 package com.arkaa.file.adapter.inspection;
 
-import com.arkaa.file.application.FileService.ContentInspection;
+import com.arkaa.file.application.port.out.ContentInspectionPort;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.apache.tika.Tika;
 
-public class FileContentInspection implements ContentInspection {
+public class FileContentInspection implements ContentInspectionPort {
   @FunctionalInterface
   public interface Scanner {
     boolean isClean(Path content) throws IOException;

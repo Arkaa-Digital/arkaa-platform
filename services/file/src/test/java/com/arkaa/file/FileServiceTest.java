@@ -7,12 +7,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arkaa.file.adapter.inspection.FileContentInspection;
 import com.arkaa.file.application.FileService;
-import com.arkaa.file.application.FileService.FileMetadata;
-import com.arkaa.file.application.FileService.ObjectStore;
-import com.arkaa.file.application.FileService.SignedUrl;
-import com.arkaa.file.application.FileService.Upload;
-import com.arkaa.file.application.FileService.UploadPolicy;
+import com.arkaa.file.application.SignedUrl;
+import com.arkaa.file.application.port.out.MetadataStorePort;
+import com.arkaa.file.application.port.out.ObjectStorePort;
 import com.arkaa.file.config.FileProperties;
+import com.arkaa.file.domain.FileMetadata;
+import com.arkaa.file.domain.Retention;
+import com.arkaa.file.domain.Status;
+import com.arkaa.file.domain.Upload;
+import com.arkaa.file.domain.UploadPolicy;
 import com.arkaa.kernel.domain.TenantContext;
 import com.arkaa.platform.persistence.PersistenceContext;
 import java.io.ByteArrayInputStream;
@@ -75,7 +78,7 @@ class FileServiceTest {
               .key()
               .startsWith("tenant/" + tenant.tenantId() + "/patient/2026/12/"));
       assertThrows(IllegalStateException.class, () -> service.download(upload.fileId()));
-      assertEquals(FileService.Status.AVAILABLE, service.complete(upload.fileId()).status());
+      assertEquals(Status.AVAILABLE, service.complete(upload.fileId()).status());
       assertEquals(64, rows.get(upload.fileId()).sha256().length());
       allowed = false;
       assertThrows(SecurityException.class, () -> service.download(upload.fileId()));
@@ -94,9 +97,36 @@ class FileServiceTest {
       var service = service();
       clean = false;
       var upload = service.initiate(request("patient", "application/pdf", PDF.length));
-      assertEquals(FileService.Status.QUARANTINED, service.complete(upload.fileId()).status());
+      assertEquals(Status.QUARANTINED, service.complete(upload.fileId()).status());
       assertThrows(IllegalStateException.class, () -> service.download(upload.fileId()));
     });
+  }
+
+  @Test
+  void quarantinesContentThatDoesNotMatchDeclaredType() {
+    run(() -> {
+      var service = service();
+      storage.content = "plain text".getBytes(StandardCharsets.UTF_8);
+      var upload = service.initiate(request("patient", "application/pdf", storage.content.length));
+      assertEquals(Status.QUARANTINED, service.complete(upload.fileId()).status());
+      assertThrows(IllegalStateException.class, () -> service.download(upload.fileId()));
+    });
+  }
+
+  @Test
+  void quarantinesUploadsWithMismatchedSize() {
+    run(() -> {
+      var service = service();
+      var upload = service.initiate(request("patient", "application/pdf", PDF.length + 1));
+      assertEquals(Status.QUARANTINED, service.complete(upload.fileId()).status());
+    });
+  }
+
+  @Test
+  void rejectsInvalidMetadataAndEmptyPolicies() {
+    assertThrows(
+        IllegalArgumentException.class, () -> request("../patient", "application/pdf", 10));
+    assertThrows(IllegalArgumentException.class, () -> new UploadPolicy(Set.of(), 10));
   }
 
   @Test
@@ -133,7 +163,7 @@ class FileServiceTest {
         "report.pdf",
         mime,
         size,
-        FileService.Retention.CLINICAL,
+        Retention.CLINICAL,
         null);
   }
 
@@ -143,7 +173,7 @@ class FileServiceTest {
 
   private FileService service() {
     return new FileService(
-        new FileService.MetadataStore() {
+        new MetadataStorePort() {
           public void insert(FileMetadata file) {
             rows.put(file.id(), file);
           }
@@ -171,8 +201,9 @@ class FileServiceTest {
         Map.of("patient", new UploadPolicy(Set.of("application/pdf"), 2_000_000)));
   }
 
-  private static class Storage implements ObjectStore {
+  private static class Storage implements ObjectStorePort {
     private boolean uploadSigned;
+    private byte[] content = PDF;
     private String version = "verified-version";
     private String signedVersion;
 
@@ -187,7 +218,7 @@ class FileServiceTest {
     }
 
     public StoredObject open(String key) {
-      return new StoredObject(version, PDF.length, new ByteArrayInputStream(PDF));
+      return new StoredObject(version, content.length, new ByteArrayInputStream(content));
     }
   }
 }

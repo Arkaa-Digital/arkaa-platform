@@ -1,17 +1,19 @@
 package com.arkaa.file.adapter.storage;
 
-import com.arkaa.file.application.FileService.ObjectStore;
-import com.arkaa.file.application.FileService.SignedUrl;
+import com.arkaa.file.application.FileNotUploadedException;
+import com.arkaa.file.application.SignedUrl;
+import com.arkaa.file.application.port.out.ObjectStorePort;
 import java.io.FilterInputStream;
 import java.net.URI;
 import java.time.Duration;
 import java.util.stream.Collectors;
 import software.amazon.awssdk.awscore.presigner.PresignedRequest;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
-public class S3ObjectStore implements ObjectStore {
+public class S3ObjectStore implements ObjectStorePort {
   private final S3Client client;
   private final S3Presigner presigner;
   private final String bucket;
@@ -51,6 +53,14 @@ public class S3ObjectStore implements ObjectStore {
 
   @Override
   public StoredObject open(String key) {
+    try {
+      return readObject(key);
+    } catch (NoSuchKeyException missing) {
+      throw new FileNotUploadedException(missing);
+    }
+  }
+
+  private StoredObject readObject(String key) {
     var input = client.getObject(get -> get.bucket(bucket).key(key));
     var response = input.response();
     return new StoredObject(
