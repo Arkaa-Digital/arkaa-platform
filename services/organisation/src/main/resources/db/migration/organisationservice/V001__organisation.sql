@@ -1,0 +1,63 @@
+CREATE TABLE tenant_master (
+    id uuid PRIMARY KEY,
+    code varchar(30) NOT NULL UNIQUE,
+    legal_name varchar(200) NOT NULL,
+    display_name varchar(120) NOT NULL,
+    slug varchar(50) NOT NULL UNIQUE,
+    tenant_type varchar(20) NOT NULL CHECK (tenant_type IN ('HOSPITAL','GROUP','CLINIC','LAB','PHARMACY')),
+    country_code char(2) NOT NULL,
+    currency_code char(3) NOT NULL,
+    default_timezone varchar(40) NOT NULL,
+    plan_tier varchar(20) NOT NULL,
+    deployment_profile varchar(20) NOT NULL,
+    data_region varchar(30) NOT NULL,
+    contract_start date NOT NULL,
+    contract_end date,
+    primary_contact jsonb NOT NULL,
+    billing_gstin varchar(15),
+    status varchar(20) NOT NULL CHECK (status IN ('TRIAL','ACTIVE','SUSPENDED','CLOSED')),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    created_by uuid NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    updated_by uuid NOT NULL,
+    version integer NOT NULL DEFAULT 0
+);
+ALTER TABLE tenant_master ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tenant_master FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_profile ON tenant_master
+  USING (id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+  WITH CHECK (id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+
+CREATE TABLE facility_master (
+    id uuid PRIMARY KEY,
+    tenant_id uuid NOT NULL REFERENCES tenant_master (id),
+    code varchar(20) NOT NULL,
+    name varchar(200) NOT NULL,
+    facility_type varchar(20) NOT NULL CHECK (facility_type IN ('HOSPITAL','CLINIC','DAY_CARE','LAB','PHARMACY','DIAGNOSTIC')),
+    hfr_id varchar(30),
+    registration_no varchar(60),
+    bed_capacity integer CHECK (bed_capacity >= 0),
+    address jsonb NOT NULL,
+    state_code varchar(5) NOT NULL,
+    gstin varchar(15),
+    phone varchar(15),
+    email varchar(200),
+    logo_file_id uuid,
+    timezone varchar(40) NOT NULL,
+    nabh_status varchar(20) CHECK (nabh_status IN ('NONE','ENTRY_LEVEL','ACCREDITED')),
+    status varchar(20) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','INACTIVE')),
+    inactive_from date CHECK ((status = 'INACTIVE') = (inactive_from IS NOT NULL)),
+    ext jsonb NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    created_by uuid NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    updated_by uuid NOT NULL,
+    version integer NOT NULL DEFAULT 0,
+    deleted_at timestamptz,
+    deleted_by uuid,
+    request_key varchar(128) NOT NULL,
+    request_hash char(64) NOT NULL,
+    UNIQUE (tenant_id, code),
+    UNIQUE (tenant_id, request_key)
+);
+SELECT enable_tenant_rls('facility_master');
