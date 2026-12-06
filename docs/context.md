@@ -94,6 +94,11 @@ The configuration module resolves effective settings in department, facility,
 tenant and platform-default order. Migrate `configurationservice` and grant runtime
 read access. Use `ConfigurationStore` in a tenant transaction with trusted scope
 IDs. On entity writes, pass required-rule and option lookups to `ExtValidator`.
+Call `NumberSeriesStore` within the transaction that finalises the record. Provision
+invoice series and facility registration mappings through trusted billing configuration;
+the allocation runtime reads those mappings and updates only counters and the ledger.
+Facilities in one tenant with the same registration share the financial-year sequence.
+Cancellation records the reason while preserving the allocation.
 `GlobalIndicatorLookup` serves selectable values with tenant display overrides.
 Use a read-only tenant transaction for the five-minute cache. Phase 0 detail
 seeds are demo-only. Enable them explicitly for demo environments.
