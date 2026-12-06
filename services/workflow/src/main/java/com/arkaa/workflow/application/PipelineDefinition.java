@@ -37,7 +37,7 @@ public final class PipelineDefinition {
   }
 
   private static Schema loadSchema() {
-    try (var input = PipelineDefinition.class.getResourceAsStream("/pipeline.schema.json")) {
+    try (var input = PipelineDefinition.class.getResourceAsStream("/pipeline.v1.schema.json")) {
       return SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
           .getSchema(Objects.requireNonNull(input, "Pipeline schema resource is missing"));
     } catch (IOException failure) {
@@ -139,6 +139,7 @@ public final class PipelineDefinition {
         List<Map<String, Object>> samples, Map<String, List<Map<String, Object>>> references) {
       if (samples == null
           || samples.stream().anyMatch(Objects::isNull)
+          || references == null
           || references.values().stream()
               .anyMatch(values -> values == null || values.stream().anyMatch(Objects::isNull))) {
         throw new Invalid(List.of("Each sample set must be a list of row objects"));

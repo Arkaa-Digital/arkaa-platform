@@ -25,7 +25,7 @@ class PipelineDefinitionTest {
             TENANT,
             JSON.readTree(
                 """
-                {"code":"example","steps":[{"kind":"source","connector":"demo"},
+                {"schemaVersion":1,"code":"example","steps":[{"kind":"source","connector":"demo"},
                  {"kind":"filter","expression":"row.count > 1"},
                  {"kind":"map","expression":"{'total': row.count * 2}"},
                  {"kind":"validate","expression":"row.total > 0"},
@@ -43,7 +43,7 @@ class PipelineDefinitionTest {
             TENANT,
             JSON.readTree(
                 """
-                {"code":"example","steps":[{"kind":"source","connector":"demo"},
+                {"schemaVersion":1,"code":"example","steps":[{"kind":"source","connector":"demo"},
                   {"kind":"lookup","connector":"demo","expression":"{'id': row.id, 'label': reference[0].label}"},
                   {"kind":"aggregate","expression":"[{'count': size(rows), 'label': rows[0].label}]"}]}
                 """));
@@ -68,12 +68,12 @@ class PipelineDefinitionTest {
                     TENANT,
                     JSON.readTree(
                         """
-                        {"code":"invalid","steps":[{"kind":"source","connector":"/tmp/raw"},
-                         {"kind":"write","connector":"unknown"},
+                        {"schemaVersion":1,"code":"invalid","steps":[{"kind":"source","connector":"/tmp/raw"},
+                         {"kind":"write","connector":"unknown"},{"kind":"lookup","connector":"https://example.test/raw","expression":"row"},
                          {"kind":"filter","expression":"'not a boolean'"}],"destination":"raw"}
                         """)));
     assertTrue(error.errors().stream().anyMatch(message -> message.contains("destination")));
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
       int step = i;
       assertTrue(
           error.errors().stream()
@@ -83,15 +83,33 @@ class PipelineDefinitionTest {
   }
 
   @Test
+  void rejectsMissingOrUnsupportedSchemaVersions() {
+    for (String prefix : List.of("", "\"schemaVersion\":2,")) {
+      var definition =
+          JSON.readTree(
+              "{"
+                  + prefix
+                  + "\"code\":\"example\",\"steps\":[{\"kind\":\"source\",\"connector\":\"demo\"}]}");
+      var failure =
+          assertThrows(
+              PipelineDefinition.Invalid.class, () -> validator.compile(TENANT, definition));
+      assertTrue(failure.errors().stream().anyMatch(message -> message.contains("schemaVersion")));
+    }
+  }
+
+  @Test
   void connectorResolutionUsesTheCurrentTenant() {
-    assertThrows(
-        PipelineDefinition.Invalid.class,
-        () ->
-            validator.compile(
-                UUID.randomUUID(),
-                JSON.readTree(
-                    """
-                    {"code":"sample","steps":[{"kind":"source","connector":"demo"}]}
-                    """)));
+    var error =
+        assertThrows(
+            PipelineDefinition.Invalid.class,
+            () ->
+                validator.compile(
+                    UUID.randomUUID(),
+                    JSON.readTree(
+                        """
+                        {"schemaVersion":1,"code":"sample","steps":[{"kind":"source","connector":"demo"}]}
+                        """)));
+    assertEquals(
+        List.of("/steps/0/connector: an allowed tenant connector is required"), error.errors());
   }
 }

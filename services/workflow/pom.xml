@@ -7,6 +7,9 @@
   <artifactId>workflow</artifactId>
   <dependencies>
     <dependency>
+      <groupId>tools.jackson.core</groupId><artifactId>jackson-databind</artifactId>
+    </dependency>
+    <dependency>
       <groupId>dev.cel</groupId><artifactId>cel</artifactId><version>0.15.0</version>
     </dependency>
     <dependency>
