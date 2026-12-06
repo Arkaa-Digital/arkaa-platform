@@ -15,8 +15,8 @@ final class GatewayErrors implements ErrorController {
   void error(HttpServletRequest request, HttpServletResponse response) throws IOException {
     var statusCode = request.getAttribute(RequestDispatcher.ERROR_STATUS_CODE);
     HttpStatus status = statusCode instanceof Integer value ? HttpStatus.resolve(value) : null;
-    if (status == null || status.is5xxServerError()) {
-      status = HttpStatus.BAD_GATEWAY;
+    if (status == null) {
+      status = HttpStatus.INTERNAL_SERVER_ERROR;
     }
     GatewayFilter.problem(request, response, status, "GATEWAY-REQUEST-FAILED");
   }
