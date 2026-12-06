@@ -9,10 +9,13 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 public class AuditCapture {
   private static final Pattern SENSITIVE =
-      Pattern.compile("aadhaar|password|passcode|otp|pannumber|pancard|passport|secret|token");
+      Pattern.compile(
+          "aadhaar|aadhar|adhar|uidai|abha|bank|accountnumber|ifsc|iban|routingnumber|password|passcode|otp|pannumber|panno|pancard|permanentaccountnumber|passport|secret|token");
 
   private final UuidV7 ids = new UuidV7();
   private final AuditEventSink sink;
@@ -40,7 +43,13 @@ public class AuditCapture {
             action,
             mask(before),
             mask(after),
-            reason));
+            reason,
+            subject.auditDetails()));
+  }
+
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  public void recordFailedRead(AuditSubject subject, String reason) {
+    record("VIEW", subject, Map.of(), Map.of(), reason);
   }
 
   private static Map<String, String> mask(Map<String, String> fields) {

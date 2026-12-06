@@ -45,7 +45,16 @@ class AuditCaptureTest {
 
                   public Map<String, String> auditFields() {
                     return Map.of(
-                        "registrationStatus", "ACTIVE", "aadhaarNumber", "synthetic-sensitive");
+                        "registrationStatus",
+                        "ACTIVE",
+                        "AADHAR_NO",
+                        "synthetic-sensitive",
+                        "ABHA_ID",
+                        "synthetic-sensitive",
+                        "bank_account",
+                        "synthetic-sensitive",
+                        "PAN_no",
+                        "synthetic-sensitive");
                   }
                 }));
 
@@ -55,7 +64,7 @@ class AuditCaptureTest {
     assertEquals(entity, event.entityId());
     assertEquals("CREATE", event.action());
     assertEquals("ACTIVE", event.after().get("registrationStatus"));
-    assertEquals("changed", event.after().get("aadhaarNumber"));
+    assertEquals("changed", event.after().get("AADHAR_NO"));
     assertFalse(event.toString().contains("synthetic-sensitive"));
   }
 
@@ -74,7 +83,30 @@ class AuditCaptureTest {
     assertEquals("Clinical review", events.getFirst().reason());
   }
 
+  @Test
+  void recordsDeniedReadsAndPropagatesTheOriginalFailure() {
+    var events = new ArrayList<AuditEvent>();
+    var factory = new AspectJProxyFactory(new RegistrationReader());
+    factory.addAspect(new ReadAuditAspect(new AuditCapture(events::add)));
+    RegistrationReader reader = factory.getProxy();
+    var subject = new Registration(UUID.randomUUID());
+    PersistenceContext.run(
+        new TenantContext(UUID.randomUUID()),
+        UUID.randomUUID(),
+        () ->
+            org.junit.jupiter.api.Assertions.assertThrows(
+                SecurityException.class, () -> reader.denied(subject)));
+    assertEquals(1, events.size());
+    assertEquals("VIEW", events.getFirst().action());
+    assertEquals("Clinical review [denied]", events.getFirst().reason());
+  }
+
   static class RegistrationReader {
+    @ReadAudit(reason = "Clinical review")
+    public UUID denied(AuditSubject subject) {
+      throw new SecurityException("Denied");
+    }
+
     @ReadAudit(reason = "Clinical review")
     public UUID read(AuditSubject subject) {
       return subject.auditEntityId();

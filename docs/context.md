@@ -23,4 +23,12 @@ Run `ServiceMigrations.migrate` with migration credentials for each service's
 call `enable_tenant_rls` for each tenant-owned table. Give the runtime role the
 required grants without ownership, superuser or BYPASSRLS privileges.
 
+The audit module supplies capture and store configurations for audited writes
+and reads. Supply a transactional event sink, tenant enumeration and alert
+routing. Run migrations with the migration role and grant the audit runtime
+schema and sequence usage plus SELECT and INSERT on the log. Register the
+monthly provisioner with migration credentials to call `create_month`. The
+integrity job checks each tenant chain nightly. Signed checkpoints for
+detecting tail deletion are follow-up work.
+
 Next: CORE-004 adds transactional event publishing.

@@ -24,6 +24,7 @@ CREATE TABLE auditservice.audit_log (
     PRIMARY KEY (occurred_at, tenant_id, id)
 ) PARTITION BY RANGE (occurred_at);
 SELECT auditservice.enable_tenant_rls('auditservice.audit_log');
+REVOKE UPDATE, DELETE, TRUNCATE ON auditservice.audit_log FROM PUBLIC;
 CREATE INDEX audit_log_chain_idx ON auditservice.audit_log (tenant_id, chain_position DESC);
 CREATE INDEX audit_log_event_idx ON auditservice.audit_log (tenant_id, id);
 
@@ -47,6 +48,7 @@ BEGIN
     IF extract(day FROM month_start) <> 1 THEN
         RAISE EXCEPTION 'Expected the first day of a month';
     END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended('audit-partition:' || partition_name, 0));
     IF to_regclass(format('auditservice.%I', partition_name)) IS NULL THEN
         EXECUTE format('CREATE TABLE auditservice.%I PARTITION OF auditservice.audit_log
                         FOR VALUES FROM (%L) TO (%L)', partition_name,

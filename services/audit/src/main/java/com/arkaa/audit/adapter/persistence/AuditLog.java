@@ -26,20 +26,28 @@ public class AuditLog {
         """
         insert into auditservice.audit_log
           (id, tenant_id, occurred_at, actor_user_id, actor_type, action, module_code,
-           entity_type, entity_id, before_json, after_json, reason)
-        values (?, ?, ?, ?, 'USER', ?, ?, ?, ?, cast(? as jsonb), cast(? as jsonb), ?)
+           entity_type, entity_id, before_json, after_json, reason, facility_id, patient_id,
+           ip_address, user_agent, trace_id)
+        values (?, ?, ?, ?, ?, ?, ?, ?, ?, cast(? as jsonb), cast(? as jsonb), ?, ?, ?,
+           cast(? as inet), ?, ?)
         """,
         event.id(),
         event.tenantId(),
         Timestamp.from(event.occurredAt()),
         event.actorId(),
+        event.details().actorType().name(),
         event.action(),
         event.module(),
         event.entityType(),
         event.entityId(),
         json.writeValueAsString(event.before()),
         json.writeValueAsString(event.after()),
-        event.reason());
+        event.reason(),
+        event.details().facilityId(),
+        event.details().patientId(),
+        event.details().ipAddress(),
+        event.details().userAgent(),
+        event.details().traceId());
   }
 
   @Transactional(readOnly = true)

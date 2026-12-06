@@ -18,8 +18,23 @@ public class ReadAuditAspect {
     if (call.getArgs().length == 0 || !(call.getArgs()[0] instanceof AuditSubject subject)) {
       throw new IllegalStateException("An audited read needs an AuditSubject first argument");
     }
-    var result = call.proceed();
-    capture.record("VIEW", subject, Map.of(), Map.of(), annotation.reason());
-    return result;
+    Throwable failure = null;
+    try {
+      return call.proceed();
+    } catch (Throwable problem) {
+      failure = problem;
+      throw problem;
+    } finally {
+      if (failure == null) {
+        capture.record("VIEW", subject, Map.of(), Map.of(), annotation.reason());
+      } else {
+        String outcome = failure instanceof SecurityException ? "denied" : "failed";
+        try {
+          capture.recordFailedRead(subject, annotation.reason() + " [" + outcome + "]");
+        } catch (RuntimeException auditFailure) {
+          failure.addSuppressed(auditFailure);
+        }
+      }
+    }
   }
 }
