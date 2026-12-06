@@ -177,6 +177,23 @@ class NumberSeriesTest {
   }
 
   @Test
+  void neverReusesAUhidWhenAPatternOmitsTheResetPeriod() {
+    seed(OTHER, null, "UHID", "UH-{SEQ:3}", "YEARLY", null);
+    assertEquals(
+        "UH-001",
+        transaction(
+            OTHER, status -> series.allocate("UHID", FACILITY_A, "A", DATE, UUID.randomUUID())));
+    assertThrows(
+        DuplicateKeyException.class,
+        () ->
+            transaction(
+                OTHER,
+                status ->
+                    series.allocate(
+                        "UHID", FACILITY_A, "A", DATE.plusYears(1), UUID.randomUUID())));
+  }
+
+  @Test
   void usesAFacilityUhidOnlyWhenConfigured() {
     jdbc.update(
         """

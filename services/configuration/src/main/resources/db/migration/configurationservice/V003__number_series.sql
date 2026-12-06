@@ -60,6 +60,9 @@ CREATE TABLE number_allocation (
     CHECK ((status = 'VOIDED') = (void_reason IS NOT NULL))
 );
 
+CREATE UNIQUE INDEX number_allocation_uhid_value
+    ON number_allocation (series_id, allocated_value) WHERE series_code = 'UHID';
+
 SELECT enable_tenant_rls('number_series_master');
 SELECT enable_tenant_rls('facility_billing_registration');
 SELECT enable_tenant_rls('number_allocation');
