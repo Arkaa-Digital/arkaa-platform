@@ -25,4 +25,21 @@ Run `ServiceMigrations.migrate` with migration credentials for each service's
 call `enable_tenant_rls` for each tenant-owned table. Give the runtime role the
 required grants without ownership, superuser or BYPASSRLS privileges.
 
-Next: CORE-004 adds transactional event publishing.
+Publish an `EventEnvelope` through `EventPublisher` in the state-change
+transaction. Import `EventingConfiguration` and set `arkaa.events.schema` to
+the migrated service schema. Compact runtimes include
+`spring-modulith-starter-jdbc`, set `spring.modulith.events.jdbc.schema` to that
+schema, and disable its schema initialization. Use synchronous transactional
+listeners to retain the scoped tenant. Retry failed publications under the same
+tenant and a worker actor.
+
+Distributed runtimes enable `distributed`, supply a broker producer with
+acknowledgements, and set `arkaa.events.topic`. Register an
+`EventMaintenance.TenantSource` to run tenant-scoped relay and cleanup under a
+system actor. Set `arkaa.events.batch-delay` to control the interval and
+`arkaa.events.retention` to an approved ISO-8601 duration to enable cleanup of
+completed records. Grant the worker delete access only when cleanup is enabled.
+Delivery is at least once and ordered per subject. `ProcessedEvents` guards
+database effects in the consumer transaction.
+
+Next: CORE-005 adds Keycloak resource-server security.
