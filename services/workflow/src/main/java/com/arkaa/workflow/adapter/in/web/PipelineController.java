@@ -5,6 +5,7 @@ import com.arkaa.platform.security.RequestDataScope;
 import com.arkaa.workflow.application.PipelineDefinition;
 import com.arkaa.workflow.application.PipelineDefinition.ConnectorDirectory;
 import com.arkaa.workflow.application.PipelineRepository;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -86,7 +87,7 @@ public class PipelineController {
       @AuthenticationPrincipal Jwt token) {
     if (!tenantAdmin(token)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
     requireKey(key);
-    if (samples.rows() == null || samples.rows().isEmpty()) {
+    if (samples.rows == null || samples.rows.isEmpty()) {
       throw new PipelineDefinition.Invalid(List.of("/rows: publication requires sample rows"));
     }
     evaluation(get(code, version), samples);
@@ -115,8 +116,7 @@ public class PipelineController {
   }
 
   private List<Map<String, Object>> evaluation(JsonNode definition, Samples samples) {
-    return compile(definition)
-        .dryRun(samples.rows(), samples.references() == null ? Map.of() : samples.references());
+    return compile(definition).dryRun(samples.rows, samples.references);
   }
 
   private static void requireKey(String key) {
@@ -138,12 +138,18 @@ public class PipelineController {
     return pipelines.compile(PersistenceContext.require().tenant().tenantId(), definition);
   }
 
-  public record Samples(
-      List<Map<String, Object>> rows, Map<String, List<Map<String, Object>>> references) {
-    public Samples {
-      if (rows != null) rows = Collections.unmodifiableList(new ArrayList<>(rows));
-      if (references != null)
-        references = Collections.unmodifiableMap(new LinkedHashMap<>(references));
+  public static final class Samples {
+    private final List<Map<String, Object>> rows;
+    private final Map<String, List<Map<String, Object>>> references;
+
+    public Samples(
+        @JsonProperty("rows") List<Map<String, Object>> rows,
+        @JsonProperty("references") Map<String, List<Map<String, Object>>> references) {
+      this.rows = rows == null ? null : Collections.unmodifiableList(new ArrayList<>(rows));
+      this.references =
+          references == null
+              ? Map.of()
+              : Collections.unmodifiableMap(new LinkedHashMap<>(references));
     }
   }
 }
