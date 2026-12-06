@@ -5,6 +5,15 @@ Arkaa BOM, shared kernel, platform starter, service placeholders and a runnable
 compact application. Run `./mvnw verify` from the repository root with a Java 25
 JDK to exercise formatting, style, architecture and domain coverage gates.
 
+The file module provides `initiate`, `complete` and `download`, versioned
+object storage and scanning adapters, and tenant-scoped `file_store`
+metadata. Import `FileConfiguration` and supply the access, download audit
+and scanner beans. Grant the runtime role schema usage and SELECT, INSERT
+and UPDATE on the table. Upload and download links default to five minutes
+and 60 seconds respectively. The `fil.file.available.v1` and
+`fil.file.quarantined.v1` events, pending cleanup after 24 hours, and deriving
+`retain_until` are follow-up work.
+
 Pull requests use the shared Java 25 workflow to verify, test and build the
 reactor. Pushes to main and version tags also publish the compact application
 image and scan it by digest. Version tags publish a release after the scan
@@ -41,5 +50,14 @@ system actor. Set `arkaa.events.batch-delay` to control the interval and
 completed records. Grant the worker delete access only when cleanup is enabled.
 Delivery is at least once and ordered per subject. `ProcessedEvents` guards
 database effects in the consumer transaction.
+
+
+The audit module supplies capture and store configurations for audited writes
+and reads. Supply a transactional event sink, tenant enumeration and alert
+routing. Run migrations with the migration role and grant the audit runtime
+schema and sequence usage plus SELECT and INSERT on the log. Register the
+monthly provisioner with migration credentials to call `create_month`. The
+integrity job checks each tenant chain nightly. Signed checkpoints for
+detecting tail deletion are follow-up work.
 
 Next: CORE-005 adds Keycloak resource-server security.
