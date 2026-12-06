@@ -114,20 +114,13 @@ class OrganisationTest {
             assertEquals(
                 "New sample",
                 store
-                    .updateProfile(
-                        new ProfileInput("Sample Legal", "New sample", JSON.createObjectNode()), 0)
+                    .updateProfile(new ProfileInput("Sample Legal", "New sample", Map.of()), 0)
                     .orElseThrow()
                     .fields()
                     .displayName());
             var input =
                 new FacilityInput(
-                    "FAC",
-                    "Sample Clinic",
-                    "CLINIC",
-                    JSON.createObjectNode(),
-                    "29",
-                    "Asia/Kolkata",
-                    null);
+                    "FAC", "Sample Clinic", "CLINIC", Map.of(), "29", "Asia/Kolkata", null);
             assertEquals(id, store.create(id, input, "sample-key").id());
             assertEquals(id, store.create(UUID.randomUUID(), input, "sample-key").id());
             assertEquals(id, store.search("Sample Clinic", "").getFirst().id());

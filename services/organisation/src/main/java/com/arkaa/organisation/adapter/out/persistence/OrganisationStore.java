@@ -8,10 +8,12 @@ import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.jdbc.core.RowMapper;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 public final class OrganisationStore implements Organisation {
@@ -51,7 +53,7 @@ public final class OrganisationStore implements Organisation {
             profileRow(),
             input.legalName(),
             input.displayName(),
-            input.primaryContact().toString(),
+            json.writeValueAsString(input.primaryContact()),
             scope().actorId(),
             scope().tenant().tenantId(),
             expectedVersion)
@@ -117,7 +119,7 @@ public final class OrganisationStore implements Organisation {
             input.code(),
             input.name(),
             input.type(),
-            input.address().toString(),
+            json.writeValueAsString(input.address()),
             input.stateCode(),
             input.timezone(),
             input.gstin(),
@@ -144,36 +146,29 @@ public final class OrganisationStore implements Organisation {
 
   @Override
   public Optional<Facility> update(UUID id, FacilityInput input, int expectedVersion) {
-    var original = facility(id);
-    if (original.isPresent() && !original.get().status().equals("ACTIVE")) {
-      throw new Conflict("Inactive facilities are read-only");
-    }
-    if (original.isPresent() && !original.get().fields().code().equals(input.code())) {
-      throw new Conflict("Facility code is immutable");
-    }
     var result =
         jdbc
             .query(
                 """
                 UPDATE organisationservice.facility_master SET name = ?, facility_type = ?, address = ?::jsonb,
                   state_code = ?, timezone = ?, gstin = ?, updated_by = ?, updated_at = now(), version = version + 1
-                WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL AND status = 'ACTIVE' AND version = ? RETURNING
+                WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL AND status = 'ACTIVE' AND version = ? AND code = ? RETURNING
                 """
                     + FACILITY_COLUMNS,
                 facilityRow(),
                 input.name(),
                 input.type(),
-                input.address().toString(),
+                json.writeValueAsString(input.address()),
                 input.stateCode(),
                 input.timezone(),
                 input.gstin(),
                 scope().actorId(),
                 scope().tenant().tenantId(),
                 id,
-                expectedVersion)
+                expectedVersion,
+                input.code())
             .stream()
             .findFirst();
-    if (result.isEmpty() && original.isPresent()) throw new Conflict("Facility version changed");
     return result;
   }
 
@@ -212,7 +207,10 @@ public final class OrganisationStore implements Organisation {
     return (row, index) ->
         new Profile(
             row.getString(1),
-            new ProfileInput(row.getString(2), row.getString(3), json.readTree(row.getString(4))),
+            new ProfileInput(
+                row.getString(2),
+                row.getString(3),
+                json.readValue(row.getString(4), new TypeReference<Map<String, Object>>() {})),
             row.getInt(5));
   }
 
@@ -224,7 +222,7 @@ public final class OrganisationStore implements Organisation {
                 row.getString(2),
                 row.getString(3),
                 row.getString(4),
-                json.readTree(row.getString(5)),
+                json.readValue(row.getString(5), new TypeReference<Map<String, Object>>() {}),
                 row.getString(6),
                 row.getString(7),
                 row.getString(8)),

@@ -1,11 +1,11 @@
 package com.arkaa.organisation.application;
 
-import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import tools.jackson.databind.JsonNode;
 
 public interface Organisation {
   Optional<Profile> profile();
@@ -24,25 +24,39 @@ public interface Organisation {
 
   record DeactivationResult(Facility facility, boolean changed) {}
 
-  record ProfileInput(String legalName, String displayName, JsonNode primaryContact) {}
+  record ProfileInput(String legalName, String displayName, Map<String, Object> primaryContact) {
+    public ProfileInput {
+      if (primaryContact != null) primaryContact = new LinkedHashMap<>(primaryContact);
+    }
 
-  record Profile(String code, @JsonUnwrapped ProfileInput fields, int version) {}
+    @Override
+    public Map<String, Object> primaryContact() {
+      return primaryContact == null ? null : new LinkedHashMap<>(primaryContact);
+    }
+  }
+
+  record Profile(String code, ProfileInput fields, int version) {}
 
   record FacilityInput(
       String code,
       String name,
       String type,
-      JsonNode address,
+      Map<String, Object> address,
       String stateCode,
       String timezone,
-      String gstin) {}
+      String gstin) {
+    public FacilityInput {
+      if (address != null) address = new LinkedHashMap<>(address);
+    }
+
+    @Override
+    public Map<String, Object> address() {
+      return address == null ? null : new LinkedHashMap<>(address);
+    }
+  }
 
   record Facility(
-      UUID id,
-      @JsonUnwrapped FacilityInput fields,
-      String status,
-      LocalDate inactiveFrom,
-      int version) {}
+      UUID id, FacilityInput fields, String status, LocalDate inactiveFrom, int version) {}
 
   final class Conflict extends RuntimeException {
     public Conflict(String message) {
