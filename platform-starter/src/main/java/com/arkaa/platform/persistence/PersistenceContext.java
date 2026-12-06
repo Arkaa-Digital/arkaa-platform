@@ -14,12 +14,23 @@ public record PersistenceContext(TenantContext tenant, UUID actorId) {
   }
 
   public static void run(TenantContext tenant, UUID actorId, Runnable action) {
+    call(
+        tenant,
+        actorId,
+        () -> {
+          action.run();
+          return null;
+        });
+  }
+
+  public static <T, E extends Throwable> T call(
+      TenantContext tenant, UUID actorId, ScopedValue.CallableOp<T, E> action) throws E {
     var context = new PersistenceContext(tenant, actorId);
     if (TransactionSynchronizationManager.isActualTransactionActive()
         && (!CURRENT.isBound() || !CURRENT.get().equals(context))) {
       throw new IllegalStateException("Set the persistence context before starting a transaction");
     }
-    ScopedValue.where(CURRENT, context).run(action);
+    return ScopedValue.where(CURRENT, context).call(action);
   }
 
   public static PersistenceContext require() {

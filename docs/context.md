@@ -51,7 +51,6 @@ completed records. Grant the worker delete access only when cleanup is enabled.
 Delivery is at least once and ordered per subject. `ProcessedEvents` guards
 database effects in the consumer transaction.
 
-
 The audit module supplies capture and store configurations for audited writes
 and reads. Supply a transactional event sink, tenant enumeration and alert
 routing. Run migrations with the migration role and grant the audit runtime
@@ -60,4 +59,15 @@ monthly provisioner with migration credentials to call `create_month`. The
 integrity job checks each tenant chain nightly. Signed checkpoints for
 detecting tail deletion are follow-up work.
 
-Next: CORE-005 adds Keycloak resource-server security.
+Servlet APIs import `ResourceServerConfiguration` and configure
+`spring.security.oauth2.resourceserver.jwt.issuer-uri` and
+`arkaa.security.audience`. Keycloak access tokens carry UUID `sub`,
+`tenant_id`, `facility_id`, optional `department_id`, and a `permissions`
+object mapping permission codes to `OWN`, `DEPARTMENT`, `FACILITY`, or
+`TENANT`. The tenant and facility request headers must match the signed claims.
+Use `@RequiresPermission` on protected methods and
+`RequestDataScope.requireAccess` with trusted record attributes. The request
+filter also binds the actor and tenant for persistence. IAM can implement
+`BreakGlassHook` to initiate its emergency-access workflow.
+
+Next: see issues labelled `status:ready`.
