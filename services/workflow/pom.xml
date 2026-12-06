@@ -5,5 +5,15 @@
     <relativePath>../../pom.xml</relativePath>
   </parent>
   <artifactId>workflow</artifactId>
-  <packaging>pom</packaging>
+  <dependencies>
+    <dependency>
+      <groupId>dev.cel</groupId><artifactId>cel</artifactId><version>0.15.0</version>
+    </dependency>
+    <dependency>
+      <groupId>com.networknt</groupId><artifactId>json-schema-validator</artifactId><version>3.0.9</version>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope>
+    </dependency>
+  </dependencies>
 </project>
