@@ -113,10 +113,13 @@ positive tenant and public limits before startup. Public document verification
 uses a per-client-address limit. A configured trusted ingress must overwrite
 forwarded host and address headers with single authoritative values.
 
-The workflow module validates pipeline definitions and checks named connector
-permissions against the supplied tenant directory. Dry runs evaluate sample
-and reference rows without invoking connectors. Immutable uploads and
-publication are tracked by CORE-016.
+The workflow executable serves immutable pipeline versions. Migrate `workflowservice`.
+Platform operations maintain `connector_allowlist` for each tenant, connector and step
+kind. Give the application read-only access to the allow-list and insert/read access
+to version rows. Unknown combinations are denied. Tenant admins and holders of the
+tenant-wide editor grant can upload and test. Only tenant admins can publish, after
+validation and successful evaluation of supplied sample rows. Dry runs invoke no
+connectors and persist no results.
 
 The organisation executable exposes the current tenant profile and facility administration.
 Migrate `organisation_service` and grant the runtime tenant-scoped access to profiles,
