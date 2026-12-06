@@ -1,0 +1,56 @@
+asyncapi: 3.0.0
+info:
+  title: Audit service events
+  version: 1.0.0
+channels:
+  auditRecords:
+    address: '{producer}.audit.v1'
+    parameters:
+      producer:
+        description: Producer module
+    messages:
+      record:
+        payload:
+          type: object
+          required: [id, tenantId, occurredAt, module, entityType, action, details]
+          properties:
+            id: {type: string, format: uuid}
+            tenantId: {type: string, format: uuid}
+            actorId: {type: string, format: uuid}
+            occurredAt: {type: string, format: date-time}
+            module: {type: string}
+            entityType: {type: string}
+            entityId: {type: string, format: uuid}
+            action: {type: string}
+            before: {type: object, additionalProperties: {type: string}}
+            after: {type: object, additionalProperties: {type: string}}
+            reason: {type: string}
+            details:
+              type: object
+              required: [actorType]
+              properties:
+                actorType: {type: string, enum: [USER, SYSTEM, SERVICE, SUPPORT, AGENT]}
+                facilityId: {type: string, format: uuid}
+                patientId: {type: string, format: uuid}
+                ipAddress: {type: string}
+                userAgent: {type: string}
+                traceId: {type: string}
+  chainBroken:
+    address: aud.chain.broken.v1
+    messages:
+      alert:
+        payload:
+          type: object
+          required: [tenantId, brokenRows]
+          properties:
+            tenantId: {type: string, format: uuid}
+            brokenRows:
+              type: array
+              items: {type: string, format: uuid}
+operations:
+  consumeAuditRecord:
+    action: receive
+    channel: {$ref: '#/channels/auditRecords'}
+  publishChainAlert:
+    action: send
+    channel: {$ref: '#/channels/chainBroken'}
