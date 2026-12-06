@@ -1,0 +1,11 @@
+*
+!.mvn/
+!mvnw
+!pom.xml
+!arkaa-bom/
+!shared-kernel/
+!platform-starter/
+!services/
+!apps/
+!config/
+**/target/

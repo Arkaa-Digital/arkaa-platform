@@ -1,35 +1,39 @@
-name: Maven CI
+name: Build and release
 
 on:
   pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
-        with:
-          distribution: temurin
-          java-version: '25'
-          cache: maven
-      - name: Verify and generate dependency SBOM
-        run: ./mvnw -B verify org.cyclonedx:cyclonedx-maven-plugin:2.9.3:makeAggregateBom
-      - name: Publish test report
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: maven-test-results
-          path: '**/target/surefire-reports/TEST-*.xml'
-      - name: Scan Maven dependencies with Trivy
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          scan-type: sbom
-          scan-ref: target/bom.json
-          severity: HIGH,CRITICAL
-          exit-code: '1'
+    permissions:
+      contents: read
+    uses: Arkaa-Digital/arkaa-deploy/.github/workflows/java-build.yml@20810f1e1ecea60b5ca7f05dca9a0e09081d56fa
+
+  image:
+    needs: verify
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+      packages: write
+    uses: Arkaa-Digital/arkaa-deploy/.github/workflows/image-build.yml@20810f1e1ecea60b5ca7f05dca9a0e09081d56fa
+
+  scan:
+    needs: image
+    permissions:
+      contents: read
+      packages: read
+    uses: Arkaa-Digital/arkaa-deploy/.github/workflows/trivy-scan.yml@20810f1e1ecea60b5ca7f05dca9a0e09081d56fa
+    with:
+      image: ${{ needs.image.outputs.image }}
+
+  release:
+    needs: scan
+    if: github.ref_type == 'tag'
+    permissions:
+      contents: write
+    uses: Arkaa-Digital/arkaa-deploy/.github/workflows/release.yml@20810f1e1ecea60b5ca7f05dca9a0e09081d56fa
