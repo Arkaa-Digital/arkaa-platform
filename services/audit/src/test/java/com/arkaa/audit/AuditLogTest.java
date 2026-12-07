@@ -51,20 +51,20 @@ class AuditLogTest {
     source.setURL(DATABASE.getJdbcUrl());
     source.setUser(DATABASE.getUsername());
     source.setPassword(DATABASE.getPassword());
-    ServiceMigrations.migrate(source, "auditservice");
+    ServiceMigrations.migrate(source, "audit_service");
     database = new JdbcTemplate(source);
     database.execute("create role audit_runtime login password 'audit-fixture'");
-    database.execute("grant usage on schema auditservice to audit_runtime");
-    database.execute("grant select, insert on auditservice.audit_log to audit_runtime");
-    database.execute("grant usage on sequence auditservice.audit_chain_position to audit_runtime");
+    database.execute("grant usage on schema audit_service to audit_runtime");
+    database.execute("grant select, insert on audit_service.audit_log to audit_runtime");
+    database.execute("grant usage on sequence audit_service.audit_chain_position to audit_runtime");
     var roleSource = new PGSimpleDataSource();
     roleSource.setURL(DATABASE.getJdbcUrl());
     roleSource.setUser("audit_runtime");
     roleSource.setPassword("audit-fixture");
     runtime = new JdbcTemplate(roleSource);
     transactions = new TransactionTemplate(new JdbcTransactionManager(roleSource));
-    database.execute("call auditservice.create_month(date '2026-11-01')");
-    database.execute("call auditservice.create_month(date '2026-12-01')");
+    database.execute("call audit_service.create_month(date '2026-11-01')");
+    database.execute("call audit_service.create_month(date '2026-12-01')");
   }
 
   @Test
@@ -75,16 +75,16 @@ class AuditLogTest {
     assertEquals(
         2L,
         database.queryForObject(
-            "select count(distinct tableoid) from auditservice.audit_log where tenant_id = ?",
+            "select count(distinct tableoid) from audit_service.audit_log where tenant_id = ?",
             Long.class,
             tenant));
     assertEquals(0, brokenRows(tenant));
     assertThrows(
         org.springframework.dao.DataAccessException.class,
-        () -> database.update("update auditservice.audit_log set entity_type = 'modified'"));
+        () -> database.update("update audit_service.audit_log set entity_type = 'modified'"));
     assertThrows(
         org.springframework.dao.DataAccessException.class,
-        () -> database.update("truncate auditservice.audit_log"));
+        () -> database.update("truncate audit_service.audit_log"));
     alterStorage(tenant);
     assertEquals(2, brokenRows(tenant));
   }
@@ -107,19 +107,20 @@ class AuditLogTest {
         () -> {
           assertEquals(
               1,
-              runtime.queryForObject("select count(*) from auditservice.audit_log", Integer.class));
+              runtime.queryForObject(
+                  "select count(*) from audit_service.audit_log", Integer.class));
           assertEquals(
               0,
               runtime.queryForObject(
-                  "select count(*) from auditservice.audit_log where tenant_id = ?",
+                  "select count(*) from audit_service.audit_log where tenant_id = ?",
                   Integer.class,
                   other));
           assertEquals(
-              0, runtime.queryForList("select id from auditservice.broken_rows(?)", other).size());
+              0, runtime.queryForList("select id from audit_service.broken_rows(?)", other).size());
           assertEquals(
               "192.0.2.1",
               runtime.queryForObject(
-                  "select host(ip_address) from auditservice.audit_log where id = ?",
+                  "select host(ip_address) from audit_service.audit_log where id = ?",
                   String.class,
                   own.id()));
           assertThrows(IllegalArgumentException.class, () -> log.append(foreign));
@@ -130,10 +131,10 @@ class AuditLogTest {
             inTenant(
                 tenant,
                 actor,
-                () -> runtime.update("update auditservice.audit_log set reason = 'altered'")));
+                () -> runtime.update("update audit_service.audit_log set reason = 'altered'")));
     assertThrows(
         DataAccessException.class,
-        () -> inTenant(tenant, actor, () -> runtime.update("delete from auditservice.audit_log")));
+        () -> inTenant(tenant, actor, () -> runtime.update("delete from audit_service.audit_log")));
   }
 
   @Test
@@ -156,7 +157,8 @@ class AuditLogTest {
           log.append(first);
           assertEquals(
               2,
-              runtime.queryForObject("select count(*) from auditservice.audit_log", Integer.class));
+              runtime.queryForObject(
+                  "select count(*) from audit_service.audit_log", Integer.class));
           assertEquals(0, log.brokenRows().size());
         });
   }
@@ -180,7 +182,7 @@ class AuditLogTest {
             database.queryForObject(
                 "select to_regclass(?) is not null",
                 Boolean.class,
-                "auditservice.audit_log_" + month));
+                "audit_service.audit_log_" + month));
       }
     }
   }
@@ -305,7 +307,7 @@ class AuditLogTest {
                 statement.execute("set session_replication_role = replica");
                 try (var alter =
                     connection.prepareStatement(
-                        "update auditservice.audit_log set entity_type = 'modified' where tenant_id = ?")) {
+                        "update audit_service.audit_log set entity_type = 'modified' where tenant_id = ?")) {
                   alter.setObject(1, tenant);
                   alter.executeUpdate();
                 }
@@ -318,7 +320,7 @@ class AuditLogTest {
   private static void append(UUID tenant, String timestamp) {
     database.update(
         """
-        insert into auditservice.audit_log
+        insert into audit_service.audit_log
           (id, tenant_id, occurred_at, actor_user_id, actor_type, action, module_code, entity_type)
         values (?, ?, cast(? as timestamptz), ?, 'USER', 'UPDATE', 'PAT', 'registration')
         """,
@@ -329,6 +331,6 @@ class AuditLogTest {
   }
 
   private static int brokenRows(UUID tenant) {
-    return database.queryForList("select * from auditservice.broken_rows(?)", tenant).size();
+    return database.queryForList("select * from audit_service.broken_rows(?)", tenant).size();
   }
 }

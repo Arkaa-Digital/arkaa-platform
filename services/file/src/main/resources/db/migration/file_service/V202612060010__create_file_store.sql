@@ -1,4 +1,4 @@
-CREATE TABLE fileservice.file_store (
+CREATE TABLE file_service.file_store (
     id uuid PRIMARY KEY,
     tenant_id uuid NOT NULL,
     facility_id uuid NOT NULL,
@@ -25,5 +25,5 @@ CREATE TABLE fileservice.file_store (
     CHECK ((scan_status = 'PENDING') = (object_version IS NULL)),
     CHECK (scan_status <> 'AVAILABLE' OR sha256 IS NOT NULL)
 );
-SELECT fileservice.enable_tenant_rls('fileservice.file_store');
-CREATE INDEX file_store_entity_idx ON fileservice.file_store (tenant_id, owner_module, entity_type, entity_id);
+SELECT file_service.enable_tenant_rls('file_service.file_store');
+CREATE INDEX file_store_entity_idx ON file_service.file_store (tenant_id, owner_module, entity_type, entity_id);

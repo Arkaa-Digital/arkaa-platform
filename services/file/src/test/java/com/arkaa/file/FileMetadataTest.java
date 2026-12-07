@@ -34,11 +34,11 @@ class FileMetadataTest {
     source.setURL(DATABASE.getJdbcUrl());
     source.setUser(DATABASE.getUsername());
     source.setPassword(DATABASE.getPassword());
-    ServiceMigrations.migrate(source, "fileservice");
+    ServiceMigrations.migrate(source, "file_service");
     var admin = new JdbcTemplate(source);
     admin.execute("create role file_runtime");
-    admin.execute("grant usage on schema fileservice to file_runtime");
-    admin.execute("grant select, insert, update on fileservice.file_store to file_runtime");
+    admin.execute("grant usage on schema file_service to file_runtime");
+    admin.execute("grant select, insert, update on file_service.file_store to file_runtime");
 
     var tenant = new TenantContext(UUID.randomUUID());
     var actor = UUID.randomUUID();

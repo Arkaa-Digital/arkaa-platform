@@ -34,13 +34,13 @@ class NotificationSchemaTest {
     SOURCE.setURL(DATABASE.getJdbcUrl());
     SOURCE.setUser(DATABASE.getUsername());
     SOURCE.setPassword(DATABASE.getPassword());
-    ServiceMigrations.migrate(SOURCE, "notificationservice");
+    ServiceMigrations.migrate(SOURCE, "notification_service");
     try (var connection = SOURCE.getConnection();
         var statement = connection.createStatement()) {
       statement.execute("create role notification_runtime");
-      statement.execute("grant usage on schema notificationservice to notification_runtime");
+      statement.execute("grant usage on schema notification_service to notification_runtime");
       statement.execute(
-          "grant select, insert on all tables in schema notificationservice to notification_runtime");
+          "grant select, insert on all tables in schema notification_service to notification_runtime");
     }
   }
 
@@ -59,7 +59,7 @@ class NotificationSchemaTest {
       insert(connection, table, fields, values, other);
       try (var rows =
           statement.executeQuery(
-              "select tenant_id, created_by, version from notificationservice." + table)) {
+              "select tenant_id, created_by, version from notification_service." + table)) {
         assertTrue(rows.next());
         assertEquals(other, rows.getObject("tenant_id"));
         assertEquals(ACTOR, rows.getObject("created_by"));
@@ -85,7 +85,7 @@ class NotificationSchemaTest {
       Connection connection, String table, String fields, String values, UUID tenant)
       throws SQLException {
     var sql =
-        "insert into notificationservice."
+        "insert into notification_service."
             + table
             + " (id, tenant_id, created_by, updated_by, "
             + fields

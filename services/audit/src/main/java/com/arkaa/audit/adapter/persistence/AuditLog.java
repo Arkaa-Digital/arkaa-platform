@@ -30,7 +30,7 @@ public class AuditLog {
     try {
       jdbc.update(
           """
-          insert into auditservice.audit_log
+          insert into audit_service.audit_log
             (id, tenant_id, occurred_at, actor_user_id, actor_type, action, module_code,
              entity_type, entity_id, before_json, after_json, reason, facility_id, patient_id,
              ip_address, user_agent, trace_id)
@@ -72,7 +72,7 @@ public class AuditLog {
   @Transactional(readOnly = true)
   public List<UUID> brokenRows() {
     return jdbc.query(
-        "select id from auditservice.broken_rows(?)",
+        "select id from audit_service.broken_rows(?)",
         (row, index) -> row.getObject(1, UUID.class),
         PersistenceContext.require().tenant().tenantId());
   }

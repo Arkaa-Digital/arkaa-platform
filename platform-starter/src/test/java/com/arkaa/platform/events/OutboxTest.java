@@ -36,13 +36,13 @@ class OutboxTest extends PostgresTestBase {
               POSTGRES.getJdbcUrl(),
               POSTGRES.getUsername(),
               POSTGRES.getPassword(),
-              "eventtestservice");
+              "eventtest_service");
       var sql = new JdbcTemplate(db);
       var manager = tenantManager(db);
       var tx = new TransactionTemplate(manager);
       var json = JsonMapper.builder().build();
-      var outbox = new JdbcOutbox(sql, json, "eventtestservice");
-      var processed = new ProcessedEvents(sql, "eventtestservice");
+      var outbox = new JdbcOutbox(sql, json, "eventtest_service");
+      var processed = new ProcessedEvents(sql, "eventtest_service");
       var tenant = UUID.randomUUID();
       var actor = UUID.randomUUID();
       var subject = UUID.randomUUID().toString();
@@ -74,7 +74,7 @@ class OutboxTest extends PostgresTestBase {
                           "outbox-test",
                           Map.of(
                               "arkaa.events.schema",
-                              "eventtestservice",
+                              "eventtest_service",
                               "arkaa.events.topic",
                               "events")));
               distributed.registerBean(JdbcTemplate.class, () -> sql);
@@ -128,10 +128,10 @@ class OutboxTest extends PostgresTestBase {
             POSTGRES.getJdbcUrl(),
             POSTGRES.getUsername(),
             POSTGRES.getPassword(),
-            "concurrenttestservice");
+            "concurrenttest_service");
     var sql = new JdbcTemplate(db);
     var tx = new TransactionTemplate(tenantManager(db));
-    var outbox = new JdbcOutbox(sql, JsonMapper.builder().build(), "concurrenttestservice");
+    var outbox = new JdbcOutbox(sql, JsonMapper.builder().build(), "concurrenttest_service");
     var tenant = new TenantContext(UUID.randomUUID());
     var actor = UUID.randomUUID();
     var ready = new java.util.concurrent.CountDownLatch(1);
@@ -174,7 +174,7 @@ class OutboxTest extends PostgresTestBase {
                   var plan =
                       sql.queryForList(
                           """
-                          EXPLAIN SELECT event_id, subject, payload FROM concurrenttestservice.outbox_event
+                          EXPLAIN SELECT event_id, subject, payload FROM concurrenttest_service.outbox_event
                           WHERE tenant_id = ? AND published_at IS NULL ORDER BY sequence_id LIMIT 10
                           """,
                           String.class,
@@ -194,7 +194,7 @@ class OutboxTest extends PostgresTestBase {
                 assertEquals(
                     0,
                     sql.queryForObject(
-                        "SELECT count(*) FROM concurrenttestservice.outbox_event", Integer.class));
+                        "SELECT count(*) FROM concurrenttest_service.outbox_event", Integer.class));
                 assertEquals(0, outbox.relay(10, (subject, payload) -> {}));
               }));
     }
@@ -207,10 +207,10 @@ class OutboxTest extends PostgresTestBase {
             POSTGRES.getJdbcUrl(),
             POSTGRES.getUsername(),
             POSTGRES.getPassword(),
-            "consumertestservice");
+            "consumertest_service");
     var sql = new JdbcTemplate(db);
     var tx = new TransactionTemplate(tenantManager(db));
-    var processed = new ProcessedEvents(sql, "consumertestservice");
+    var processed = new ProcessedEvents(sql, "consumertest_service");
     var actor = UUID.randomUUID();
     var eventId = UUID.randomUUID();
     var delivered = new AtomicInteger();
@@ -223,7 +223,8 @@ class OutboxTest extends PostgresTestBase {
                 assertEquals(
                     0,
                     sql.queryForObject(
-                        "SELECT count(*) FROM consumertestservice.processed_event", Integer.class));
+                        "SELECT count(*) FROM consumertest_service.processed_event",
+                        Integer.class));
                 processed.consumeOnce("demo", eventId, delivered::incrementAndGet);
                 processed.consumeOnce("demo", eventId, delivered::incrementAndGet);
               }));

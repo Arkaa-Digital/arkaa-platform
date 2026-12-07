@@ -55,24 +55,24 @@ class ConfigurationTest {
     SOURCE.setURL(DATABASE.getJdbcUrl());
     SOURCE.setUser(DATABASE.getUsername());
     SOURCE.setPassword(DATABASE.getPassword());
-    ServiceMigrations.migrate(SOURCE, "configurationservice");
+    ServiceMigrations.migrate(SOURCE, "configuration_service");
     var jdbc = new JdbcTemplate(SOURCE);
     jdbc.execute("create role configuration_runtime");
-    jdbc.execute("grant usage on schema configurationservice to configuration_runtime");
+    jdbc.execute("grant usage on schema configuration_service to configuration_runtime");
     jdbc.execute(
-        "grant select on all tables in schema configurationservice to configuration_runtime");
+        "grant select on all tables in schema configuration_service to configuration_runtime");
     jdbc.execute(
-        "grant insert, update on configurationservice.global_indicator_label to configuration_runtime");
+        "grant insert, update on configuration_service.global_indicator_label to configuration_runtime");
     jdbc.update(
         """
-        insert into configurationservice.config_key_master
+        insert into configuration_service.config_key_master
         (id, config_key, module_code, data_type, default_value, scope_levels, description, created_by, updated_by)
         values (gen_random_uuid(), 'test.limit', 'CFG', 'INT', '1', '{TENANT,FACILITY,DEPARTMENT}',
                 'Test limit', gen_random_uuid(), gen_random_uuid())
         """);
     jdbc.update(
         """
-        insert into configurationservice.config_value
+        insert into configuration_service.config_value
         (id, tenant_id, config_key, scope_level, scope_id, value, effective_from, created_by, updated_by)
         select gen_random_uuid(), ?, 'test.limit', level, scope_id, value::jsonb, active_at::timestamptz,
                gen_random_uuid(), gen_random_uuid()
@@ -89,7 +89,7 @@ class ConfigurationTest {
         DEPARTMENT);
     jdbc.update(
         """
-        insert into configurationservice.custom_field_master
+        insert into configuration_service.custom_field_master
         (id, tenant_id, entity_type, field_key, label, data_type, validation, required_rule,
          screen_placement, created_by, updated_by)
         values (gen_random_uuid(), ?, 'PATIENT', 'score', 'Score', 'NUMBER', '{"min":1,"max":5}',
@@ -144,7 +144,7 @@ class ConfigurationTest {
     assertEquals(
         expected,
         jdbc.queryForList(
-            "select indicator_code from configurationservice.global_indicator order by indicator_code",
+            "select indicator_code from configuration_service.global_indicator order by indicator_code",
             String.class));
     try (var connection = SOURCE.getConnection()) {
       connection.setAutoCommit(false);
@@ -219,7 +219,7 @@ class ConfigurationTest {
           assertEquals(
               Boolean.TRUE,
               administrator.queryForObject(
-                  "select is_deprecated from configurationservice.global_indicator_detail where detail_code = ?",
+                  "select is_deprecated from configuration_service.global_indicator_detail where detail_code = ?",
                   Boolean.class,
                   code));
         });
@@ -230,7 +230,7 @@ class ConfigurationTest {
     var jdbc = new JdbcTemplate(SOURCE);
     jdbc.execute("alter role configuration_runtime login password 'synthetic'");
     jdbc.execute(
-        "grant delete on configurationservice.global_indicator_label to configuration_runtime");
+        "grant delete on configuration_service.global_indicator_label to configuration_runtime");
     String tenant = TENANT.toString();
     String other = UUID.randomUUID().toString();
     String values = "/GI-0003/values";
@@ -277,10 +277,10 @@ class ConfigurationTest {
       // eviction.
       jdbc.update(
           """
-          insert into configurationservice.global_indicator_label
+          insert into configuration_service.global_indicator_label
             (id, tenant_id, detail_id, display_label, created_by, updated_by)
           select gen_random_uuid(), ?::uuid, id, 'Other text', ?::uuid, ?::uuid
-          from configurationservice.global_indicator_detail where detail_code = ?
+          from configuration_service.global_indicator_detail where detail_code = ?
           """,
           other,
           DEPARTMENT.toString(),

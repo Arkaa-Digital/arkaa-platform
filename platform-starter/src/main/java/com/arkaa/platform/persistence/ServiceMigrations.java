@@ -5,7 +5,7 @@ import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 
 public final class ServiceMigrations {
-  private static final Pattern SCHEMA = Pattern.compile("[a-z][a-z0-9]{0,55}_?service");
+  private static final Pattern SCHEMA = Pattern.compile("[a-z][a-z0-9_]{0,54}_service");
 
   private ServiceMigrations() {}
 

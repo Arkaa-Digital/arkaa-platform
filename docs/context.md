@@ -83,7 +83,7 @@ filter also binds the actor and tenant for persistence. IAM can implement
 `BreakGlassHook` to initiate its emergency-access workflow.
 
 The notification module supplies tenant-scoped template, rule and delivery
-log tables. Run `ServiceMigrations.migrate` for `notificationservice` and
+log tables. Run `ServiceMigrations.migrate` for `notification_service` and
 grant the runtime role schema usage and only the required table privileges.
 The provider port accepts rendered SMS, WhatsApp and email messages. Pass
 the console stream to `ConsoleNotificationProvider` to simulate submission.
@@ -91,7 +91,7 @@ It prints the channel and synthetic receipt. Event routing, rule evaluation
 and live delivery are follow-up work.
 
 The configuration module resolves effective settings in department, facility,
-tenant and platform-default order. Migrate `configurationservice` and grant runtime
+tenant and platform-default order. Migrate `configuration_service` and grant runtime
 read access. Use `ConfigurationStore` in a tenant transaction with trusted scope
 IDs. On entity writes, pass required-rule and option lookups to `ExtValidator`.
 Call `NumberSeriesStore` within the transaction that finalises the record. Provision
