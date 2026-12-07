@@ -1,5 +1,6 @@
 package com.arkaa.patient.adapter.out.privacy;
 
+import com.arkaa.patient.domain.AadhaarChecksum;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -20,7 +21,6 @@ public final class IdentifierProtector {
   private static final int KEY_BYTES = 32;
   private static final int NONCE_BYTES = 12;
   private static final int TAG_BITS = 128;
-  private static final Pattern AADHAAR_FORMAT = Pattern.compile("[0-9]{12}");
   private static final Pattern PAN_FORMAT = Pattern.compile("[A-Z]{5}[0-9]{4}[A-Z]");
   private static final Pattern KEY_VERSION_FORMAT = Pattern.compile("[A-Za-z0-9_-]{1,40}");
   private static final Base64.Encoder ENCODER = Base64.getUrlEncoder().withoutPadding();
@@ -148,7 +148,7 @@ public final class IdentifierProtector {
     String canonical = value.strip().toUpperCase(Locale.ROOT);
     if (kind == Kind.AADHAAR) {
       canonical = canonical.replace(" ", "");
-      if (!AADHAAR_FORMAT.matcher(canonical).matches()) {
+      if (!AadhaarChecksum.valid(canonical)) {
         throw new IllegalArgumentException("Invalid registration identifier");
       }
     } else if (kind == Kind.PAN && !PAN_FORMAT.matcher(canonical).matches()) {
