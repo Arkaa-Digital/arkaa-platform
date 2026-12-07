@@ -143,6 +143,7 @@ class SchemaStandardsTest {
             """
             SELECT count(*) FROM information_schema.columns
             WHERE table_schema = 'document_service' AND column_name = 'version'
+              AND table_name IN ('document_template_master', 'generated_document')
               AND data_type = 'bigint' AND column_default = '0'
             """,
             Integer.class));
