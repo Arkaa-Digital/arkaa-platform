@@ -11,15 +11,27 @@ import com.arkaa.configuration.application.ExtValidator;
 import com.arkaa.kernel.domain.TenantContext;
 import com.arkaa.platform.persistence.PersistenceContext;
 import com.arkaa.platform.persistence.ServiceMigrations;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -213,6 +225,107 @@ class ConfigurationTest {
         });
   }
 
+  @Test
+  void listsAndChangesOnlyTheCurrentTenantsDisplayText() throws Exception {
+    var jdbc = new JdbcTemplate(SOURCE);
+    jdbc.execute("alter role configuration_runtime login password 'synthetic'");
+    jdbc.execute(
+        "grant delete on configurationservice.global_indicator_label to configuration_runtime");
+    String tenant = TENANT.toString();
+    String other = UUID.randomUUID().toString();
+    String values = "/GI-0003/values";
+    try (var client = HttpClient.newHttpClient();
+        var app =
+            new SpringApplicationBuilder(ConfigurationApplication.class, TestTokens.class)
+                .properties(
+                    "server.port=0",
+                    "spring.datasource.url=" + DATABASE.getJdbcUrl(),
+                    "spring.datasource.username=configuration_runtime",
+                    "spring.datasource.password=synthetic",
+                    "spring.main.lazy-initialization=true",
+                    "spring.security.oauth2.resourceserver.jwt.issuer-uri=http://127.0.0.1:1",
+                    "arkaa.security.audience=sample",
+                    "arkaa.configuration.include-demo=true")
+                .run()) {
+      int port = ((ServletWebServerApplicationContext) app).getWebServer().getPort();
+      var path = "http://127.0.0.1:" + port + "/api/configuration/v1/global-indicators";
+      var catalog = send(client, path + "?module=PAT", tenant, "GET", "");
+      assertEquals(200, catalog.statusCode());
+      assertTrue(JSON.readTree(catalog.body()).path("items").get(0).path("locked").asBoolean());
+      var a = send(client, path + values, tenant, "GET", "");
+      var b = send(client, path + values, other, "GET", "");
+      assertEquals(200, a.statusCode());
+      assertEquals(a.body(), b.body());
+      String code = JSON.readTree(a.body()).path("items").get(0).path("code").asString();
+      String label = path + values + "/" + code + "/label";
+      String newText = "{\"label\":\"Sample text\"}";
+
+      assertEquals(200, send(client, path + values, tenant + ":viewer", "GET", "").statusCode());
+      assertEquals(403, send(client, path + values, tenant + ":role-only", "GET", "").statusCode());
+      assertEquals(403, send(client, label, tenant + ":viewer", "PUT", newText).statusCode());
+      assertEquals(403, send(client, label, tenant + ":facility", "PUT", newText).statusCode());
+      var immutable = send(client, label, tenant, "PUT", "{\"active\":false}");
+      assertEquals(409, immutable.statusCode());
+      assertEquals(
+          "MDM-INDICATOR-IMMUTABLE", JSON.readTree(immutable.body()).path("code").asString());
+      var unknown = send(client, path + "/missing/values", tenant, "GET", "");
+      assertEquals(404, unknown.statusCode());
+      assertEquals(
+          "MDM-INDICATOR-NOT-FOUND", JSON.readTree(unknown.body()).path("code").asString());
+
+      // Edit the other tenant's cached value out of band to detect accidental cross-tenant
+      // eviction.
+      jdbc.update(
+          """
+          insert into configurationservice.global_indicator_label
+            (id, tenant_id, detail_id, display_label, created_by, updated_by)
+          select gen_random_uuid(), ?::uuid, id, 'Other text', ?::uuid, ?::uuid
+          from configurationservice.global_indicator_detail where detail_code = ?
+          """,
+          other,
+          DEPARTMENT.toString(),
+          DEPARTMENT.toString(),
+          code);
+      assertEquals(204, send(client, label, tenant, "PUT", newText).statusCode());
+      assertTrue(send(client, path + values, tenant, "GET", "").body().contains("Sample text"));
+      assertEquals(b.body(), send(client, path + values, other, "GET", "").body());
+      assertEquals(204, send(client, label, tenant, "DELETE", "").statusCode());
+      assertEquals(a.body(), send(client, path + values, tenant, "GET", "").body());
+    }
+  }
+
+  private static HttpResponse<String> send(
+      HttpClient client, String url, String token, String method, String body) throws Exception {
+    var request =
+        HttpRequest.newBuilder(URI.create(url))
+            .header("Authorization", "Bearer " + token.replace(':', '.'))
+            .header("X-Tenant-Id", token.split(":")[0])
+            .header("X-Facility-Id", FACILITY.toString())
+            .header("Content-Type", "application/json")
+            .method(
+                method,
+                body.isEmpty()
+                    ? HttpRequest.BodyPublishers.noBody()
+                    : HttpRequest.BodyPublishers.ofString(body));
+    return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  static class TestTokens {
+    @Bean
+    @Primary
+    JwtDecoder testDecoder() {
+      return token ->
+          Jwt.withTokenValue(token)
+              .header("alg", "RS256")
+              .subject(DEPARTMENT.toString())
+              .claim("tenant_id", token.split("\\.")[0])
+              .claim("facility_id", FACILITY.toString())
+              .claim("realm_access", Map.of("roles", List.of("tenant-admin")))
+              .claim("permissions", indicatorPermissions(token))
+              .build();
+    }
+  }
+
   private static void inTenant(UUID tenant, Runnable action) {
     PersistenceContext.run(new TenantContext(tenant), DEPARTMENT, action);
   }
@@ -237,5 +350,15 @@ class ConfigurationTest {
     jdbc.queryForObject(
         "select set_config('app.tenant_id', ?, true)", String.class, tenant.toString());
     return jdbc;
+  }
+
+  private static Map<String, String> indicatorPermissions(String token) {
+    if (token.endsWith(".role-only")) return Map.of();
+    if (token.endsWith(".viewer")) return Map.of("MDM.MASTER.VIEW", "TENANT");
+    return Map.of(
+        "MDM.MASTER.VIEW",
+        "TENANT",
+        "MDM.MASTER.EDIT",
+        token.endsWith(".facility") ? "FACILITY" : "TENANT");
   }
 }

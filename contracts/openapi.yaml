@@ -2,7 +2,71 @@ openapi: 3.1.0
 info:
   title: Arkaa resource server security
   version: 1.0.0
-paths: {}
+paths:
+  /api/configuration/v1/global-indicators:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - $ref: '#/components/parameters/FacilityId'
+      - $ref: '#/components/parameters/IndicatorCursor'
+    get:
+      summary: List available global indicators by owning module
+      parameters:
+        - {in: query, name: module, required: true, schema: {type: string, maxLength: 10}}
+      responses:
+        '200':
+          description: Indicators ordered by code, with their system lock flag
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IndicatorPage'}
+        '400': {$ref: '#/components/responses/IndicatorProblem'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/configuration/v1/global-indicators/{indicator}/values:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - $ref: '#/components/parameters/FacilityId'
+      - $ref: '#/components/parameters/IndicatorCode'
+      - $ref: '#/components/parameters/IndicatorCursor'
+    get:
+      summary: List selectable values with the current tenant's display text
+      responses:
+        '200':
+          description: Values ordered by configured sort order and code
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IndicatorValuePage'}
+        '400': {$ref: '#/components/responses/IndicatorProblem'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/IndicatorProblem'}
+  /api/configuration/v1/global-indicators/{indicator}/values/{value}/label:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - $ref: '#/components/parameters/FacilityId'
+      - $ref: '#/components/parameters/IndicatorCode'
+      - {in: path, name: value, required: true, schema: {type: string}}
+    put:
+      summary: Set the tenant display text
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [label]
+              properties:
+                label: {type: string, minLength: 1, maxLength: 200}
+      responses:
+        '204': {description: Display text saved}
+        '400': {$ref: '#/components/responses/IndicatorProblem'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/IndicatorProblem'}
+        '409': {$ref: '#/components/responses/IndicatorProblem'}
+    delete:
+      summary: Clear the tenant display text and restore the catalog label
+      responses:
+        '204': {description: Tenant override absent}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/IndicatorProblem'}
 security:
   - KeycloakBearer: []
 components:
@@ -12,7 +76,43 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: Keycloak access token signed by the configured issuer for this resource audience.
+  schemas:
+    IndicatorPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [code, name, locked]
+            properties:
+              code: {type: string}
+              name: {type: string}
+              locked: {type: boolean}
+        nextCursor: {type: [string, 'null']}
+    IndicatorValuePage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [code, value, label, demoOnly]
+            properties:
+              code: {type: string}
+              value: {type: string}
+              label: {type: string}
+              demoOnly: {type: boolean}
+        nextCursor: {type: [string, 'null']}
   parameters:
+    IndicatorCode: {in: path, name: indicator, required: true, schema: {type: string}}
+    IndicatorCursor:
+      in: query
+      name: cursor
+      schema: {type: string}
+      description: Continue after this code, using nextCursor from the previous page. Pages contain at most 200 entries.
     TenantId:
       in: header
       name: X-Tenant-Id
@@ -30,6 +130,17 @@ components:
         type: string
         format: uuid
   responses:
+    IndicatorProblem:
+      description: Invalid display text, unknown indicator or value, or an attempt to change the shared catalog.
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required: [title, status, code]
+            properties:
+              title: {type: string}
+              status: {type: integer}
+              code: {type: string}
     Unauthenticated:
       description: Missing or invalid access token.
     Forbidden:
