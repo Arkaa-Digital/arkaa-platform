@@ -1,0 +1,43 @@
+openapi: 3.1.0
+info:
+  title: Entitlement API
+  version: 0.1.0
+paths:
+  /api/v1/entitlements/{moduleCode}:
+    get:
+      operationId: getModuleEntitlement
+      summary: Resolve access and effective flags for the caller's tenant
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: moduleCode
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Z][A-Z0-9]{1,19}$'
+      responses:
+        '200':
+          description: Effective access, including denied access when no licence exists
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access, flags]
+                properties:
+                  access:
+                    type: string
+                    enum: [DENIED, READ_ONLY, READ_WRITE]
+                  flags:
+                    type: object
+                    additionalProperties:
+                      type: boolean
+        '401':
+          description: Authentication required
+        '403':
+          description: Tenant context or entitlement read permission missing
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
