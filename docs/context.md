@@ -141,6 +141,9 @@ to revoke). The application has read-only access to these inputs. Missing eviden
 An unverified assignment returns HTTP 422 with problem code PRC-ASSIGNMENT-UNVERIFIED.
 The response omits identifiers and does not disclose which evidence exists.
 Assignments are historical records and do not authorize clinical operations.
+CORE-019 in progress: identifier encryption, masking, tenant-scoped lookup keys,
+and duplicate scoring are implemented in isolation. Registration storage, the
+API, and import and export are still pending.
 
 Next: see issues labelled `status:ready`.
 
