@@ -36,6 +36,23 @@ class FileMetadataTest {
     source.setPassword(DATABASE.getPassword());
     ServiceMigrations.migrate(source, "file_service");
     var admin = new JdbcTemplate(source);
+    assertEquals(
+        "pk_file_store",
+        admin.queryForObject(
+            """
+            select conname from pg_constraint
+            where conrelid = 'file_service.file_store'::regclass and contype = 'p'
+            """,
+            String.class));
+    assertEquals(
+        2,
+        admin.queryForObject(
+            """
+            select count(*) from information_schema.columns
+            where table_schema = 'file_service' and table_name = 'file_store'
+              and column_name in ('deleted_at', 'deleted_by')
+            """,
+            Integer.class));
     admin.execute("create role file_runtime");
     admin.execute("grant usage on schema file_service to file_runtime");
     admin.execute("grant select, insert, update on file_service.file_store to file_runtime");

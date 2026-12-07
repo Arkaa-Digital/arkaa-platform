@@ -2,6 +2,7 @@ package com.arkaa.notification;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -59,11 +60,13 @@ class NotificationSchemaTest {
       insert(connection, table, fields, values, other);
       try (var rows =
           statement.executeQuery(
-              "select tenant_id, created_by, version from notification_service." + table)) {
+              "select tenant_id, created_by, version, facility_id, deleted_at, deleted_by from notification_service." + table)) {
         assertTrue(rows.next());
         assertEquals(other, rows.getObject("tenant_id"));
         assertEquals(ACTOR, rows.getObject("created_by"));
-        assertEquals(0, rows.getInt("version"));
+        assertEquals(0, rows.getLong("version"));
+        assertNull(rows.getObject("deleted_at"));
+        assertNull(rows.getObject("deleted_by"));
         assertFalse(rows.next());
       }
       var failure =
