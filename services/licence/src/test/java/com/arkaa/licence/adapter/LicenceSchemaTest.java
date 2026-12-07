@@ -49,9 +49,27 @@ class LicenceSchemaTest {
       statement.execute("SET LOCAL ROLE licence_fixture");
       setTenant(connection, tenant);
       insertLicence(connection, tenant, module, actor);
+      try (var insert =
+          connection.prepareStatement(
+              """
+              INSERT INTO licence_service.feature_flag
+                  (id, tenant_id, module_id, flag_code, is_enabled, created_by, updated_by)
+              VALUES (?, ?, ?, 'LAB.FIXTURE', true, ?, ?)
+              """)) {
+        insert.setObject(1, UUID.randomUUID());
+        insert.setObject(2, tenant);
+        insert.setObject(3, module);
+        insert.setObject(4, actor);
+        insert.setObject(5, actor);
+        insert.executeUpdate();
+      }
       setTenant(connection, otherTenant);
       try (var rows =
           statement.executeQuery("SELECT count(*) FROM licence_service.tenant_licence")) {
+        rows.next();
+        assertEquals(0, rows.getInt(1));
+      }
+      try (var rows = statement.executeQuery("SELECT count(*) FROM licence_service.feature_flag")) {
         rows.next();
         assertEquals(0, rows.getInt(1));
       }
