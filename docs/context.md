@@ -134,6 +134,10 @@ the fresh baseline and check names, required columns and row security. Run
 the migrations as each schema owner, then run it again to assign runtime privileges.
 The deployment partition job still needs to be aligned with the renamed audit schema.
 
+CORE-019 in progress: identifier encryption, masking, tenant-scoped lookup keys,
+and duplicate scoring are implemented in isolation. Registration storage, the
+API, and import and export are still pending.
+
 Next: see issues labelled `status:ready`.
 
 CORE-034 exposes `GET /api/v1/me` in the compact runtime. Set
