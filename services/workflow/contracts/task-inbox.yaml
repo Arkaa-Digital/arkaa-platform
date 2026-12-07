@@ -1,0 +1,67 @@
+openapi: 3.1.0
+info:
+  title: Workflow task inbox
+  version: 0.1.0
+paths:
+  /api/v1/workflow-tasks:
+    get:
+      operationId: listWorkflowTasks
+      summary: List open tasks assigned to the caller or their current roles
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: assignment
+          in: query
+          schema:
+            type: string
+            enum: [USER, ROLE]
+          description: Omit to return both types of assignment.
+        - name: cursor
+          in: query
+          schema:
+            type: string
+            maxLength: 512
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+      responses:
+        '200':
+          description: Open tasks ordered by due time and task identifier
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, kind, dueAt]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        kind:
+                          type: string
+                          enum: [HUMAN_TASK, APPROVAL]
+                        dueAt:
+                          type: string
+                          format: date-time
+                  nextCursor:
+                    type: string
+        '400':
+          description: Invalid filter, cursor, or page size
+        '401':
+          description: Authentication required
+        '403':
+          description: Tenant membership or task inbox permission missing
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
