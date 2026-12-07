@@ -142,3 +142,9 @@ CORE-034 exposes `GET /api/v1/me` in the compact runtime. Set
 The resource audience defaults to `arkaa-platform`. The session can be loaded before
 facility selection. Access defaults to denied. IAM and licensing will replace the
 synthetic lookup. The on-prem demo profile is tracked separately under DEP-014.
+
+CORE-014 stores versioned document templates and generated document metadata in
+`document_service`. The public verification route returns status, document type,
+document number, hospital and issue time for an exact opaque code. Clinical fields
+and the stored file stay behind authenticated access. The gateway limits requests
+to the public route.
