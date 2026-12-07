@@ -1,0 +1,30 @@
+openapi: 3.1.0
+info:
+  title: Document verification
+  version: 1.0.0
+paths:
+  /api/document/v1/verifications/{code}:
+    get:
+      operationId: verifyDocument
+      security: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[A-Za-z0-9_-]{20}$' }
+      responses:
+        '200':
+          description: Public authenticity metadata.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, documentType, documentNumber, hospital, issuedAt]
+                properties:
+                  status: { type: string, enum: [Valid, Superseded] }
+                  documentType: { type: string }
+                  documentNumber: { type: string }
+                  hospital: { type: string }
+                  issuedAt: { type: string, format: date-time }
+        '404':
+          description: Verification code unknown or altered.
