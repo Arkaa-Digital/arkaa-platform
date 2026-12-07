@@ -26,6 +26,7 @@ class SchemaStandardsTest {
       List.of(
           "audit_service",
           "configuration_service",
+          "document_service",
           "file_service",
           "notification_service",
           "organisation_service",
@@ -102,6 +103,29 @@ class SchemaStandardsTest {
         jdbc.queryForObject(
             "SELECT has_table_privilege('file_service_app', 'file_service.file_store', 'INSERT')",
             Boolean.class));
+    assertEquals(
+        Boolean.TRUE,
+        jdbc.queryForObject(
+            "SELECT has_function_privilege('document_service_app', 'document_service.verify_document(text)', 'EXECUTE')",
+            Boolean.class));
+    assertEquals(
+        2,
+        jdbc.queryForObject(
+            """
+            SELECT count(*) FROM information_schema.columns
+            WHERE table_schema = 'document_service' AND column_name = 'version'
+              AND data_type = 'bigint' AND column_default = '0'
+            """,
+            Integer.class));
+    assertEquals(
+        2,
+        jdbc.queryForObject(
+            """
+            SELECT count(*) FROM information_schema.triggers
+            WHERE trigger_schema = 'document_service' AND trigger_name IN (
+                'tg_document_template_master__guard_audit', 'tg_generated_document__guard_audit')
+            """,
+            Integer.class));
     assertEquals(
         Boolean.FALSE,
         jdbc.queryForObject(
