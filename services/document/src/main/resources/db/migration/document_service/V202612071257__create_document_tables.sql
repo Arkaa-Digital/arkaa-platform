@@ -14,7 +14,7 @@ CREATE TABLE document_service.document_template_master (
     CONSTRAINT uk_document_template_master__tenant_id_id_version_no UNIQUE (tenant_id, id, version_no)
 );
 SELECT document_service.enable_tenant_rls('document_service.document_template_master');
-ALTER POLICY tenant_isolation ON document_service.document_template_master RENAME TO rls_document_template_master__tenant_isolation;
+SELECT document_service.install_row_audit_guard('document_service.document_template_master');
 
 CREATE TABLE document_service.generated_document (
     id uuid NOT NULL, tenant_id uuid NOT NULL, facility_id uuid NOT NULL,
@@ -36,7 +36,7 @@ CREATE TABLE document_service.generated_document (
 );
 CREATE INDEX ix_generated_document__tenant_id_template_id ON document_service.generated_document (tenant_id, template_id);
 SELECT document_service.enable_tenant_rls('document_service.generated_document');
-ALTER POLICY tenant_isolation ON document_service.generated_document RENAME TO rls_generated_document__tenant_isolation;
+SELECT document_service.install_row_audit_guard('document_service.generated_document');
 
 COMMENT ON TABLE document_service.document_template_master IS 'Tenant-owned versioned templates for rendered documents.';
 COMMENT ON TABLE document_service.generated_document IS 'Document metadata and verification state for generated files.';

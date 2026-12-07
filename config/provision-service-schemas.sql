@@ -9,8 +9,8 @@ BEGIN
     REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
     FOREACH service_schema IN ARRAY ARRAY[
-        'audit_service', 'configuration_service', 'file_service', 'notification_service',
-        'organisation_service', 'workflow_service'
+        'audit_service', 'configuration_service', 'document_service', 'file_service',
+        'notification_service', 'organisation_service', 'workflow_service'
     ] LOOP
         owner_role := service_schema || '_owner';
         app_role := service_schema || '_app';
@@ -63,6 +63,11 @@ BEGIN
                 END IF;
             END IF;
         END LOOP;
+
+        IF service_schema = 'document_service'
+            AND to_regprocedure('document_service.verify_document(text)') IS NOT NULL THEN
+            GRANT EXECUTE ON FUNCTION document_service.verify_document(text) TO document_service_app;
+        END IF;
     END LOOP;
 END;
 $$;
