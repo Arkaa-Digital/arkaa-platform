@@ -3,6 +3,46 @@ info:
   title: Arkaa resource server security
   version: 1.0.0
 paths:
+  /api/v1/me:
+    get:
+      summary: Read the authenticated user's current session
+      responses:
+        '200':
+          description: Current tenant-scoped session
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user, tenant, facilities, permissions, licensedModules]
+                properties:
+                  user:
+                    type: object
+                    required: [id, displayName]
+                    properties:
+                      id: {type: string, format: uuid}
+                      displayName: {type: string}
+                  tenant:
+                    type: object
+                    required: [id, name]
+                    properties:
+                      id: {type: string, format: uuid}
+                      name: {type: string}
+                  facilities:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id: {type: string, format: uuid}
+                        name: {type: string}
+                  permissions:
+                    type: array
+                    items: {type: string}
+                  licensedModules:
+                    type: array
+                    items: {type: string}
+        '401': {$ref: '#/components/responses/SessionProblem'}
+        '403': {$ref: '#/components/responses/SessionProblem'}
   /api/configuration/v1/global-indicators:
     parameters:
       - $ref: '#/components/parameters/TenantId'
@@ -130,6 +170,17 @@ components:
         type: string
         format: uuid
   responses:
+    SessionProblem:
+      description: Authentication required or session access denied
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required: [status, title, code]
+            properties:
+              status: {type: integer}
+              title: {type: string}
+              code: {type: string}
     IndicatorProblem:
       description: Invalid display text, unknown indicator or value, or an attempt to change the shared catalog.
       content:
