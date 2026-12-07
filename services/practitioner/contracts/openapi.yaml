@@ -1,0 +1,105 @@
+openapi: 3.1.0
+info:
+  title: Practitioner registry
+  version: 0.1.0
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/practitioners:
+    post:
+      operationId: registerPractitioner
+      summary: Register a practitioner profile pending credentialing
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileInput'
+      responses:
+        '201':
+          description: Practitioner profile registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Practitioner'
+        '400':
+          description: Invalid practitioner profile
+        '403':
+          description: Registry permission required
+        '409':
+          description: Council registration or request conflicts with an existing profile
+  /api/v1/practitioners/{id}:
+    get:
+      operationId: getPractitioner
+      summary: Read a practitioner profile in the caller's tenant
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Practitioner profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Practitioner'
+        '403':
+          description: Registry permission required
+        '404':
+          description: Practitioner unavailable in the caller's tenant
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    ProfileInput:
+      type: object
+      required: [practitionerType, fullName, mobile, engagementType]
+      properties:
+        practitionerType:
+          type: string
+          enum: [DOCTOR, NURSE, TECHNICIAN, PHARMACIST, DIETITIAN, PHYSIO, COUNSELLOR, OTHER]
+        fullName:
+          type: string
+          maxLength: 150
+        mobile:
+          type: string
+          maxLength: 15
+        engagementType:
+          type: string
+          enum: [EMPLOYED, VISITING, CONSULTANT, RESIDENT, INTERN]
+        council:
+          type: string
+          maxLength: 80
+        registrationNumber:
+          type: string
+          maxLength: 40
+        registrationValidThrough:
+          type: string
+          format: date
+    Practitioner:
+      allOf:
+        - $ref: '#/components/schemas/ProfileInput'
+        - type: object
+          required: [id, status, version]
+          properties:
+            id:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum: [PENDING_CREDENTIALING, ACTIVE, INACTIVE]
+            version:
+              type: integer
+              format: int64
