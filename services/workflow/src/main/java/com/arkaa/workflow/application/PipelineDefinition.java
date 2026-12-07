@@ -13,6 +13,7 @@ import dev.cel.runtime.CelEvaluationException;
 import dev.cel.runtime.Program;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -165,7 +166,7 @@ public final class PipelineDefinition {
       }
     }
 
-    private static List<Map<String, Object>> runtimeRows(List<Map<String, Object>> rows) {
+    static List<Map<String, Object>> runtimeRows(List<Map<String, Object>> rows) {
       if (rows == null || rows.size() > 500 || rows.stream().anyMatch(Objects::isNull)) {
         throw new IllegalArgumentException("Invalid or oversized pipeline row set");
       }
@@ -255,7 +256,7 @@ public final class PipelineDefinition {
         }
         row.put(label, normalize(field));
       });
-      return row;
+      return Collections.unmodifiableMap(row);
     }
 
     private static Object normalize(Object value) {

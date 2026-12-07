@@ -148,3 +148,8 @@ CORE-014 stores versioned document templates and generated document metadata in
 document number, hospital and issue time for an exact opaque code. Clinical fields
 and the stored file stay behind authenticated access. The gateway limits requests
 to the public route.
+
+CORE-028 work in progress runs published workflow versions through tenant-scoped
+connector ports. Run and step records use encrypted checkpoints and stable
+operation keys to support restart and retry. The execution permission and
+the tenant file export contract need owner confirmation before production wiring.

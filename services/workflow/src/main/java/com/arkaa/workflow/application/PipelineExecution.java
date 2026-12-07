@@ -68,7 +68,12 @@ public final class PipelineExecution {
       }
 
       boolean last = step.step() == compiled.size() - 1;
-      if (!runs.save(step, result.rows(), result.fileId(), last) || last) {
+      try {
+        if (!runs.save(step, result.rows(), result.fileId(), last) || last) {
+          return;
+        }
+      } catch (IllegalArgumentException invalidCheckpoint) {
+        runs.fail(step, "step-failed");
         return;
       }
       current = claim(scope, runId);
