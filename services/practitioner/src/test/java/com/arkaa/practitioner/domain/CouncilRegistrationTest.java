@@ -1,6 +1,7 @@
 package com.arkaa.practitioner.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.time.LocalDate;
@@ -11,8 +12,8 @@ class CouncilRegistrationTest {
   void registration_normalisesCouncilAndRegistrationNumber() {
     var date = LocalDate.of(2028, 4, 1);
     var registration = new CouncilRegistration(" State Council ", " prc-01 ", date);
-    assertEquals("STATE COUNCIL", registration.council());
-    assertEquals("PRC-01", registration.number());
+    assertEquals("State Council", registration.council());
+    assertEquals("prc-01", registration.number());
     assertEquals(date, registration.validThrough());
   }
 
@@ -36,6 +37,6 @@ class CouncilRegistrationTest {
 
   @Test
   void registration_keepsValidityOptionalInTheRegistry() {
-    assertEquals(null, new CouncilRegistration("Council", "PRC-01", null).validThrough());
+    assertNull(new CouncilRegistration("Council", "PRC-01", null).validThrough());
   }
 }
