@@ -54,7 +54,7 @@ class IdentifierProtectorTest {
   @Test
   void protect_registrationIdentifiers_exposesOnlyTheLastFourCharacters() {
     var protector = protector();
-    assertEquals("XXXX XXXX 0042", protector.protect(TENANT, AADHAAR, "0000 0000 0042").masked());
+    assertEquals("XXXX XXXX 0003", protector.protect(TENANT, AADHAAR, "0000 0000 0003").masked());
     assertEquals("XXXX 042X", protector.protect(TENANT, PAN, "zzzzz0042x").masked());
     assertThrows(IllegalArgumentException.class, () -> protector.protect(TENANT, AADHAAR, "0000"));
     assertThrows(IllegalArgumentException.class, () -> protector.protect(TENANT, PAN, "fixture"));
