@@ -54,14 +54,14 @@ class PipelinePersistenceTest {
     SOURCE.setURL(DATABASE.getJdbcUrl());
     SOURCE.setUser(DATABASE.getUsername());
     SOURCE.setPassword(DATABASE.getPassword());
-    ServiceMigrations.migrate(SOURCE, "workflowservice");
+    ServiceMigrations.migrate(SOURCE, "workflow_service");
     var admin = new JdbcTemplate(SOURCE);
     admin.execute("create role workflow_runtime login password 'synthetic'");
-    admin.execute("grant select on workflowservice.connector_allowlist to workflow_runtime");
-    admin.execute("grant usage on schema workflowservice to workflow_runtime");
+    admin.execute("grant select on workflow_service.connector_allowlist to workflow_runtime");
+    admin.execute("grant usage on schema workflow_service to workflow_runtime");
     admin.execute(
-        "grant select, insert, update on workflowservice.workflow_definition to workflow_runtime");
-    admin.execute("grant select, insert on workflowservice.workflow_version to workflow_runtime");
+        "grant select, insert, update on workflow_service.workflow_definition to workflow_runtime");
+    admin.execute("grant select, insert on workflow_service.workflow_version to workflow_runtime");
   }
 
   @Test
@@ -86,7 +86,7 @@ class PipelinePersistenceTest {
       for (String kind : List.of("source", "write")) {
         admin.update(
             """
-            insert into workflowservice.connector_allowlist
+            insert into workflow_service.connector_allowlist
               (id, tenant_id, connector_code, step_kind, created_by, updated_by) values (?, ?, 'demo', ?, ?, ?)
             """,
             new UuidV7().generate(),
@@ -119,7 +119,7 @@ class PipelinePersistenceTest {
                 0,
                 jdbc.queryForObject(
                     """
-                    select count(*) from workflowservice.workflow_definition where published_version is not null
+                    select count(*) from workflow_service.workflow_definition where published_version is not null
                     """,
                     Integer.class));
             controller.publish(
@@ -127,7 +127,7 @@ class PipelinePersistenceTest {
             assertEquals(
                 2,
                 jdbc.queryForObject(
-                    "select published_version from workflowservice.workflow_definition",
+                    "select published_version from workflow_service.workflow_definition",
                     Integer.class));
             var invalid =
                 assertThrows(
@@ -142,7 +142,7 @@ class PipelinePersistenceTest {
             assertEquals(
                 2,
                 jdbc.queryForObject(
-                    "select count(*) from workflowservice.workflow_version", Integer.class));
+                    "select count(*) from workflow_service.workflow_version", Integer.class));
           });
       connection.commit();
       setTenant(jdbc, foreign);
@@ -158,7 +158,7 @@ class PipelinePersistenceTest {
             assertEquals(
                 0,
                 jdbc.queryForObject(
-                    "select count(*) from workflowservice.workflow_version", Integer.class));
+                    "select count(*) from workflow_service.workflow_version", Integer.class));
           });
     }
   }
@@ -168,7 +168,7 @@ class PipelinePersistenceTest {
     var db = new JdbcTemplate(SOURCE);
     db.update(
         """
-        insert into workflowservice.connector_allowlist
+        insert into workflow_service.connector_allowlist
           (id, tenant_id, connector_code, step_kind, created_by, updated_by)
         values (?, ?, 'sample', 'source', ?, ?)
         """,
@@ -208,7 +208,7 @@ class PipelinePersistenceTest {
           0,
           db.queryForObject(
               """
-              select count(*) from workflowservice.workflow_definition
+              select count(*) from workflow_service.workflow_definition
               where tenant_id = ? and published_version is not null
               """,
               Integer.class,
@@ -216,7 +216,7 @@ class PipelinePersistenceTest {
       assertEquals(
           0,
           db.queryForObject(
-              "select count(*) from workflowservice.outbox_event where tenant_id = ?",
+              "select count(*) from workflow_service.outbox_event where tenant_id = ?",
               Integer.class,
               HTTP_TENANT));
       assertEquals(
@@ -233,7 +233,7 @@ class PipelinePersistenceTest {
           1,
           db.queryForObject(
               """
-              select published_version from workflowservice.workflow_definition where tenant_id = ?
+              select published_version from workflow_service.workflow_definition where tenant_id = ?
               """,
               Integer.class,
               HTTP_TENANT));

@@ -18,7 +18,7 @@ public class ConnectorAllowList implements ConnectorDirectory {
     return Boolean.TRUE.equals(
         jdbc.queryForObject(
             """
-            SELECT EXISTS (SELECT 1 FROM workflowservice.connector_allowlist
+            SELECT EXISTS (SELECT 1 FROM workflow_service.connector_allowlist
                            WHERE tenant_id = ? AND connector_code = ? AND step_kind = ?)
             """,
             Boolean.class,

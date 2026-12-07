@@ -113,7 +113,7 @@ positive tenant and public limits before startup. Public document verification
 uses a per-client-address limit. A configured trusted ingress must overwrite
 forwarded host and address headers with single authoritative values.
 
-The workflow executable serves immutable pipeline versions. Migrate `workflowservice`.
+The workflow executable serves immutable pipeline versions. Migrate `workflow_service`.
 Platform operations maintain `connector_allowlist` for each tenant, connector and step
 kind. Give the application read-only access to the allow-list and insert/read access
 to version rows. Unknown combinations are denied. The tenant-scoped `HUB.EDITOR.EDIT` grant allows upload
