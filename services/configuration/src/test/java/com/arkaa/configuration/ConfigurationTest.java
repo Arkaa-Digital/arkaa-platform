@@ -260,7 +260,10 @@ class ConfigurationTest {
       String label = path + values + "/" + code + "/label";
       String newText = "{\"label\":\"Sample text\"}";
 
+      assertEquals(200, send(client, path + values, tenant + ":viewer", "GET", "").statusCode());
+      assertEquals(403, send(client, path + values, tenant + ":role-only", "GET", "").statusCode());
       assertEquals(403, send(client, label, tenant + ":viewer", "PUT", newText).statusCode());
+      assertEquals(403, send(client, label, tenant + ":facility", "PUT", newText).statusCode());
       var immutable = send(client, label, tenant, "PUT", "{\"active\":false}");
       assertEquals(409, immutable.statusCode());
       assertEquals(
@@ -317,9 +320,8 @@ class ConfigurationTest {
               .subject(DEPARTMENT.toString())
               .claim("tenant_id", token.split("\\.")[0])
               .claim("facility_id", FACILITY.toString())
-              .claim(
-                  "realm_access",
-                  Map.of("roles", List.of(token.endsWith(".viewer") ? "viewer" : "tenant-admin")))
+              .claim("realm_access", Map.of("roles", List.of("tenant-admin")))
+              .claim("permissions", indicatorPermissions(token))
               .build();
     }
   }
@@ -348,5 +350,15 @@ class ConfigurationTest {
     jdbc.queryForObject(
         "select set_config('app.tenant_id', ?, true)", String.class, tenant.toString());
     return jdbc;
+  }
+
+  private static Map<String, String> indicatorPermissions(String token) {
+    if (token.endsWith(".role-only")) return Map.of();
+    if (token.endsWith(".viewer")) return Map.of("MDM.MASTER.VIEW", "TENANT");
+    return Map.of(
+        "MDM.MASTER.VIEW",
+        "TENANT",
+        "MDM.MASTER.EDIT",
+        token.endsWith(".facility") ? "FACILITY" : "TENANT");
   }
 }
