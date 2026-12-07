@@ -3,7 +3,6 @@ package com.arkaa.practitioner.application;
 import com.arkaa.kernel.domain.UuidV7;
 import com.arkaa.practitioner.application.PractitionerRepository.Profile;
 import com.arkaa.practitioner.domain.PractitionerInput;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -20,8 +19,8 @@ public class PractitionerRegistry {
   private final PractitionerRepository repository;
   private final UuidV7 ids = new UuidV7();
 
-  public PractitionerRegistry(PractitionerRepository repository) {
-    this.repository = Objects.requireNonNull(repository, "repository");
+  PractitionerRegistry(PractitionerRepository repository) {
+    this.repository = repository;
   }
 
   @Transactional(readOnly = true)

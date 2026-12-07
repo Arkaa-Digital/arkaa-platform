@@ -1,12 +1,12 @@
-package com.arkaa.practitioner;
+package com.arkaa.practitioner.application;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.arkaa.platform.persistence.ServiceMigrations;
+import com.arkaa.practitioner.PractitionerApplication;
 import com.arkaa.practitioner.adapter.out.persistence.PractitionerStore;
-import com.arkaa.practitioner.application.PractitionerRegistry;
 import com.arkaa.practitioner.domain.PractitionerInput;
 import com.arkaa.practitioner.domain.PractitionerInput.Engagement;
 import com.arkaa.practitioner.domain.PractitionerInput.Type;
