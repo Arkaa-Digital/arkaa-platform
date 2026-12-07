@@ -11,6 +11,9 @@ import com.arkaa.audit.adapter.capture.ReadAuditAspect;
 import com.arkaa.audit.application.AuditEvent;
 import com.arkaa.kernel.domain.TenantContext;
 import com.arkaa.platform.persistence.PersistenceContext;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.UUID;
@@ -18,10 +21,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
 class AuditCaptureTest {
+  private static final Instant NOW = Instant.parse("2026-12-07T00:00:00Z");
+  private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+
   @Test
   void recordsWritesWithContextAndMasksSensitiveFields() {
     var events = new ArrayList<AuditEvent>();
-    var listener = new AuditWriteListener(new AuditCapture(events::add));
+    var listener = new AuditWriteListener(new AuditCapture(events::add, CLOCK));
     var tenant = new TenantContext(UUID.randomUUID());
     var actor = UUID.randomUUID();
     var entity = UUID.randomUUID();
@@ -59,6 +65,7 @@ class AuditCaptureTest {
                 }));
 
     var event = events.getFirst();
+    assertEquals(NOW, event.occurredAt());
     assertEquals(actor, event.actorId());
     assertEquals(tenant.tenantId(), event.tenantId());
     assertEquals(entity, event.entityId());
@@ -72,7 +79,7 @@ class AuditCaptureTest {
   void recordsAnnotatedReadsThroughTheProxy() {
     var events = new ArrayList<AuditEvent>();
     var factory = new AspectJProxyFactory(new RegistrationReader());
-    factory.addAspect(new ReadAuditAspect(new AuditCapture(events::add)));
+    factory.addAspect(new ReadAuditAspect(new AuditCapture(events::add, CLOCK)));
     RegistrationReader reader = factory.getProxy();
     var subject = new Registration(UUID.randomUUID());
     PersistenceContext.run(
@@ -87,7 +94,7 @@ class AuditCaptureTest {
   void recordsDeniedReadsAndPropagatesTheOriginalFailure() {
     var events = new ArrayList<AuditEvent>();
     var factory = new AspectJProxyFactory(new RegistrationReader());
-    factory.addAspect(new ReadAuditAspect(new AuditCapture(events::add)));
+    factory.addAspect(new ReadAuditAspect(new AuditCapture(events::add, CLOCK)));
     RegistrationReader reader = factory.getProxy();
     var subject = new Registration(UUID.randomUUID());
     PersistenceContext.run(

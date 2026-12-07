@@ -4,7 +4,7 @@ import com.arkaa.audit.application.AuditEvent;
 import com.arkaa.audit.application.AuditEventSink;
 import com.arkaa.kernel.domain.UuidV7;
 import com.arkaa.platform.persistence.PersistenceContext;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -19,9 +19,11 @@ public class AuditCapture {
 
   private final UuidV7 ids = new UuidV7();
   private final AuditEventSink sink;
+  private final Clock clock;
 
-  public AuditCapture(AuditEventSink sink) {
+  public AuditCapture(AuditEventSink sink, Clock clock) {
     this.sink = sink;
+    this.clock = clock;
   }
 
   public void record(
@@ -36,7 +38,7 @@ public class AuditCapture {
             ids.generate(),
             context.tenant().tenantId(),
             context.actorId(),
-            Instant.now(),
+            clock.instant(),
             subject.auditModule(),
             subject.auditEntityType(),
             subject.auditEntityId(),

@@ -4,7 +4,7 @@ import com.arkaa.configuration.application.NumberPattern;
 import com.arkaa.configuration.application.NumberPattern.Reset;
 import com.arkaa.kernel.domain.UuidV7;
 import com.arkaa.platform.persistence.PersistenceContext;
-import java.time.Instant;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcOperations;
@@ -15,10 +15,12 @@ public final class NumberSeriesStore {
   private static final String UHID = "UHID";
   private final JdbcOperations jdbc;
   private final ConfigurationStore settings;
+  private final Clock clock;
   private final UuidV7 ids = new UuidV7();
 
-  public NumberSeriesStore(JdbcOperations jdbc) {
+  public NumberSeriesStore(JdbcOperations jdbc, Clock clock) {
     this.jdbc = jdbc;
+    this.clock = clock;
     settings = new ConfigurationStore(jdbc);
   }
 
@@ -34,7 +36,7 @@ public final class NumberSeriesStore {
     boolean facilityUhid =
         UHID.equals(code)
             && settings
-                .findEffective("cfg:pat.uhid_scope", facility, null, Instant.now())
+                .findEffective("cfg:pat.uhid_scope", facility, null, clock.instant())
                 .filter(value -> "FACILITY".equals(value.asString("")))
                 .isPresent();
     UUID scope = UHID.equals(code) && !facilityUhid ? null : facility;
@@ -42,7 +44,7 @@ public final class NumberSeriesStore {
     var previous =
         jdbc.query(
             """
-            SELECT series_id, allocated_value, status FROM configurationservice.number_allocation
+            SELECT series_id, allocated_value, status FROM configuration_service.number_allocation
             WHERE tenant_id = ? AND series_code = ? AND entity_id = ? FOR UPDATE
             """,
             (row, index) ->
@@ -71,7 +73,7 @@ public final class NumberSeriesStore {
     long next = Math.incrementExact(value);
     jdbc.update(
         """
-        INSERT INTO configurationservice.number_allocation
+        INSERT INTO configuration_service.number_allocation
           (id, tenant_id, series_id, series_code, period, allocated_value, entity_type, entity_id,
            facility_id, created_by, updated_by)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -89,7 +91,7 @@ public final class NumberSeriesStore {
         context.actorId());
     jdbc.update(
         """
-        UPDATE configurationservice.number_series_master
+        UPDATE configuration_service.number_series_master
         SET next_value = ?, current_period = ?, updated_by = ?, updated_at = now(), version = version + 1
         WHERE tenant_id = ? AND id = ?
         """,
@@ -108,7 +110,7 @@ public final class NumberSeriesStore {
     }
     return jdbc.update(
             """
-            UPDATE configurationservice.number_allocation
+            UPDATE configuration_service.number_allocation
             SET status = 'VOIDED', void_reason = ?, updated_by = ?, updated_at = now(), version = version + 1
             WHERE tenant_id = ? AND series_code = ? AND entity_id = ? AND status = 'USED'
             """,
@@ -127,8 +129,8 @@ public final class NumberSeriesStore {
             ? jdbc.query(
                 """
                 SELECT s.id, s.pattern, s.next_value, s.reset_rule, s.current_period
-                FROM configurationservice.number_series_master s
-                JOIN configurationservice.facility_billing_registration f
+                FROM configuration_service.number_series_master s
+                JOIN configuration_service.facility_billing_registration f
                   ON f.tenant_id = s.tenant_id AND f.gst_registration = s.gst_registration
                 WHERE s.tenant_id = ? AND f.facility_id = ? AND s.series_code = 'INVOICE' AND s.is_active
                 FOR UPDATE OF s
@@ -139,7 +141,7 @@ public final class NumberSeriesStore {
             : jdbc.query(
                 """
                 SELECT id, pattern, next_value, reset_rule, current_period
-                FROM configurationservice.number_series_master
+                FROM configuration_service.number_series_master
                 WHERE tenant_id = ? AND series_code = ? AND is_active
                   AND (facility_id = ? OR (facility_id IS NULL AND ?))
                 ORDER BY facility_id NULLS LAST LIMIT 1 FOR UPDATE

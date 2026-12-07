@@ -1,4 +1,4 @@
-"""Enforce the line coverage floor for modules touched by a pull request."""
+"""Enforce domain and application line coverage for changed modules."""
 
 import argparse
 import subprocess
@@ -29,12 +29,18 @@ def coverage_error(module):
             return "line coverage report is missing"
         return None
 
-    lines = ElementTree.parse(report).find("counter[@type='LINE']")
-    if lines is not None:
-        covered = int(lines.attrib["covered"])
-        total = covered + int(lines.attrib["missed"])
-        if covered * 100 < total * 70:
-            return f"line coverage {covered}/{total} ({covered / total:.2%}) is below 70%"
+    covered = 0
+    missed = 0
+    for package in ElementTree.parse(report).findall("package"):
+        if {"domain", "application"}.isdisjoint(package.attrib["name"].split("/")):
+            continue
+        lines = package.find("counter[@type='LINE']")
+        if lines is not None:
+            covered += int(lines.attrib["covered"])
+            missed += int(lines.attrib["missed"])
+    total = covered + missed
+    if covered * 100 < total * 80:
+        return f"domain/application line coverage {covered}/{total} ({covered / total:.2%}) is below 80%"
     return None
 
 
