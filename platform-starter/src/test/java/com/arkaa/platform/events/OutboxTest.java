@@ -180,7 +180,9 @@ class OutboxTest extends PostgresTestBase {
                           String.class,
                           tenant.tenantId());
                   org.junit.jupiter.api.Assertions.assertTrue(
-                      plan.stream().anyMatch(line -> line.contains("outbox_event_pending_idx")));
+                      plan.stream()
+                          .anyMatch(line ->
+                              line.contains("ix_outbox_event__tenant_id_sequence_id__pending")));
                 }));
       } finally {
         release.countDown();

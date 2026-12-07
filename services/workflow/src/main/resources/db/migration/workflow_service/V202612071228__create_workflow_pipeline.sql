@@ -1,6 +1,7 @@
 CREATE TABLE workflow_definition (
     id uuid NOT NULL,
     tenant_id uuid NOT NULL,
+    facility_id uuid,
     def_code varchar(60) NOT NULL,
     next_version integer NOT NULL DEFAULT 2 CONSTRAINT ck_workflow_definition__next_version CHECK (next_version >= 2),
     published_version integer,
@@ -20,6 +21,7 @@ CREATE TABLE workflow_definition (
 CREATE TABLE workflow_version (
     id uuid NOT NULL,
     tenant_id uuid NOT NULL,
+    facility_id uuid,
     definition_id uuid NOT NULL,
     version_no integer NOT NULL CONSTRAINT ck_workflow_version__version_no CHECK (version_no > 0),
     definition_doc jsonb NOT NULL,
@@ -42,6 +44,7 @@ CREATE TABLE workflow_version (
 CREATE TABLE connector_allowlist (
     id uuid NOT NULL,
     tenant_id uuid NOT NULL,
+    facility_id uuid,
     connector_code varchar(60) NOT NULL,
     step_kind varchar(20) NOT NULL CONSTRAINT ck_connector_allowlist__step_kind CHECK (step_kind IN ('source','lookup','write','dump-file')),
     created_at timestamptz NOT NULL DEFAULT now(),
@@ -63,10 +66,11 @@ COMMENT ON COLUMN workflow_definition.next_version IS 'Next version number reser
 COMMENT ON COLUMN workflow_version.upload_key IS 'Request identifier for an idempotent upload.';
 
 SELECT enable_tenant_rls('workflow_definition');
-ALTER POLICY tenant_isolation ON workflow_definition RENAME TO rls_workflow_definition__tenant_isolation;
 
 SELECT enable_tenant_rls('workflow_version');
-ALTER POLICY tenant_isolation ON workflow_version RENAME TO rls_workflow_version__tenant_isolation;
 
 SELECT enable_tenant_rls('connector_allowlist');
-ALTER POLICY tenant_isolation ON connector_allowlist RENAME TO rls_connector_allowlist__tenant_isolation;
+
+SELECT install_row_audit_guard('workflow_definition');
+SELECT install_row_audit_guard('workflow_version');
+SELECT install_row_audit_guard('connector_allowlist');

@@ -4,7 +4,7 @@ import com.arkaa.configuration.application.NumberPattern;
 import com.arkaa.configuration.application.NumberPattern.Reset;
 import com.arkaa.kernel.domain.UuidV7;
 import com.arkaa.platform.persistence.PersistenceContext;
-import java.time.Instant;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcOperations;
@@ -15,10 +15,12 @@ public final class NumberSeriesStore {
   private static final String UHID = "UHID";
   private final JdbcOperations jdbc;
   private final ConfigurationStore settings;
+  private final Clock clock;
   private final UuidV7 ids = new UuidV7();
 
-  public NumberSeriesStore(JdbcOperations jdbc) {
+  public NumberSeriesStore(JdbcOperations jdbc, Clock clock) {
     this.jdbc = jdbc;
+    this.clock = clock;
     settings = new ConfigurationStore(jdbc);
   }
 
@@ -34,7 +36,7 @@ public final class NumberSeriesStore {
     boolean facilityUhid =
         UHID.equals(code)
             && settings
-                .findEffective("cfg:pat.uhid_scope", facility, null, Instant.now())
+                .findEffective("cfg:pat.uhid_scope", facility, null, clock.instant())
                 .filter(value -> "FACILITY".equals(value.asString("")))
                 .isPresent();
     UUID scope = UHID.equals(code) && !facilityUhid ? null : facility;

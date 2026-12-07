@@ -56,7 +56,8 @@ class AuditLogTest {
     database.execute("create role audit_runtime login password 'audit-fixture'");
     database.execute("grant usage on schema audit_service to audit_runtime");
     database.execute("grant select, insert on audit_service.audit_log to audit_runtime");
-    database.execute("grant usage on sequence audit_service.audit_chain_position to audit_runtime");
+    database.execute(
+        "grant usage on sequence audit_service.sq_audit_log__chain_position to audit_runtime");
     var roleSource = new PGSimpleDataSource();
     roleSource.setURL(DATABASE.getJdbcUrl());
     roleSource.setUser("audit_runtime");
@@ -318,16 +319,18 @@ class AuditLogTest {
   }
 
   private static void append(UUID tenant, String timestamp) {
+    var actor = UUID.randomUUID();
     database.update(
         """
         insert into audit_service.audit_log
-          (id, tenant_id, occurred_at, actor_user_id, actor_type, action, module_code, entity_type)
-        values (?, ?, cast(? as timestamptz), ?, 'USER', 'UPDATE', 'PAT', 'registration')
+          (id, tenant_id, occurred_at, actor_user_id, actor_type, action, module_code, entity_type, created_by)
+        values (?, ?, cast(? as timestamptz), ?, 'USER', 'UPDATE', 'PAT', 'registration', ?)
         """,
         UUID.randomUUID(),
         tenant,
         timestamp,
-        UUID.randomUUID());
+        actor,
+        actor);
   }
 
   private static int brokenRows(UUID tenant) {

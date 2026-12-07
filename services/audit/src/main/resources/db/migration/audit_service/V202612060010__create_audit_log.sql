@@ -1,12 +1,12 @@
-CREATE SEQUENCE audit_service.audit_chain_position;
+CREATE SEQUENCE audit_service.sq_audit_log__chain_position;
 CREATE TABLE audit_service.audit_log (
     id uuid NOT NULL,
     tenant_id uuid NOT NULL,
     facility_id uuid,
     occurred_at timestamptz NOT NULL,
     actor_user_id uuid,
-    actor_type varchar(10) NOT NULL CHECK (actor_type IN ('USER','SYSTEM','SERVICE','SUPPORT','AGENT')),
-    action varchar(20) NOT NULL CHECK (action IN
+    actor_type varchar(10) NOT NULL CONSTRAINT ck_audit_log__actor_type CHECK (actor_type IN ('USER','SYSTEM','SERVICE','SUPPORT','AGENT')),
+    action varchar(20) NOT NULL CONSTRAINT ck_audit_log__action CHECK (action IN
         ('CREATE','UPDATE','DELETE','VIEW','PRINT','EXPORT','SIGN','LOGIN','LOGIN_FAILED','LOGOUT','BREAK_GLASS')),
     module_code varchar(10) NOT NULL,
     entity_type varchar(60) NOT NULL,
@@ -21,12 +21,14 @@ CREATE TABLE audit_service.audit_log (
     chain_position bigint NOT NULL,
     prev_hash varchar(64) NOT NULL,
     row_hash varchar(64) NOT NULL,
-    PRIMARY KEY (occurred_at, tenant_id, id)
+    created_at timestamptz NOT NULL DEFAULT now(),
+    created_by uuid NOT NULL,
+    CONSTRAINT pk_audit_log PRIMARY KEY (occurred_at, tenant_id, id)
 ) PARTITION BY RANGE (occurred_at);
 SELECT audit_service.enable_tenant_rls('audit_service.audit_log');
 REVOKE UPDATE, DELETE, TRUNCATE ON audit_service.audit_log FROM PUBLIC;
-CREATE INDEX audit_log_chain_idx ON audit_service.audit_log (tenant_id, chain_position DESC);
-CREATE INDEX audit_log_event_idx ON audit_service.audit_log (tenant_id, id);
+CREATE INDEX ix_audit_log__tenant_id_chain_position ON audit_service.audit_log (tenant_id, chain_position DESC);
+CREATE INDEX ix_audit_log__tenant_id_id ON audit_service.audit_log (tenant_id, id);
 
 CREATE FUNCTION audit_service.reject_mutation() RETURNS trigger
 LANGUAGE plpgsql SET timezone = 'UTC' AS $$
@@ -87,7 +89,7 @@ BEGIN
     IF EXISTS (SELECT 1 FROM audit_service.audit_log WHERE tenant_id = NEW.tenant_id AND id = NEW.id) THEN
         RETURN NULL;
     END IF;
-    NEW.chain_position := nextval('audit_service.audit_chain_position');
+    NEW.chain_position := nextval('audit_service.sq_audit_log__chain_position');
     NEW.prev_hash := coalesce((SELECT row_hash FROM audit_service.audit_log
         WHERE tenant_id = NEW.tenant_id ORDER BY chain_position DESC LIMIT 1), repeat('0', 64));
     NEW.row_hash := audit_service.audit_hash(to_jsonb(NEW));
@@ -107,3 +109,5 @@ LANGUAGE sql STABLE SET timezone = 'UTC' AS $$
     ) verified
     WHERE row_hash IS DISTINCT FROM expected_hash OR prev_hash IS DISTINCT FROM expected_prev;
 $$;
+
+COMMENT ON TABLE audit_service.audit_log IS 'Immutable tenant audit events linked by a hash chain.';

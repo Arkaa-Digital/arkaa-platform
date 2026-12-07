@@ -24,7 +24,8 @@ public class AuditLog {
 
   @Transactional
   public void append(AuditEvent event) {
-    if (!PersistenceContext.require().tenant().tenantId().equals(event.tenantId())) {
+    var context = PersistenceContext.require();
+    if (!context.tenant().tenantId().equals(event.tenantId())) {
       throw new IllegalArgumentException("Audit event tenant does not match the transaction");
     }
     try {
@@ -33,9 +34,9 @@ public class AuditLog {
           insert into audit_service.audit_log
             (id, tenant_id, occurred_at, actor_user_id, actor_type, action, module_code,
              entity_type, entity_id, before_json, after_json, reason, facility_id, patient_id,
-             ip_address, user_agent, trace_id)
+             ip_address, user_agent, trace_id, created_by)
           values (?, ?, ?, ?, ?, ?, ?, ?, ?, cast(? as jsonb), cast(? as jsonb), ?, ?, ?,
-             cast(? as inet), ?, ?)
+             cast(? as inet), ?, ?, ?)
           """,
           event.id(),
           event.tenantId(),
@@ -53,7 +54,8 @@ public class AuditLog {
           event.details().patientId(),
           event.details().ipAddress(),
           event.details().userAgent(),
-          event.details().traceId());
+          event.details().traceId(),
+          context.actorId());
     } catch (DataIntegrityViolationException failure) {
       if (failure.getMostSpecificCause() instanceof PSQLException sql
           && "23514".equals(sql.getSQLState())) {

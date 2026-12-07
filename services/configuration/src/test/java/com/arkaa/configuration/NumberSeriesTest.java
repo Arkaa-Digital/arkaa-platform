@@ -7,7 +7,10 @@ import com.arkaa.configuration.adapter.out.persistence.NumberSeriesStore;
 import com.arkaa.kernel.domain.TenantContext;
 import com.arkaa.platform.persistence.PersistenceContext;
 import com.arkaa.platform.persistence.ServiceMigrations;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -49,7 +52,9 @@ class NumberSeriesTest {
     SOURCE.setPassword(DATABASE.getPassword());
     ServiceMigrations.migrate(SOURCE, "configuration_service");
     jdbc = new JdbcTemplate(SOURCE);
-    series = new NumberSeriesStore(jdbc);
+    series =
+        new NumberSeriesStore(
+            jdbc, Clock.fixed(Instant.parse("2026-03-31T00:00:00Z"), ZoneOffset.UTC));
     transactions = new TransactionTemplate(new DataSourceTransactionManager(SOURCE));
     jdbc.execute("create role number_runtime");
     jdbc.execute("grant usage on schema configuration_service to number_runtime");
@@ -218,8 +223,8 @@ class NumberSeriesTest {
     jdbc.update(
         """
         INSERT INTO configuration_service.config_key_master
-          (id, config_key, module_code, data_type, default_value, scope_levels, description, created_by, updated_by)
-        VALUES (?, 'cfg:pat.uhid_scope', 'PAT', 'ENUM', '"TENANT"', '{TENANT}', 'UHID scope', ?, ?)
+          (id, tenant_id, is_shared, config_key, module_code, data_type, default_value, scope_levels, description, created_by, updated_by)
+        VALUES (?, '00000000-0000-0000-0000-000000000001', true, 'cfg:pat.uhid_scope', 'PAT', 'ENUM', '"TENANT"', '{TENANT}', 'UHID scope', ?, ?)
         """,
         UUID.randomUUID(),
         ACTOR,
@@ -229,7 +234,7 @@ class NumberSeriesTest {
           """
           INSERT INTO configuration_service.config_value
             (id, tenant_id, config_key, scope_level, value, effective_from, created_by, updated_by)
-          VALUES (?, ?, 'cfg:pat.uhid_scope', 'TENANT', '"FACILITY"', now(), ?, ?)
+          VALUES (?, ?, 'cfg:pat.uhid_scope', 'TENANT', '"FACILITY"', '2026-03-30T00:00:00Z', ?, ?)
           """,
           UUID.randomUUID(),
           TENANT,

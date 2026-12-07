@@ -38,6 +38,14 @@ class TenantPersistenceTest extends PostgresTestBase {
         var app = source("app_runtime", "synthetic-test-password")) {
       ServiceMigrations.migrate(owner, "test_service");
       var ddl = new JdbcTemplate(owner);
+      assertEquals(
+          "rls_audited_sample__tenant_isolation",
+          ddl.queryForObject(
+              """
+              SELECT policyname FROM pg_catalog.pg_policies
+              WHERE schemaname = 'test_service' AND tablename = 'audited_sample'
+              """,
+              String.class));
       ddl.execute("CREATE ROLE app_runtime LOGIN PASSWORD 'synthetic-test-password'");
       ddl.execute("GRANT USAGE ON SCHEMA test_service TO app_runtime");
       ddl.execute("GRANT SELECT, INSERT, UPDATE ON test_service.audited_sample TO app_runtime");

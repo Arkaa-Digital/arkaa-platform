@@ -60,7 +60,8 @@ class NotificationSchemaTest {
       insert(connection, table, fields, values, other);
       try (var rows =
           statement.executeQuery(
-              "select tenant_id, created_by, version, facility_id, deleted_at, deleted_by from notification_service." + table)) {
+              "select tenant_id, created_by, version, facility_id, deleted_at, deleted_by from notification_service."
+                  + table)) {
         assertTrue(rows.next());
         assertEquals(other, rows.getObject("tenant_id"));
         assertEquals(ACTOR, rows.getObject("created_by"));

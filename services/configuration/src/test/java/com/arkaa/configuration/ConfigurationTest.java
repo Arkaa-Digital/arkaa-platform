@@ -66,8 +66,8 @@ class ConfigurationTest {
     jdbc.update(
         """
         insert into configuration_service.config_key_master
-        (id, config_key, module_code, data_type, default_value, scope_levels, description, created_by, updated_by)
-        values (gen_random_uuid(), 'test.limit', 'CFG', 'INT', '1', '{TENANT,FACILITY,DEPARTMENT}',
+        (id, tenant_id, is_shared, config_key, module_code, data_type, default_value, scope_levels, description, created_by, updated_by)
+        values (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', true, 'test.limit', 'CFG', 'INT', '1', '{TENANT,FACILITY,DEPARTMENT}',
                 'Test limit', gen_random_uuid(), gen_random_uuid())
         """);
     jdbc.update(
@@ -169,34 +169,38 @@ class ConfigurationTest {
     try (var connection = SOURCE.getConnection()) {
       connection.setAutoCommit(false);
       var operations = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
-      String table = "configuration_service.global_indicator";
       UUID platformTenant = UUID.fromString("00000000-0000-0000-0000-000000000001");
       assertEquals(
           platformTenant,
-          operations.queryForObject("select distinct tenant_id from " + table, UUID.class));
+          operations.queryForObject(
+              "select distinct tenant_id from configuration_service.global_indicator", UUID.class));
       operations.update(
-          "update " + table + " set is_shared = false where indicator_code = 'GI-0001'");
+          "update configuration_service.global_indicator set is_shared = false where indicator_code = 'GI-0001'");
+      operations.execute(
+          "grant update on configuration_service.global_indicator to configuration_runtime");
+
       var tenant = runtime(connection, TENANT);
       assertEquals(
           List.of("GI-0002"),
           tenant.queryForList(
-              "select indicator_code from "
-                  + table
-                  + " where indicator_code in ('GI-0001', 'GI-0002')",
+              """
+              select indicator_code from configuration_service.global_indicator
+              where indicator_code in ('GI-0001', 'GI-0002')
+              """,
               String.class));
       assertEquals(
           0,
           tenant.queryForObject(
-              "select count(*) from configuration_service.global_indicator_detail d "
-                  + "where not exists (select 1 from "
-                  + table
-                  + " h where h.id = d.indicator_id)",
+              """
+              select count(*) from configuration_service.global_indicator_detail d
+              where not exists (
+                  select 1 from configuration_service.global_indicator h where h.id = d.indicator_id)
+              """,
               Integer.class));
-      assertThrows(
-          org.springframework.dao.DataAccessException.class,
-          () ->
-              tenant.update(
-                  "update " + table + " set is_shared = true where indicator_code = 'GI-0001'"));
+      assertEquals(
+          0,
+          tenant.update(
+              "update configuration_service.global_indicator set is_shared = false where indicator_code = 'GI-0002'"));
     }
   }
 

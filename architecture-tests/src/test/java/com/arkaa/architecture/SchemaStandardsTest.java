@@ -1,0 +1,179 @@
+package com.arkaa.architecture;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.arkaa.platform.persistence.ServiceMigrations;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.postgresql.ds.PGSimpleDataSource;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+@Testcontainers
+class SchemaStandardsTest {
+  @Container
+  static final PostgreSQLContainer DATABASE = new PostgreSQLContainer("postgres:17-alpine");
+
+  private static final List<String> SCHEMAS =
+      List.of(
+          "audit_service",
+          "configuration_service",
+          "file_service",
+          "notification_service",
+          "organisation_service",
+          "workflow_service");
+
+  @Test
+  void migrations_freshServiceSchemas_followDatabaseStandards() throws IOException {
+    var source = new PGSimpleDataSource();
+    source.setURL(DATABASE.getJdbcUrl());
+    source.setUser(DATABASE.getUsername());
+    source.setPassword(DATABASE.getPassword());
+    var jdbc = new JdbcTemplate(source);
+    String provisioning =
+        Files.readString(Path.of("..", "config", "provision-service-schemas.sql"));
+    jdbc.execute(provisioning);
+    for (String schema : SCHEMAS) {
+      var owner = new PGSimpleDataSource();
+      owner.setURL(DATABASE.getJdbcUrl());
+      owner.setUser(DATABASE.getUsername());
+      owner.setPassword(DATABASE.getPassword());
+      owner.setOptions("-c role=" + schema + "_owner");
+      ServiceMigrations.migrate(owner, schema);
+      assertEquals(
+          0,
+          jdbc.queryForObject(
+              """
+              SELECT count(*) FROM %s.flyway_schema_history
+              WHERE type = 'SQL' AND script !~ '^V[0-9]{12}__[a-z]+_[a-z0-9_]+[.]sql$'
+              """
+                  .formatted(schema),
+              Integer.class),
+          schema);
+      assertTrue(
+          violations(jdbc, schema).isEmpty(),
+          () -> schema + " has schema violations: " + violations(jdbc, schema));
+    }
+    jdbc.execute(provisioning);
+    for (String schema : SCHEMAS) {
+      String app = schema + "_app";
+      assertEquals(
+          Boolean.FALSE,
+          jdbc.queryForObject(
+              "SELECT rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole FROM pg_roles WHERE rolname = ?",
+              Boolean.class,
+              app),
+          app);
+      assertEquals(
+          Boolean.FALSE,
+          jdbc.queryForObject(
+              "SELECT has_schema_privilege(?, ?, 'CREATE')", Boolean.class, app, schema),
+          app);
+      assertEquals(
+          0,
+          jdbc.queryForObject(
+              """
+              SELECT count(*) FROM pg_namespace
+              WHERE nspname LIKE '%_service' AND nspname <> ?
+                AND has_schema_privilege(?, nspname, 'USAGE')
+              """,
+              Integer.class, schema, app),
+          app);
+      assertEquals(
+          Boolean.FALSE,
+          jdbc.queryForObject(
+              "SELECT has_table_privilege(?, ?, 'SELECT')",
+              Boolean.class,
+              app,
+              schema + ".flyway_schema_history"),
+          app);
+    }
+
+    assertEquals(
+        Boolean.TRUE,
+        jdbc.queryForObject(
+            "SELECT has_table_privilege('file_service_app', 'file_service.file_store', 'INSERT')",
+            Boolean.class));
+    assertEquals(
+        Boolean.FALSE,
+        jdbc.queryForObject(
+            "SELECT has_table_privilege('audit_service_app', 'audit_service.audit_log', 'UPDATE')",
+            Boolean.class));
+    jdbc.update(
+        "update configuration_service.global_indicator set is_shared = false where indicator_code = 'GI-0001'");
+    assertEquals(
+        1L,
+        jdbc.queryForObject(
+            "select version from configuration_service.global_indicator where indicator_code = 'GI-0001'",
+            Long.class));
+    assertThrows(
+        DataAccessException.class,
+        () -> jdbc.update("update configuration_service.global_indicator set created_at = now()"));
+  }
+
+  private static List<String> violations(JdbcTemplate jdbc, String schema) {
+    return jdbc.queryForList(
+        """
+        WITH tables AS (
+          SELECT c.oid, c.relname, c.relrowsecurity, c.relforcerowsecurity
+          FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = ? AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+            AND c.relname <> 'flyway_schema_history'
+        ), business AS (
+          SELECT * FROM tables WHERE relname NOT IN ('outbox_event', 'processed_event', 'event_publication')
+        ), required AS (
+          SELECT b.*, required.name
+          FROM business b CROSS JOIN unnest(ARRAY[
+            'id','tenant_id','facility_id','created_at','created_by',
+            'updated_at','updated_by','version','deleted_at','deleted_by'
+          ]) AS required(name)
+          WHERE b.relname <> 'audit_log'
+             OR required.name IN ('id','tenant_id','facility_id','created_at','created_by')
+        )
+        SELECT r.relname || ': missing column ' || r.name
+        FROM required r
+        WHERE NOT EXISTS (
+          SELECT 1 FROM pg_catalog.pg_attribute a
+          WHERE a.attrelid = r.oid AND a.attname = r.name AND NOT a.attisdropped
+        )
+        UNION ALL
+        SELECT t.relname || ': missing forced row security or tenant policy'
+        FROM tables t
+        WHERE NOT t.relrowsecurity OR NOT t.relforcerowsecurity
+          OR NOT EXISTS (
+            SELECT 1 FROM pg_catalog.pg_policy p
+            WHERE p.polrelid = t.oid AND p.polname = 'rls_' || t.relname || '__tenant_isolation'
+          )
+        UNION ALL
+        SELECT t.relname || ': unexpected constraint name ' || c.conname
+        FROM tables t JOIN pg_catalog.pg_constraint c ON c.conrelid = t.oid
+        WHERE CASE c.contype
+          WHEN 'p' THEN c.conname <> 'pk_' || t.relname
+          WHEN 'u' THEN left(c.conname, length(t.relname) + 5) <> 'uk_' || t.relname || '__'
+          WHEN 'f' THEN left(c.conname, length(t.relname) + 5) <> 'fk_' || t.relname || '__'
+          WHEN 'c' THEN left(c.conname, length(t.relname) + 5) <> 'ck_' || t.relname || '__'
+          ELSE false
+        END
+        UNION ALL
+        SELECT t.relname || ': unexpected index name ' || i.relname
+        FROM tables t
+        JOIN pg_catalog.pg_index idx ON idx.indrelid = t.oid
+        JOIN pg_catalog.pg_class i ON i.oid = idx.indexrelid
+        WHERE NOT idx.indisprimary
+          AND left(i.relname, length(t.relname) + 5) <> ALL (ARRAY[
+            'uk_' || t.relname || '__', 'ix_' || t.relname || '__', 'gx_' || t.relname || '__'
+          ])
+        ORDER BY 1
+        """,
+        String.class,
+        schema);
+  }
+}

@@ -17,10 +17,8 @@ and 60 seconds respectively. The `fil.file.available.v1` and
 `retain_until` are follow-up work.
 
 Pull requests verify the reactor, publish coverage and test reports, and scan
-the dependency inventory. A changed module with executable code must reach
-70% line coverage. At the introduction of this gate, the compact application
-covered 1 of 3 lines and the audit service covered 91 of 133. Those modules
-must reach the floor when changed. Pull requests build and scan the compact
+the dependency inventory. Domain and application code in changed modules must
+meet 80% line coverage. Pull requests build and scan the compact
 application image without publishing it (`image-check`, the DEP-008 reusable workflow pinned
 by commit; `scripts/test_ci_workflow.py` guards it). Pushes to main and version tags publish and
 scan the compact application image by digest. The runtime stage applies
@@ -127,6 +125,14 @@ Migrate `organisation_service` and grant the runtime tenant-scoped access to pro
 facilities and the event outbox. Facility codes are immutable. Deactivation preserves the
 record and its effective date. Tenant onboarding and occupancy-dependent bed changes
 remain separate workflows.
+
+CORE-033 in progress: service schemas use the `<name>_service` suffix and migration
+baselines use timestamped names. Tenant policies use table-specific names, and
+the shared indicator catalogue uses the reserved platform tenant. Schema tests apply
+the fresh baseline and check names, required columns and row security. Run
+`config/provision-service-schemas.sql` with the database administrator before applying
+the migrations as each schema owner, then run it again to assign runtime privileges.
+The deployment partition job still needs to be aligned with the renamed audit schema.
 
 Next: see issues labelled `status:ready`.
 

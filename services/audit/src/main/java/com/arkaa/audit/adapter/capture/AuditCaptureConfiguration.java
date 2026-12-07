@@ -1,6 +1,7 @@
 package com.arkaa.audit.adapter.capture;
 
 import com.arkaa.audit.application.AuditEventSink;
+import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.EnableAspectJAutoProxy;
@@ -10,7 +11,7 @@ import org.springframework.context.annotation.EnableAspectJAutoProxy;
 public class AuditCaptureConfiguration {
   @Bean
   AuditCapture auditCapture(AuditEventSink sink) {
-    return new AuditCapture(sink);
+    return new AuditCapture(sink, Clock.systemUTC());
   }
 
   @Bean

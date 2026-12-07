@@ -11,9 +11,9 @@ CREATE TABLE outbox_event (
     updated_at timestamptz NOT NULL DEFAULT now(),
     updated_by uuid NOT NULL,
     version bigint NOT NULL DEFAULT 0,
-    PRIMARY KEY (tenant_id, event_id)
+    CONSTRAINT pk_outbox_event PRIMARY KEY (tenant_id, event_id)
 );
-CREATE INDEX outbox_event_pending_idx ON outbox_event (tenant_id, sequence_id) WHERE published_at IS NULL;
+CREATE INDEX ix_outbox_event__tenant_id_sequence_id__pending ON outbox_event (tenant_id, sequence_id) WHERE published_at IS NULL;
 SELECT enable_tenant_rls('outbox_event');
 
 CREATE TABLE processed_event (
@@ -25,6 +25,9 @@ CREATE TABLE processed_event (
     updated_at timestamptz NOT NULL DEFAULT now(),
     updated_by uuid NOT NULL,
     version bigint NOT NULL DEFAULT 0,
-    PRIMARY KEY (tenant_id, consumer, event_id)
+    CONSTRAINT pk_processed_event PRIMARY KEY (tenant_id, consumer, event_id)
 );
 SELECT enable_tenant_rls('processed_event');
+
+COMMENT ON TABLE outbox_event IS 'Tenant events pending publication and their delivery state.';
+COMMENT ON TABLE processed_event IS 'Per-consumer event reception markers for duplicate suppression.';
