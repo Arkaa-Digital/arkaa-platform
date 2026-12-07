@@ -49,8 +49,9 @@ CREATE POLICY rls_generated_document__verify_by_code ON document_service.generat
 CREATE FUNCTION document_service.verify_document(code text)
     RETURNS TABLE (status text, document_type varchar, document_number varchar, hospital text, issued_at timestamptz)
     LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog
-    SET app.document_verification_code = ''
 AS $$
+DECLARE
+    previous_code text := current_setting('app.document_verification_code', true);
 BEGIN
     IF code IS NULL OR code !~ '^[A-Za-z0-9_-]{20}$' THEN
         RETURN;
@@ -61,6 +62,7 @@ BEGIN
                d.document_type, d.document_number, d.hospital, d.created_at
         FROM document_service.generated_document d
         WHERE d.verification_code = code AND d.deleted_at IS NULL AND d.status <> 'VOID';
+    PERFORM set_config('app.document_verification_code', coalesce(previous_code, ''), true);
 END;
 $$;
 REVOKE ALL ON FUNCTION document_service.verify_document(text) FROM PUBLIC;
