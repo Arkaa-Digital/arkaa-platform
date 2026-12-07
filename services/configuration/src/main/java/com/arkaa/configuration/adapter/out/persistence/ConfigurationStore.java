@@ -6,6 +6,7 @@ import com.arkaa.configuration.application.ExtValidator.Type;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcOperations;
 import tools.jackson.databind.DeserializationFeature;
@@ -23,6 +24,11 @@ public final class ConfigurationStore implements FieldSource {
 
   /** Resolve within a tenant transaction using scope identifiers from trusted context. */
   public JsonNode resolve(String key, UUID facility, UUID department, Instant at) {
+    return findEffective(key, facility, department, at)
+        .orElseThrow(() -> new IllegalArgumentException("Unknown configuration key"));
+  }
+
+  Optional<JsonNode> findEffective(String key, UUID facility, UUID department, Instant at) {
     if (facility == null && department != null) {
       throw new IllegalArgumentException("A department requires a facility");
     }
@@ -49,8 +55,7 @@ public final class ConfigurationStore implements FieldSource {
             department,
             key)
         .stream()
-        .findFirst()
-        .orElseThrow(() -> new IllegalArgumentException("Unknown configuration key"));
+        .findFirst();
   }
 
   @Override
