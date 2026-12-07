@@ -1,6 +1,7 @@
 package com.arkaa.document;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -8,9 +9,9 @@ import com.arkaa.document.adapter.DocumentStore;
 import com.arkaa.document.adapter.PdfRenderer;
 import com.arkaa.document.application.DocumentService;
 import com.arkaa.document.application.DocumentService.Snapshot;
-import com.arkaa.document.application.DocumentService.TemplateNotFound;
 import com.arkaa.document.application.DocumentService.StoredPdf;
 import com.arkaa.document.application.DocumentService.Template;
+import com.arkaa.document.application.DocumentService.TemplateNotFound;
 import com.arkaa.kernel.domain.TenantContext;
 import com.arkaa.platform.persistence.PersistenceContext;
 import com.arkaa.platform.persistence.ServiceMigrations;
@@ -22,6 +23,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -38,12 +42,14 @@ class DocumentStoreTest {
             DATABASE.getJdbcUrl(), DATABASE.getUsername(), DATABASE.getPassword());
     ServiceMigrations.migrate(admin, "document_service");
     try (var connection = admin.getConnection()) {
-      var sql = JdbcClient.create(new SingleConnectionDataSource(connection, true));
+      var runtime = new SingleConnectionDataSource(connection, true);
+      var sql = JdbcClient.create(runtime);
       sql.sql("create role document_runtime").update();
       sql.sql("grant usage on schema document_service to document_runtime").update();
       sql.sql("grant select, insert on all tables in schema document_service to document_runtime")
           .update();
-      sql.sql("grant execute on function document_service.verify_document(text) to document_runtime")
+      sql.sql(
+              "grant execute on function document_service.verify_document(text) to document_runtime")
           .update();
       sql.sql("set role document_runtime").update();
 
@@ -56,9 +62,13 @@ class DocumentStoreTest {
           new DocumentService(
               new DocumentStore(sql),
               new PdfRenderer(),
-              (id, pdf) -> file,
+              (id, pdf) -> {
+                assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+                return file;
+              },
               origin,
-              Clock.systemUTC());
+              Clock.systemUTC(),
+              new TransactionTemplate(new JdbcTransactionManager(runtime)));
       sql.sql("select set_config('app.tenant_id', ?, false)")
           .param(tenant.tenantId().toString())
           .query(String.class)
@@ -92,15 +102,19 @@ class DocumentStoreTest {
               .single());
 
       var store = new DocumentStore(sql);
-      assertThrows(TemplateNotFound.class,
-          () -> store.active("UNKNOWN", "en", facility, tenant.tenantId()));
+      assertThrows(
+          TemplateNotFound.class, () -> store.active("UNKNOWN", "en", facility, tenant.tenantId()));
       var otherTenant = UUID.randomUUID();
       sql.sql("select set_config('app.tenant_id', ?, false)")
-          .param(otherTenant.toString()).query(String.class).single();
-      assertThrows(TemplateNotFound.class,
-          () -> store.active("CARD", "en", facility, otherTenant));
-      assertEquals(0, sql.sql("select count(*) from document_service.generated_document")
-          .query(Integer.class).single());
+          .param(otherTenant.toString())
+          .query(String.class)
+          .single();
+      assertThrows(TemplateNotFound.class, () -> store.active("CARD", "en", facility, otherTenant));
+      assertEquals(
+          0,
+          sql.sql("select count(*) from document_service.generated_document")
+              .query(Integer.class)
+              .single());
 
       sql.sql("select set_config('app.tenant_id', '', false)").query(String.class).single();
       assertEquals(

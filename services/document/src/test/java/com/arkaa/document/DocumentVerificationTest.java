@@ -13,9 +13,9 @@ import com.arkaa.document.application.DocumentService.PdfStorage;
 import java.time.OffsetDateTime;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.annotation.Order;
@@ -24,9 +24,11 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
-@SpringBootTest(classes = DocumentVerificationTest.Runtime.class,
+@SpringBootTest(
+    classes = DocumentVerificationTest.Runtime.class,
     properties = "arkaa.document.verification-origin=https://example.test")
 @AutoConfigureMockMvc
 class DocumentVerificationTest {
@@ -34,13 +36,21 @@ class DocumentVerificationTest {
   @Autowired private MockMvc mvc;
   @MockitoBean private DocumentStore store;
   @MockitoBean private PdfStorage storage;
+  @MockitoBean private PlatformTransactionManager manager;
 
   @Test
   void publicVerificationReturnsOnlyApprovedFields() throws Exception {
     String code = "abcdefghijklmnopqrst";
-    when(store.verify(code)).thenReturn(new Verification("Valid", "CARD", "CARD-001",
-        "Demo Hospital", OffsetDateTime.parse("2026-12-07T10:00:00Z")));
-    mvc.perform(get(PATH + code)).andExpect(status().isOk())
+    when(store.verify(code))
+        .thenReturn(
+            new Verification(
+                "Valid",
+                "CARD",
+                "CARD-001",
+                "Demo Hospital",
+                OffsetDateTime.parse("2026-12-07T10:00:00Z")));
+    mvc.perform(get(PATH + code))
+        .andExpect(status().isOk())
         .andExpect(jsonPath("$.documentNumber").value("CARD-001"))
         .andExpect(jsonPath("$.hospital").value("Demo Hospital"))
         .andExpect(jsonPath("$.fileId").doesNotExist())
