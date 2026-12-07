@@ -30,6 +30,7 @@ class SchemaStandardsTest {
           "file_service",
           "notification_service",
           "organisation_service",
+          "practitioner_service",
           "workflow_service");
 
   @Test

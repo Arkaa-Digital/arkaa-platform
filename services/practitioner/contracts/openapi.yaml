@@ -10,6 +10,8 @@ paths:
       operationId: registerPractitioner
       summary: Register a practitioner profile pending credentialing
       parameters:
+        - $ref: '#/components/parameters/TenantContext'
+        - $ref: '#/components/parameters/FacilityContext'
         - in: header
           name: Idempotency-Key
           required: true
@@ -40,6 +42,8 @@ paths:
       operationId: getPractitioner
       summary: Read a practitioner profile in the caller's tenant
       parameters:
+        - $ref: '#/components/parameters/TenantContext'
+        - $ref: '#/components/parameters/FacilityContext'
         - in: path
           name: id
           required: true
@@ -58,6 +62,21 @@ paths:
         '404':
           description: Practitioner unavailable in the caller's tenant
 components:
+  parameters:
+    TenantContext:
+      name: X-Tenant-Id
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+    FacilityContext:
+      name: X-Facility-Id
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
   securitySchemes:
     bearerAuth:
       type: http

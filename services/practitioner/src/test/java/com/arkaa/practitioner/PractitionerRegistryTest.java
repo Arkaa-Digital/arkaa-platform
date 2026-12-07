@@ -10,13 +10,24 @@ import com.arkaa.practitioner.application.PractitionerRegistry;
 import com.arkaa.practitioner.domain.PractitionerInput;
 import com.arkaa.practitioner.domain.PractitionerInput.Engagement;
 import com.arkaa.practitioner.domain.PractitionerInput.Type;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -44,7 +55,7 @@ class PractitionerRegistryTest {
       assertEquals(0L, profile.version());
       assertEquals(profile, registry.register(TENANT, ACTOR, request, fixture("PRC-001")));
       assertThrows(
-          IllegalStateException.class,
+          PractitionerRegistry.RequestConflict.class,
           () -> registry.register(TENANT, ACTOR, request, fixture("PRC-002")));
       bindTenant(client, OTHER_TENANT);
       assertFalse(registry.find(OTHER_TENANT, profile.id()).isPresent());
@@ -68,6 +79,94 @@ class PractitionerRegistryTest {
     }
   }
 
+  @Test
+  void profileApi_enforcesRegistryPermissionAndTenantBoundary() throws Exception {
+    source();
+    try (var client = HttpClient.newHttpClient();
+        var app =
+            new SpringApplicationBuilder(PractitionerApplication.class, TestTokens.class)
+                .properties(
+                    "server.port=0",
+                    "spring.datasource.url=" + DATABASE.getJdbcUrl(),
+                    "spring.datasource.username=practitioner_fixture",
+                    "spring.datasource.password=fixture",
+                    "spring.main.lazy-initialization=true",
+                    "spring.security.oauth2.resourceserver.jwt.issuer-uri=http://127.0.0.1:1",
+                    "arkaa.security.audience=sample")
+                .run()) {
+      int port = ((ServletWebServerApplicationContext) app).getWebServer().getPort();
+      String endpoint = "http://127.0.0.1:" + port + "/api/v1/practitioners";
+      String input =
+          """
+          {"practitionerType":"DOCTOR","fullName":"Example Doctor","mobile":"+12025550123",
+           "engagementType":"VISITING","council":"Example Council","registrationNumber":"PRC-HTTP"}
+          """;
+      var create =
+          request(endpoint, "editor", TENANT)
+              .header("Content-Type", "application/json")
+              .header("Idempotency-Key", UUID.randomUUID().toString())
+              .POST(HttpRequest.BodyPublishers.ofString(input))
+              .build();
+      var created = client.send(create, HttpResponse.BodyHandlers.ofString());
+      assertEquals(201, created.statusCode());
+      String profile =
+          endpoint
+              + "/"
+              + created
+                  .headers()
+                  .firstValue("Location")
+                  .orElseThrow()
+                  .substring("/api/v1/practitioners/".length());
+      assertEquals(
+          403,
+          client
+              .send(
+                  request(profile, "viewer", TENANT).build(),
+                  HttpResponse.BodyHandlers.discarding())
+              .statusCode());
+      assertEquals(
+          404,
+          client
+              .send(
+                  request(profile, "other", OTHER_TENANT).build(),
+                  HttpResponse.BodyHandlers.discarding())
+              .statusCode());
+      assertEquals(
+          200,
+          client
+              .send(
+                  request(profile, "editor", TENANT).build(),
+                  HttpResponse.BodyHandlers.discarding())
+              .statusCode());
+    }
+  }
+
+  private static HttpRequest.Builder request(String uri, String token, UUID tenant) {
+    return HttpRequest.newBuilder(URI.create(uri))
+        .header("Authorization", "Bearer " + token)
+        .header("X-Tenant-Id", tenant.toString())
+        .header("X-Facility-Id", ACTOR.toString());
+  }
+
+  static class TestTokens {
+    @Bean
+    @Primary
+    JwtDecoder testDecoder() {
+      return token ->
+          Jwt.withTokenValue(token)
+              .header("alg", "RS256")
+              .subject(ACTOR.toString())
+              .claim("tenant_id", (token.equals("other") ? OTHER_TENANT : TENANT).toString())
+              .claim("facility_id", ACTOR.toString())
+              .claim(
+                  "permissions",
+                  token.equals("viewer")
+                      ? Map.of()
+                      : Map.of("PRC.S01.VIEW", "TENANT", "PRC.S02.CREATE", "TENANT"))
+              .build();
+    }
+  }
+
   private static PGSimpleDataSource source() {
     var source = new PGSimpleDataSource();
     source.setURL(DATABASE.getJdbcUrl());
@@ -79,7 +178,7 @@ class PractitionerRegistryTest {
         .sql(
             """
             DO $$ BEGIN
-              CREATE ROLE practitioner_fixture;
+              CREATE ROLE practitioner_fixture LOGIN PASSWORD 'fixture';
             EXCEPTION WHEN duplicate_object THEN NULL;
             END $$;
             """)

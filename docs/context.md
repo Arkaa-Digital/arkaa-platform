@@ -134,6 +134,10 @@ the fresh baseline and check names, required columns and row security. Run
 the migrations as each schema owner, then run it again to assign runtime privileges.
 The deployment partition job still needs to be aligned with the renamed audit schema.
 
+CORE-018 in progress: the practitioner registry stores profiles pending credentialing
+and their council registration without requiring an employment record. Facility and
+department assignments await an authoritative relationship check.
+
 Next: see issues labelled `status:ready`.
 
 CORE-034 exposes `GET /api/v1/me` in the compact runtime. Set
