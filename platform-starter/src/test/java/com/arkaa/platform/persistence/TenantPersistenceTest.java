@@ -2,6 +2,7 @@ package com.arkaa.platform.persistence;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arkaa.kernel.domain.TenantContext;
@@ -24,6 +25,12 @@ class TenantPersistenceTest extends PostgresTestBase {
   private static final UUID TENANT_B = UUID.randomUUID();
   private static final UUID ACTOR_A = UUID.randomUUID();
   private static final UUID ACTOR_B = UUID.randomUUID();
+
+  @Test
+  void migrate_legacySchemaName_rejectsBeforeConnecting() {
+    assertThrows(
+        IllegalArgumentException.class, () -> ServiceMigrations.migrate(null, "testservice"));
+  }
 
   @Test
   void scopesRawJdbcOnTheJpaTransactionAndAuditsJpaUpdates() throws Exception {
