@@ -7,6 +7,21 @@
   <artifactId>licence</artifactId>
   <dependencies>
     <dependency>
+      <groupId>com.arkaa</groupId><artifactId>platform-starter</artifactId><version>${project.version}</version><scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.flywaydb</groupId><artifactId>flyway-database-postgresql</artifactId><scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId><artifactId>testcontainers-postgresql</artifactId><scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId><artifactId>testcontainers-junit-jupiter</artifactId><scope>test</scope>
+    </dependency>
+    <dependency>
       <groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope>
     </dependency>
   </dependencies>
