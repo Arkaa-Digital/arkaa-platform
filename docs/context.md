@@ -197,3 +197,7 @@ override API derives its scope from the signed session and appends audited
 revisions for writes, clears and rollbacks. It rejects approval-required
 changes, masks sensitive values in responses and checks the revision before
 each write.
+CORE-028 work in progress runs published workflow versions through tenant-scoped
+connector ports. Run and step records use encrypted checkpoints and stable
+operation keys to support restart and retry. The execution permission and
+the tenant file export contract need owner confirmation before production wiring.

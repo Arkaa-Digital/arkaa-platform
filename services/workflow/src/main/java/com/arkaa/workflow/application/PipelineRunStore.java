@@ -30,6 +30,10 @@ public interface PipelineRunStore {
       int step,
       String definition,
       List<Map<String, Object>> rows) {
+    public Claim {
+      rows = List.copyOf(PipelineDefinition.Compiled.runtimeRows(rows));
+    }
+
     @Override
     public String toString() {
       return "Claim[runId=" + runId + ", step=" + step + "]";
