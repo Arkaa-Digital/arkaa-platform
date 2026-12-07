@@ -16,10 +16,11 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest(properties = {
-    "arkaa.session.preview-user=0190a010-0000-7000-8000-000000000001",
-    "arkaa.session.preview-disabled-user=0190a010-0000-7000-8000-000000000002"
-})
+@SpringBootTest(
+    properties = {
+      "arkaa.session.preview-user=0190a010-0000-7000-8000-000000000001",
+      "arkaa.session.preview-disabled-user=0190a010-0000-7000-8000-000000000002"
+    })
 @AutoConfigureMockMvc
 class SessionEndpointTest {
   private static final String TENANT = "00000000-0000-4000-8000-000000000001";
@@ -54,7 +55,7 @@ class SessionEndpointTest {
         .andExpect(status().isUnauthorized())
         .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
         .andExpect(jsonPath("$.code").value("SESSION-AUTHENTICATION-REQUIRED"));
-    for (var token : new String[]{"disabled", "unknown"}) {
+    for (var token : new String[] {"disabled", "unknown"}) {
       mvc.perform(get("/api/v1/me").header("Authorization", "Bearer " + token))
           .andExpect(status().isForbidden())
           .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
@@ -64,13 +65,18 @@ class SessionEndpointTest {
 
   @Test
   void cannotSelectAnotherTenantWithAHeader() throws Exception {
-    mvc.perform(get("/api/v1/me")
-            .header("Authorization", "Bearer other").header("X-Tenant-Id", TENANT))
+    mvc.perform(
+            get("/api/v1/me").header("Authorization", "Bearer other").header("X-Tenant-Id", TENANT))
         .andExpect(status().isForbidden());
   }
 
   private void token(String token, String tenant, String subject) {
-    when(decoder.decode(token)).thenReturn(Jwt.withTokenValue(token).header("alg", "RS256")
-        .subject(subject).claim("tenant_id", tenant).build());
+    when(decoder.decode(token))
+        .thenReturn(
+            Jwt.withTokenValue(token)
+                .header("alg", "RS256")
+                .subject(subject)
+                .claim("tenant_id", tenant)
+                .build());
   }
 }

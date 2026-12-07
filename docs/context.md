@@ -115,3 +115,10 @@ and reference rows without invoking connectors. Immutable uploads and
 publication are tracked by CORE-016.
 
 Next: see issues labelled `status:ready`.
+
+CORE-034 exposes `GET /api/v1/me` in the compact runtime. Set
+`SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI` to the development issuer and
+`ARKAA_SESSION_PREVIEW_USER` to the synthetic account's subject from that realm.
+The resource audience defaults to `arkaa-platform`. The session can be loaded before
+facility selection. Access defaults to denied. IAM and licensing will replace the
+synthetic lookup. The on-prem demo profile is tracked separately under DEP-014.
