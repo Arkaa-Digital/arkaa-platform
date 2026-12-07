@@ -108,6 +108,35 @@ class SchemaStandardsTest {
         jdbc.queryForObject(
             "SELECT has_function_privilege('document_service_app', 'document_service.verify_document(text)', 'EXECUTE')",
             Boolean.class));
+    var documentApp = new PGSimpleDataSource();
+    documentApp.setURL(DATABASE.getJdbcUrl());
+    documentApp.setUser(DATABASE.getUsername());
+    documentApp.setPassword(DATABASE.getPassword());
+    documentApp.setOptions("-c role=document_service_app");
+    new JdbcTemplate(documentApp)
+        .execute(
+            (org.springframework.jdbc.core.ConnectionCallback<Void>)
+                connection -> {
+                  connection.setAutoCommit(false);
+                  try (var statement = connection.createStatement()) {
+                    statement.execute(
+                        "SET LOCAL app.document_verification_code = 'fixture-context'");
+                    try (var result =
+                        statement.executeQuery(
+                            "SELECT count(*) FROM document_service.verify_document('missing_fixture_code')")) {
+                      assertTrue(result.next());
+                      assertEquals(0, result.getInt(1));
+                    }
+                    try (var result =
+                        statement.executeQuery("SHOW app.document_verification_code")) {
+                      assertTrue(result.next());
+                      assertEquals("fixture-context", result.getString(1));
+                    }
+                  } finally {
+                    connection.rollback();
+                  }
+                  return null;
+                });
     assertEquals(
         2,
         jdbc.queryForObject(
