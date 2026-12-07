@@ -1,0 +1,45 @@
+package com.arkaa.workflow.application;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface PipelineRunStore {
+  enum Status {
+    PENDING,
+    RUNNING,
+    FAILED,
+    COMPLETED
+  }
+
+  record Scope(UUID tenantId, UUID facilityId, UUID actorId) {
+    public Scope {
+      Objects.requireNonNull(tenantId, "tenantId");
+      Objects.requireNonNull(facilityId, "facilityId");
+      Objects.requireNonNull(actorId, "actorId");
+    }
+  }
+
+  record Claim(
+      Scope scope,
+      UUID runId,
+      UUID leaseId,
+      int step,
+      String definition,
+      List<Map<String, Object>> rows) {
+    @Override
+    public String toString() {
+      return "Claim[runId=" + runId + ", step=" + step + "]";
+    }
+  }
+
+  Optional<Claim> claim(Scope scope, UUID runId, Instant now, Instant expires);
+
+  /** Commit the checkpoint only while this claimant still holds the lease. */
+  boolean save(Claim claim, List<Map<String, Object>> rows, UUID fileId, boolean last);
+
+  void fail(Claim claim, String code);
+}
