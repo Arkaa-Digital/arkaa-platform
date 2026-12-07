@@ -1,6 +1,6 @@
 package com.arkaa.configuration.adapter.out.persistence;
 
-import com.arkaa.configuration.application.GlobalIndicatorLookup;
+import com.arkaa.configuration.application.GlobalIndicatorCatalog;
 import com.arkaa.kernel.domain.UuidV7;
 import com.arkaa.platform.persistence.PersistenceContext;
 import java.time.Clock;
@@ -11,9 +11,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcOperations;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-public final class GlobalIndicatorStore implements GlobalIndicatorLookup {
+public final class GlobalIndicatorStore implements GlobalIndicatorCatalog {
   private static final Duration CACHE_TTL = Duration.ofMinutes(5);
   private static final int CACHE_CAPACITY = 512;
   private final JdbcOperations jdbc;
@@ -40,15 +41,13 @@ public final class GlobalIndicatorStore implements GlobalIndicatorLookup {
       if (snapshot != null && started.isBefore(snapshot.expires())) {
         return snapshot.options();
       }
-    }
-    var values = load(indicatorCode, tenant);
-    synchronized (cache) {
+      var values = load(indicatorCode, tenant);
       cache.put(key, new Snapshot(started.plus(CACHE_TTL), values));
       if (cache.size() > CACHE_CAPACITY) {
         cache.pollFirstEntry();
       }
+      return values;
     }
-    return values;
   }
 
   private List<Option> load(String indicatorCode, UUID tenant) {
@@ -76,13 +75,39 @@ public final class GlobalIndicatorStore implements GlobalIndicatorLookup {
     return List.copyOf(options);
   }
 
+  @Override
+  public List<Indicator> indicators(String module) {
+    return jdbc.query(
+        """
+        SELECT indicator_code, indicator_name, is_system_defined
+        FROM configurationservice.global_indicator
+        WHERE owner_module = ? AND is_active AND deleted_at IS NULL ORDER BY indicator_code
+        """,
+        (row, index) -> new Indicator(row.getString(1), row.getString(2), row.getBoolean(3)),
+        module);
+  }
+
+  @Override
+  public boolean indicatorExists(String code) {
+    return Boolean.TRUE.equals(
+        jdbc.queryForObject(
+            """
+            SELECT EXISTS (SELECT 1 FROM configurationservice.global_indicator
+                           WHERE indicator_code = ? AND is_active AND deleted_at IS NULL)
+            """,
+            Boolean.class,
+            code));
+  }
+
   /** Update display text only, using the tenant and actor bound by the caller. */
+  @Override
   public boolean overrideLabel(String indicatorCode, String detailCode, String label) {
     if (label.isBlank() || label.length() > 200) {
       throw new IllegalArgumentException("Display text is required and must fit in 200 characters");
     }
     var context = PersistenceContext.require();
-    return jdbc.update(
+    int changed =
+        jdbc.update(
             """
             INSERT INTO configurationservice.global_indicator_label
               (id, tenant_id, detail_id, display_label, created_by, updated_by)
@@ -103,8 +128,46 @@ public final class GlobalIndicatorStore implements GlobalIndicatorLookup {
             context.actorId(),
             indicatorCode,
             detailCode,
-            includeDemo)
-        == 1;
+            includeDemo);
+    if (changed == 1) evictAfterCommit(context.tenant().tenantId(), indicatorCode);
+    return changed == 1;
+  }
+
+  @Override
+  public void clearLabel(String indicatorCode, String detailCode) {
+    var tenant = PersistenceContext.require().tenant().tenantId();
+    int deleted =
+        jdbc.update(
+            """
+            DELETE FROM configurationservice.global_indicator_label l
+            USING configurationservice.global_indicator_detail d, configurationservice.global_indicator g
+            WHERE l.tenant_id = ? AND l.detail_id = d.id AND d.indicator_id = g.id
+              AND g.indicator_code = ? AND d.detail_code = ?
+            """,
+            tenant,
+            indicatorCode,
+            detailCode);
+    if (deleted > 0) evictAfterCommit(tenant, indicatorCode);
+  }
+
+  private void evictAfterCommit(UUID tenant, String indicatorCode) {
+    var eviction =
+        new TransactionSynchronization() {
+          @Override
+          public void afterCommit() {
+            synchronized (cache) {
+              cache
+                  .keySet()
+                  .removeIf(key ->
+                      key.tenant().equals(tenant) && key.indicatorCode().equals(indicatorCode));
+            }
+          }
+        };
+    if (TransactionSynchronizationManager.isSynchronizationActive()) {
+      TransactionSynchronizationManager.registerSynchronization(eviction);
+    } else {
+      eviction.afterCommit();
+    }
   }
 
   /** Irreversibly retire a value using a catalog maintenance role. */

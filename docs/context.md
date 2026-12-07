@@ -97,11 +97,10 @@ IDs. On entity writes, pass required-rule and option lookups to `ExtValidator`.
 `GlobalIndicatorLookup` serves selectable values with tenant display overrides.
 Use a read-only tenant transaction for the five-minute cache. Phase 0 detail
 seeds are demo-only. Enable them explicitly for demo environments.
-Grant the runtime read access to both catalog tables and read/insert/update on
-`global_indicator_label`. Use the catalog owner to deprecate details. The
-runtime can override display text within its tenant and historical codes are
-retained after deprecation. CORE-010 records the Phase 0 schema decisions and
-the data dictionary follow-up.
+The configuration executable serves the Global Indicators API for tenant administrators.
+Grant its runtime read access to both catalog tables and read/insert/update/delete on
+`global_indicator_label`. Setting or clearing display text evicts the affected tenant's
+cached values after commit. The catalog owner maintains shared values and codes.
 
 The gateway executable loads routes from runtime configuration. Set the token
 issuer and audience, the shared counter address, tenant host mappings, and
