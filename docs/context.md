@@ -116,8 +116,9 @@ forwarded host and address headers with single authoritative values.
 The workflow executable serves immutable pipeline versions. Migrate `workflowservice`.
 Platform operations maintain `connector_allowlist` for each tenant, connector and step
 kind. Give the application read-only access to the allow-list and insert/read access
-to version rows. Unknown combinations are denied. Tenant admins and holders of the
-tenant-wide editor grant can upload and test. Only tenant admins can publish, after
+to version rows. Unknown combinations are denied. The tenant-scoped `HUB.EDITOR.EDIT` grant allows upload
+and test. Publishing requires tenant-scoped `HUB.PIPELINE.PUBLISH`, reserved for tenant
+administrators, and only succeeds after
 validation and successful evaluation of supplied sample rows. Dry runs invoke no
 connectors and persist no results.
 

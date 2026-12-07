@@ -4,18 +4,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.arkaa.kernel.domain.TenantContext;
+import com.arkaa.kernel.domain.UuidV7;
 import com.arkaa.platform.persistence.PersistenceContext;
 import com.arkaa.platform.persistence.ServiceMigrations;
 import com.arkaa.workflow.adapter.in.web.PipelineController;
 import com.arkaa.workflow.adapter.out.persistence.ConnectorAllowList;
 import com.arkaa.workflow.adapter.out.persistence.PipelineStore;
+import com.arkaa.workflow.application.PipelineAdministration;
 import com.arkaa.workflow.application.PipelineDefinition;
 import com.arkaa.workflow.application.PipelineRepository;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -86,15 +87,17 @@ class PipelinePersistenceTest {
         admin.update(
             """
             insert into workflowservice.connector_allowlist
-              (tenant_id, connector_code, step_kind, created_by, updated_by) values (?, 'demo', ?, ?, ?)
+              (id, tenant_id, connector_code, step_kind, created_by, updated_by) values (?, ?, 'demo', ?, ?, ?)
             """,
+            new UuidV7().generate(),
             tenant,
             kind,
             ACTOR,
             ACTOR);
       }
       var controller =
-          new PipelineController(new PipelineStore(jdbc), new ConnectorAllowList(jdbc));
+          new PipelineController(
+              new PipelineAdministration(new PipelineStore(jdbc), new ConnectorAllowList(jdbc)));
       setTenant(jdbc, tenant);
       PersistenceContext.run(
           new TenantContext(tenant),
@@ -119,23 +122,8 @@ class PipelinePersistenceTest {
                     select count(*) from workflowservice.workflow_definition where published_version is not null
                     """,
                     Integer.class));
-            var denied =
-                assertThrows(
-                    ResponseStatusException.class,
-                    () ->
-                        controller.publish(
-                            "example",
-                            1,
-                            new PipelineController.Samples(rows, Map.of()),
-                            "publish-1",
-                            token("doctor")));
-            assertEquals(HttpStatus.FORBIDDEN, denied.getStatusCode());
             controller.publish(
-                "example",
-                2,
-                new PipelineController.Samples(rows, Map.of()),
-                "publish-2",
-                token("tenant-admin"));
+                "example", 2, new PipelineController.Samples(rows, Map.of()), "publish-2");
             assertEquals(
                 2,
                 jdbc.queryForObject(
@@ -181,9 +169,10 @@ class PipelinePersistenceTest {
     db.update(
         """
         insert into workflowservice.connector_allowlist
-          (tenant_id, connector_code, step_kind, created_by, updated_by)
-        values (?, 'sample', 'source', ?, ?)
+          (id, tenant_id, connector_code, step_kind, created_by, updated_by)
+        values (?, ?, 'sample', 'source', ?, ?)
         """,
+        new UuidV7().generate(),
         HTTP_TENANT,
         ACTOR,
         ACTOR);
@@ -233,6 +222,10 @@ class PipelinePersistenceTest {
       assertEquals(
           403, exchange(client, version + ":publish", "POST", "editor", rows).statusCode());
       assertEquals(
+          403, exchange(client, version + ":publish", "POST", "role-only", rows).statusCode());
+      assertEquals(
+          403, exchange(client, version + ":publish", "POST", "facility", rows).statusCode());
+      assertEquals(
           422,
           exchange(client, version + ":publish", "POST", "admin", "{\"rows\":[]}").statusCode());
       assertEquals(204, exchange(client, version + ":publish", "POST", "admin", rows).statusCode());
@@ -274,21 +267,19 @@ class PipelinePersistenceTest {
               .claim("facility_id", ACTOR.toString())
               .claim(
                   "realm_access",
-                  Map.of("roles", value.equals("admin") ? List.of("tenant-admin") : List.of()))
+                  Map.of("roles", value.equals("role-only") ? List.of("tenant-admin") : List.of()))
               .claim(
                   "permissions",
-                  value.equals("viewer") ? Map.of() : Map.of("HUB.EDITOR.EDIT", "TENANT"))
+                  switch (value) {
+                    case "viewer", "role-only" -> Map.of();
+                    case "admin" ->
+                        Map.of("HUB.EDITOR.EDIT", "TENANT", "HUB.PIPELINE.PUBLISH", "TENANT");
+                    case "facility" ->
+                        Map.of("HUB.EDITOR.EDIT", "TENANT", "HUB.PIPELINE.PUBLISH", "FACILITY");
+                    default -> Map.of("HUB.EDITOR.EDIT", "TENANT");
+                  })
               .build();
     }
-  }
-
-  private static Jwt token(String role) {
-    return Jwt.withTokenValue("synthetic")
-        .header("alg", "RS256")
-        .issuedAt(Instant.EPOCH)
-        .expiresAt(Instant.EPOCH.plusSeconds(60))
-        .claim("realm_access", Map.of("roles", List.of(role)))
-        .build();
   }
 
   private static void setTenant(JdbcTemplate jdbc, UUID tenant) {

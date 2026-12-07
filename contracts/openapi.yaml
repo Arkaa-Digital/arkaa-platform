@@ -209,6 +209,8 @@ paths:
                 properties:
                   code: {type: string}
                   version: {type: integer, minimum: 1}
+        '400': {description: Missing or invalid request key or body}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '409': {description: Request key was previously used for a different upload}
         '422': {$ref: '#/components/responses/InvalidPipeline'}
   /api/workflow/v1/pipelines/{code}/versions/{version}:
@@ -224,6 +226,8 @@ paths:
           content:
             application/json:
               schema: {$ref: '../services/workflow/src/main/resources/pipeline.v1.schema.json'}
+        '400': {description: Invalid request parameters}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: Version absent in the current tenant}
   /api/workflow/v1/pipelines/{code}/versions/{version}:dry-run:
     parameters:
@@ -242,6 +246,8 @@ paths:
           content:
             application/json:
               schema: {type: array, items: {type: object}}
+        '400': {description: Invalid request parameters}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: Version absent in the current tenant}
         '422': {$ref: '#/components/responses/InvalidPipeline'}
   /api/workflow/v1/pipelines/{code}/versions/{version}:publish:
@@ -257,6 +263,7 @@ paths:
       requestBody: {$ref: '#/components/requestBodies/PipelineSamples'}
       responses:
         '204': {description: Version published}
+        '400': {description: Missing or invalid request key, body or path parameters}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: Version absent in the current tenant}
         '422': {$ref: '#/components/responses/InvalidPipeline'}

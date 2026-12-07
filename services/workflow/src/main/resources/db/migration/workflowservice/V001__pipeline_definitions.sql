@@ -35,6 +35,7 @@ SELECT enable_tenant_rls('workflow_definition');
 SELECT enable_tenant_rls('workflow_version');
 
 CREATE TABLE connector_allowlist (
+    id uuid PRIMARY KEY,
     tenant_id uuid NOT NULL,
     connector_code varchar(60) NOT NULL,
     step_kind varchar(20) NOT NULL CHECK (step_kind IN ('source','lookup','write','dump-file')),
@@ -43,6 +44,6 @@ CREATE TABLE connector_allowlist (
     updated_at timestamptz NOT NULL DEFAULT now(),
     updated_by uuid NOT NULL,
     version integer NOT NULL DEFAULT 0,
-    PRIMARY KEY (tenant_id, connector_code, step_kind)
+    UNIQUE (tenant_id, connector_code, step_kind)
 );
 SELECT enable_tenant_rls('connector_allowlist');
