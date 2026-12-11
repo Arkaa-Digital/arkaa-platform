@@ -21,7 +21,7 @@ public final class EffectivePermissions {
     Objects.requireNonNull(facility);
     Objects.requireNonNull(user);
     return accounts
-        .find(tenant, user)
+        .find(tenant, facility, user)
         .filter(Account::enabled)
         .map(account ->
             account.grants().stream()
@@ -43,7 +43,7 @@ public final class EffectivePermissions {
 
   @FunctionalInterface
   public interface AccountLookup {
-    Optional<Account> find(UUID tenant, UUID user);
+    Optional<Account> find(UUID tenant, UUID facility, UUID user);
   }
 
   @FunctionalInterface

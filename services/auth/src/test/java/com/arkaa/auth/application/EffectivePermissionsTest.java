@@ -21,7 +21,7 @@ class EffectivePermissionsTest {
   void returnsOnlyActiveGrantsForTheCurrentFacility() {
     var permissions =
         new EffectivePermissions(
-            (tenant, user) ->
+            (tenant, facility, user) ->
                 Optional.of(
                     new EffectivePermissions.Account(
                         true,
@@ -40,7 +40,7 @@ class EffectivePermissionsTest {
   void deniesAnUpstreamOnlyAccountAndAnAccountFromAnotherTenant() {
     var permissions =
         new EffectivePermissions(
-            (tenant, user) ->
+            (tenant, facility, user) ->
                 tenant.equals(TENANT) ? Optional.of(account(true, FACILITY)) : Optional.empty(),
             (tenant, user) -> true);
     assertTrue(permissions.resolve(OTHER_TENANT, FACILITY, USER).isEmpty());
@@ -51,13 +51,14 @@ class EffectivePermissionsTest {
   void deniesLocalDisableAndChecksForUpstreamDisableOnEveryRequest() {
     var disabledLocally =
         new EffectivePermissions(
-            (tenant, user) -> Optional.of(account(false, FACILITY)), (tenant, user) -> true);
+            (tenant, facility, user) -> Optional.of(account(false, FACILITY)),
+            (tenant, user) -> true);
     assertTrue(disabledLocally.resolve(TENANT, FACILITY, USER).isEmpty());
 
     var enabled = new java.util.concurrent.atomic.AtomicBoolean(true);
     var permissions =
         new EffectivePermissions(
-            (tenant, user) -> Optional.of(account(true, FACILITY)),
+            (tenant, facility, user) -> Optional.of(account(true, FACILITY)),
             (tenant, user) -> enabled.get());
     assertEquals(Optional.of(Set.of(VIEW)), permissions.resolve(TENANT, FACILITY, USER));
     enabled.set(false);
@@ -68,7 +69,7 @@ class EffectivePermissionsTest {
   void deniesWhenTheIdentityCheckCannotConfirmAccess() {
     var permissions =
         new EffectivePermissions(
-            (tenant, user) -> Optional.of(account(true, FACILITY)),
+            (tenant, facility, user) -> Optional.of(account(true, FACILITY)),
             (tenant, user) -> {
               throw new EffectivePermissions.IdentityUnavailable();
             });

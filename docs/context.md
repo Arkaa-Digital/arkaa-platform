@@ -148,3 +148,8 @@ CORE-014 stores versioned document templates and generated document metadata in
 document number, hospital and issue time for an exact opaque code. Clinical fields
 and the stored file stay behind authenticated access. The gateway limits requests
 to the public route.
+
+CORE-007 work in progress adds tenant-scoped identity and role tables, effective
+permissions for the selected facility, and reconciliation rules that retain
+disabled accounts for audit. The upstream transport, scheduled reconciliation,
+module permission registration and shell integration are pending.
