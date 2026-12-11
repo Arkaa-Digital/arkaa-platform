@@ -43,6 +43,23 @@ paths:
                     items: {type: string}
         '401': {$ref: '#/components/responses/SessionProblem'}
         '403': {$ref: '#/components/responses/SessionProblem'}
+  /api/auth/v1/me/permissions:
+    get:
+      summary: Read effective permissions for the authenticated user's facility
+      description: Tenant and user identity come from the verified session.
+      parameters:
+        - $ref: '#/components/parameters/FacilityId'
+      responses:
+        '200':
+          description: Effective tenant permissions from active assignments
+          content:
+            application/json:
+              schema:
+                type: array
+                uniqueItems: true
+                items: {type: string}
+        '401': {$ref: '#/components/responses/SessionProblem'}
+        '403': {$ref: '#/components/responses/SessionProblem'}
   /api/configuration/v1/global-indicators:
     parameters:
       - $ref: '#/components/parameters/TenantId'
