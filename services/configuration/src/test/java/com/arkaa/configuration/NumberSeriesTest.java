@@ -7,7 +7,10 @@ import com.arkaa.configuration.adapter.out.persistence.NumberSeriesStore;
 import com.arkaa.kernel.domain.TenantContext;
 import com.arkaa.platform.persistence.PersistenceContext;
 import com.arkaa.platform.persistence.ServiceMigrations;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -47,16 +50,18 @@ class NumberSeriesTest {
     SOURCE.setURL(DATABASE.getJdbcUrl());
     SOURCE.setUser(DATABASE.getUsername());
     SOURCE.setPassword(DATABASE.getPassword());
-    ServiceMigrations.migrate(SOURCE, "configurationservice");
+    ServiceMigrations.migrate(SOURCE, "configuration_service");
     jdbc = new JdbcTemplate(SOURCE);
-    series = new NumberSeriesStore(jdbc);
+    series =
+        new NumberSeriesStore(
+            jdbc, Clock.fixed(Instant.parse("2026-03-31T00:00:00Z"), ZoneOffset.UTC));
     transactions = new TransactionTemplate(new DataSourceTransactionManager(SOURCE));
     jdbc.execute("create role number_runtime");
-    jdbc.execute("grant usage on schema configurationservice to number_runtime");
-    jdbc.execute("grant select on all tables in schema configurationservice to number_runtime");
-    jdbc.execute("grant update on configurationservice.number_series_master to number_runtime");
+    jdbc.execute("grant usage on schema configuration_service to number_runtime");
+    jdbc.execute("grant select on all tables in schema configuration_service to number_runtime");
+    jdbc.execute("grant update on configuration_service.number_series_master to number_runtime");
     jdbc.execute(
-        "grant insert, update on configurationservice.number_allocation to number_runtime");
+        "grant insert, update on configuration_service.number_allocation to number_runtime");
     seed(TENANT, null, "INVOICE", "INV-{FY}-{SEQ:4}", "FINANCIAL_YEAR", "00XXXXX0000X0Z0");
     seed(TENANT, null, "UHID", "UH-{FAC}-{SEQ:3}", "NEVER", null);
     seed(TENANT, FACILITY_A, "UHID", "LOCAL-{FAC}-{SEQ:3}", "NEVER", null);
@@ -64,7 +69,7 @@ class NumberSeriesTest {
     for (var id : new UUID[] {FACILITY_A, FACILITY_B}) {
       jdbc.update(
           """
-          insert into configurationservice.facility_billing_registration
+          insert into configuration_service.facility_billing_registration
             (id, tenant_id, facility_id, gst_registration, created_by, updated_by)
           values (?, ?, ?, '00XXXXX0000X0Z0', ?, ?)
           """,
@@ -125,7 +130,7 @@ class NumberSeriesTest {
             status -> {
               series.voidAllocation("INVOICE", entity, "Sample cancellation");
               return jdbc.queryForObject(
-                  "select facility_id from configurationservice.number_allocation where entity_id = ?",
+                  "select facility_id from configuration_service.number_allocation where entity_id = ?",
                   UUID.class,
                   entity);
             }));
@@ -217,9 +222,9 @@ class NumberSeriesTest {
   void usesAFacilityUhidOnlyWhenConfigured() {
     jdbc.update(
         """
-        INSERT INTO configurationservice.config_key_master
-          (id, config_key, module_code, data_type, default_value, scope_levels, description, created_by, updated_by)
-        VALUES (?, 'cfg:pat.uhid_scope', 'PAT', 'ENUM', '"TENANT"', '{TENANT}', 'UHID scope', ?, ?)
+        INSERT INTO configuration_service.config_key_master
+          (id, tenant_id, is_shared, config_key, module_code, data_type, default_value, scope_levels, description, created_by, updated_by)
+        VALUES (?, '00000000-0000-0000-0000-000000000001', true, 'cfg:pat.uhid_scope', 'PAT', 'ENUM', '"TENANT"', '{TENANT}', 'UHID scope', ?, ?)
         """,
         UUID.randomUUID(),
         ACTOR,
@@ -227,9 +232,9 @@ class NumberSeriesTest {
     try {
       jdbc.update(
           """
-          INSERT INTO configurationservice.config_value
+          INSERT INTO configuration_service.config_value
             (id, tenant_id, config_key, scope_level, value, effective_from, created_by, updated_by)
-          VALUES (?, ?, 'cfg:pat.uhid_scope', 'TENANT', '"FACILITY"', now(), ?, ?)
+          VALUES (?, ?, 'cfg:pat.uhid_scope', 'TENANT', '"FACILITY"', '2026-03-30T00:00:00Z', ?, ?)
           """,
           UUID.randomUUID(),
           TENANT,
@@ -247,9 +252,9 @@ class NumberSeriesTest {
                   status -> series.allocate("UHID", FACILITY_B, "B", DATE, UUID.randomUUID())));
     } finally {
       jdbc.update(
-          "DELETE FROM configurationservice.config_value WHERE config_key = 'cfg:pat.uhid_scope'");
+          "DELETE FROM configuration_service.config_value WHERE config_key = 'cfg:pat.uhid_scope'");
       jdbc.update(
-          "DELETE FROM configurationservice.config_key_master WHERE config_key = 'cfg:pat.uhid_scope'");
+          "DELETE FROM configuration_service.config_key_master WHERE config_key = 'cfg:pat.uhid_scope'");
     }
   }
 
@@ -277,7 +282,7 @@ class NumberSeriesTest {
       UUID tenant, UUID facility, String code, String pattern, String reset, String gst) {
     jdbc.update(
         """
-        insert into configurationservice.number_series_master
+        insert into configuration_service.number_series_master
           (id, tenant_id, facility_id, series_code, pattern, reset_rule, gap_free, gst_registration,
            created_by, updated_by)
         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

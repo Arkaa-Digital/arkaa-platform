@@ -2,6 +2,7 @@ package com.arkaa.platform.persistence;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arkaa.kernel.domain.TenantContext;
@@ -26,14 +27,28 @@ class TenantPersistenceTest extends PostgresTestBase {
   private static final UUID ACTOR_B = UUID.randomUUID();
 
   @Test
+  void migrate_legacySchemaName_rejectsBeforeConnecting() {
+    assertThrows(
+        IllegalArgumentException.class, () -> ServiceMigrations.migrate(null, "testservice"));
+  }
+
+  @Test
   void scopesRawJdbcOnTheJpaTransactionAndAuditsJpaUpdates() throws Exception {
     try (var owner = source(POSTGRES.getUsername(), POSTGRES.getPassword());
         var app = source("app_runtime", "synthetic-test-password")) {
-      ServiceMigrations.migrate(owner, "testservice");
+      ServiceMigrations.migrate(owner, "test_service");
       var ddl = new JdbcTemplate(owner);
+      assertEquals(
+          "rls_audited_sample__tenant_isolation",
+          ddl.queryForObject(
+              """
+              SELECT policyname FROM pg_catalog.pg_policies
+              WHERE schemaname = 'test_service' AND tablename = 'audited_sample'
+              """,
+              String.class));
       ddl.execute("CREATE ROLE app_runtime LOGIN PASSWORD 'synthetic-test-password'");
-      ddl.execute("GRANT USAGE ON SCHEMA testservice TO app_runtime");
-      ddl.execute("GRANT SELECT, INSERT, UPDATE ON testservice.audited_sample TO app_runtime");
+      ddl.execute("GRANT USAGE ON SCHEMA test_service TO app_runtime");
+      ddl.execute("GRANT SELECT, INSERT, UPDATE ON test_service.audited_sample TO app_runtime");
 
       var factory = entityManagerFactory(app);
       try {
@@ -54,7 +69,7 @@ class TenantPersistenceTest extends PostgresTestBase {
                 transactions.executeWithoutResult(status -> {
                   assertEquals(0, count(sql));
                   assertEquals(
-                      0, sql.update("UPDATE testservice.audited_sample SET name = 'hidden'"));
+                      0, sql.update("UPDATE test_service.audited_sample SET name = 'hidden'"));
                 }));
         assertEquals(0, count(sql), "completed transactions must clear the connection's tenant");
 
@@ -80,7 +95,7 @@ class TenantPersistenceTest extends PostgresTestBase {
   }
 
   private static int count(JdbcTemplate sql) {
-    return sql.queryForObject("SELECT count(*) FROM testservice.audited_sample", Integer.class);
+    return sql.queryForObject("SELECT count(*) FROM test_service.audited_sample", Integer.class);
   }
 
   private static SingleConnectionDataSource source(String username, String password) {
@@ -98,7 +113,7 @@ class TenantPersistenceTest extends PostgresTestBase {
   }
 
   @Entity
-  @Table(schema = "testservice", name = "audited_sample")
+  @Table(schema = "test_service", name = "audited_sample")
   static class Sample extends AuditedEntity {
     @Id private UUID id;
     private String name;

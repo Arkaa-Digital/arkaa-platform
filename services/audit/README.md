@@ -11,7 +11,7 @@ Apply the audit migrations with the migration role. Give the runtime role
 schema usage, SELECT and INSERT on the partitioned audit table, and USAGE on
 its chain sequence. Import `AuditStoreConfiguration` in the consumer and
 dispatch events to `AuditLog.append` with the corresponding tenant context.
-Repeated event IDs within a tenant are ignored. Call `auditservice.create_month`
+Repeated event IDs within a tenant are ignored. Call `audit_service.create_month`
 as the migration role to provision future months or months needed for replay.
 
 Supply an `AuditIntegrityJob.Scope` that enumerates tenant contexts and

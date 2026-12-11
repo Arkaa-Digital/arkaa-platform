@@ -23,7 +23,10 @@ class PackedEventsTest extends PostgresTestBase {
   @Test
   void registersAndCompletesOnlyCommittedPublications() {
     EventDatabase.migrate(
-        POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), "packedtestservice");
+        POSTGRES.getJdbcUrl(),
+        POSTGRES.getUsername(),
+        POSTGRES.getPassword(),
+        "packedtest_service");
     try (var app =
         new SpringApplicationBuilder(PackedApp.class)
             .web(WebApplicationType.NONE)
@@ -31,8 +34,8 @@ class PackedEventsTest extends PostgresTestBase {
                 "spring.datasource.url=" + POSTGRES.getJdbcUrl(),
                 "spring.datasource.username=" + EventDatabase.ROLE,
                 "spring.datasource.password=" + EventDatabase.PASSWORD,
-                "arkaa.events.schema=packedtestservice",
-                "spring.modulith.events.jdbc.schema=packedtestservice",
+                "arkaa.events.schema=packedtest_service",
+                "spring.modulith.events.jdbc.schema=packedtest_service",
                 "spring.modulith.events.jdbc.schema-initialization.enabled=false")
             .run()) {
       var tx = new TransactionTemplate(app.getBean(PlatformTransactionManager.class));
@@ -64,7 +67,7 @@ class PackedEventsTest extends PostgresTestBase {
                   assertEquals(
                       1,
                       sql.queryForObject(
-                          "SELECT count(*) FROM packedtestservice.event_publication WHERE completion_date IS NOT NULL",
+                          "SELECT count(*) FROM packedtest_service.event_publication WHERE completion_date IS NOT NULL",
                           Integer.class))));
       PersistenceContext.run(
           new TenantContext(UUID.randomUUID()),
@@ -74,7 +77,7 @@ class PackedEventsTest extends PostgresTestBase {
                   assertEquals(
                       0,
                       sql.queryForObject(
-                          "SELECT count(*) FROM packedtestservice.event_publication",
+                          "SELECT count(*) FROM packedtest_service.event_publication",
                           Integer.class))));
     }
   }

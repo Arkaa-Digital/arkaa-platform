@@ -30,7 +30,7 @@ public class JdbcFileMetadata implements MetadataStorePort {
     var timestamp = Timestamp.from(file.createdAt());
     jdbc.update(
         """
-        insert into fileservice.file_store
+        insert into file_service.file_store
           (id, tenant_id, facility_id, storage_key, original_name, mime_type, size_bytes,
            retention_class, retain_until, owner_module, entity_type, entity_id, patient_id,
            scan_status, created_at, created_by, updated_at, updated_by)
@@ -58,7 +58,7 @@ public class JdbcFileMetadata implements MetadataStorePort {
   @Override
   public Optional<FileMetadata> find(UUID id) {
     return jdbc
-        .query("select * from fileservice.file_store where id = ?", JdbcFileMetadata::read, id)
+        .query("select * from file_service.file_store where id = ?", JdbcFileMetadata::read, id)
         .stream()
         .findFirst();
   }
@@ -68,7 +68,7 @@ public class JdbcFileMetadata implements MetadataStorePort {
     var changed =
         jdbc.update(
             """
-            update fileservice.file_store set scan_status = ?, object_version = ?, sha256 = ?,
+            update file_service.file_store set scan_status = ?, object_version = ?, sha256 = ?,
               updated_at = ?, updated_by = ?, version = version + 1
             where id = ? and scan_status = 'PENDING'
             """,

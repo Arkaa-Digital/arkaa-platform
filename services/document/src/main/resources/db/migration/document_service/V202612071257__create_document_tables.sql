@@ -14,7 +14,7 @@ CREATE TABLE document_service.document_template_master (
     CONSTRAINT uk_document_template_master__tenant_id_id_version_no UNIQUE (tenant_id, id, version_no)
 );
 SELECT document_service.enable_tenant_rls('document_service.document_template_master');
-ALTER POLICY tenant_isolation ON document_service.document_template_master RENAME TO rls_document_template_master__tenant_isolation;
+SELECT document_service.install_row_audit_guard('document_service.document_template_master');
 
 CREATE TABLE document_service.generated_document (
     id uuid NOT NULL, tenant_id uuid NOT NULL, facility_id uuid NOT NULL,
@@ -36,7 +36,7 @@ CREATE TABLE document_service.generated_document (
 );
 CREATE INDEX ix_generated_document__tenant_id_template_id ON document_service.generated_document (tenant_id, template_id);
 SELECT document_service.enable_tenant_rls('document_service.generated_document');
-ALTER POLICY tenant_isolation ON document_service.generated_document RENAME TO rls_generated_document__tenant_isolation;
+SELECT document_service.install_row_audit_guard('document_service.generated_document');
 
 COMMENT ON TABLE document_service.document_template_master IS 'Tenant-owned versioned templates for rendered documents.';
 COMMENT ON TABLE document_service.generated_document IS 'Document metadata and verification state for generated files.';
@@ -49,8 +49,9 @@ CREATE POLICY rls_generated_document__verify_by_code ON document_service.generat
 CREATE FUNCTION document_service.verify_document(code text)
     RETURNS TABLE (status text, document_type varchar, document_number varchar, hospital text, issued_at timestamptz)
     LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog
-    SET app.document_verification_code = ''
 AS $$
+DECLARE
+    previous_code text := current_setting('app.document_verification_code', true);
 BEGIN
     IF code IS NULL OR code !~ '^[A-Za-z0-9_-]{20}$' THEN
         RETURN;
@@ -61,6 +62,7 @@ BEGIN
                d.document_type, d.document_number, d.hospital, d.created_at
         FROM document_service.generated_document d
         WHERE d.verification_code = code AND d.deleted_at IS NULL AND d.status <> 'VOID';
+    PERFORM set_config('app.document_verification_code', coalesce(previous_code, ''), true);
 END;
 $$;
 REVOKE ALL ON FUNCTION document_service.verify_document(text) FROM PUBLIC;
