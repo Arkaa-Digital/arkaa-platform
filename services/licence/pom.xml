@@ -7,13 +7,22 @@
   <artifactId>licence</artifactId>
   <dependencies>
     <dependency>
-      <groupId>com.arkaa</groupId><artifactId>platform-starter</artifactId><version>${project.version}</version><scope>test</scope>
+      <groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.arkaa</groupId><artifactId>platform-starter</artifactId><version>${project.version}</version>
     </dependency>
     <dependency>
       <groupId>org.flywaydb</groupId><artifactId>flyway-database-postgresql</artifactId><scope>test</scope>
     </dependency>
     <dependency>
-      <groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><scope>test</scope>
+      <groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><scope>runtime</scope>
     </dependency>
     <dependency>
       <groupId>org.testcontainers</groupId><artifactId>testcontainers-postgresql</artifactId><scope>test</scope>
@@ -25,4 +34,12 @@
       <groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope>
     </dependency>
   </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId>
+        <configuration><classifier>exec</classifier></configuration>
+      </plugin>
+    </plugins>
+  </build>
 </project>

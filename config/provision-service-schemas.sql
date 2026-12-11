@@ -9,7 +9,7 @@ BEGIN
     REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
     FOREACH service_schema IN ARRAY ARRAY[
-        'audit_service', 'configuration_service', 'document_service', 'file_service',
+        'audit_service', 'configuration_service', 'document_service', 'file_service', 'licence_service',
         'notification_service', 'organisation_service', 'workflow_service'
     ] LOOP
         owner_role := service_schema || '_owner';

@@ -31,7 +31,7 @@ class LicencePolicyTest {
   @Test
   void access_missingExpiredOrSuspendedStates_denyWritesAndLimitSuspendedReads() {
     assertEquals(DENIED, LicencePolicy.access(null, null, NOW, SUSPENSION_WINDOW));
-    assertEquals(DENIED, LicencePolicy.access(EXPIRED, NOW, NOW, SUSPENSION_WINDOW));
+    assertEquals(READ_ONLY, LicencePolicy.access(EXPIRED, NOW, NOW, SUSPENSION_WINDOW));
     assertEquals(DENIED, LicencePolicy.access(SUSPENDED, null, NOW, SUSPENSION_WINDOW));
     assertEquals(
         DENIED, LicencePolicy.access(SUSPENDED, NOW.plusSeconds(1), NOW, SUSPENSION_WINDOW));

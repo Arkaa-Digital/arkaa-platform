@@ -27,6 +27,9 @@ public final class LicencePolicy {
     if (allowsWrites(state)) {
       return Access.READ_WRITE;
     }
+    if (state == State.EXPIRED) {
+      return Access.READ_ONLY;
+    }
     if (state == State.SUSPENDED
         && suspendedAt != null
         && !now.isBefore(suspendedAt)
