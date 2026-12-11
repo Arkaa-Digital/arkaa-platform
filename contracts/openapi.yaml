@@ -48,6 +48,7 @@ paths:
       summary: Read effective permissions for the authenticated user's facility
       description: Tenant and user identity come from the verified session.
       parameters:
+        - $ref: '#/components/parameters/TenantId'
         - $ref: '#/components/parameters/FacilityId'
       responses:
         '200':

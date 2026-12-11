@@ -3,6 +3,7 @@ package com.arkaa.auth.adapter.out.persistence;
 import com.arkaa.auth.application.EffectivePermissions.Account;
 import com.arkaa.auth.application.EffectivePermissions.AccountLookup;
 import com.arkaa.auth.application.EffectivePermissions.Grant;
+import com.arkaa.kernel.domain.UuidV7;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -35,11 +36,15 @@ public final class PermissionAccounts implements AccountLookup {
       """;
 
   private final JdbcTemplate jdbc;
+  private final UuidV7 ids = new UuidV7();
   private final TransactionTemplate read;
+  private final TransactionTemplate write;
 
   public PermissionAccounts(DataSource source) {
     jdbc = new JdbcTemplate(source);
-    read = new TransactionTemplate(new JdbcTransactionManager(source));
+    var transactions = new JdbcTransactionManager(source);
+    write = new TransactionTemplate(transactions);
+    read = new TransactionTemplate(transactions);
     read.setReadOnly(true);
   }
 
@@ -47,10 +52,7 @@ public final class PermissionAccounts implements AccountLookup {
   public Optional<Account> find(UUID tenant, UUID facility, UUID user) {
     return Objects.requireNonNull(
         read.execute(status -> {
-          jdbc.queryForObject(
-              "SELECT pg_catalog.set_config('app.tenant_id', ?, true)",
-              String.class,
-              tenant.toString());
+          tenantScope(tenant);
           var codes =
               jdbc.queryForList(ACCESS, String.class, tenant, user, facility, MAX_PERMISSIONS + 1);
           if (codes.isEmpty() || codes.size() > MAX_PERMISSIONS) {
@@ -59,5 +61,60 @@ public final class PermissionAccounts implements AccountLookup {
           return Optional.of(
               new Account(true, List.of(new Grant(facility, true, Set.copyOf(codes)))));
         }));
+  }
+
+  public List<UUID> activeSubjects(UUID tenant, UUID after, int limit) {
+    return Objects.requireNonNull(
+        read.execute(status -> {
+          tenantScope(tenant);
+          return jdbc.query(
+              """
+              SELECT identity_subject FROM auth_service.user_master
+              WHERE tenant_id = ? AND enabled AND deleted_at IS NULL AND identity_subject > ?
+              ORDER BY identity_subject LIMIT ?
+              """,
+              (row, index) -> row.getObject(1, UUID.class),
+              tenant,
+              after,
+              limit);
+        }));
+  }
+
+  public void disable(UUID tenant, UUID subject, UUID actor) {
+    write.executeWithoutResult(status -> {
+      tenantScope(tenant);
+      jdbc.update(
+          """
+          UPDATE auth_service.user_master SET enabled = false, updated_by = ?
+          WHERE tenant_id = ? AND identity_subject = ? AND enabled AND deleted_at IS NULL
+          """,
+          actor,
+          tenant,
+          subject);
+    });
+  }
+
+  public void registerPermissions(UUID tenant, UUID actor, Set<String> codes) {
+    write.executeWithoutResult(status -> {
+      tenantScope(tenant);
+      for (var code : codes) {
+        jdbc.update(
+            """
+            INSERT INTO auth_service.permission_master (id, tenant_id, code, created_by, updated_by)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (tenant_id, code) DO NOTHING
+            """,
+            ids.generate(),
+            tenant,
+            code,
+            actor,
+            actor);
+      }
+    });
+  }
+
+  private void tenantScope(UUID tenant) {
+    jdbc.queryForObject(
+        "SELECT pg_catalog.set_config('app.tenant_id', ?, true)", String.class, tenant.toString());
   }
 }

@@ -149,7 +149,11 @@ document number, hospital and issue time for an exact opaque code. Clinical fiel
 and the stored file stay behind authenticated access. The gateway limits requests
 to the public route.
 
-CORE-007 work in progress adds tenant-scoped identity and role tables, effective
-permissions for the selected facility, and reconciliation rules that retain
-disabled accounts for audit. The upstream transport, scheduled reconciliation,
-module permission registration and shell integration are pending.
+CORE-007 work in progress adds tenant-scoped identity and role tables and
+`GET /api/auth/v1/me/permissions` for the facility in the signed session. The
+identity service checks account status upstream on each permission request and
+reconciles local active accounts every five minutes by default. Changes retain
+the account and audit history. Configure the identity realms, audit actor and
+module manifest paths under `arkaa.auth.identity`. Manifests populate the
+permission catalogue without granting roles. The shell's session bootstrap
+and facility selection still need a production integration.

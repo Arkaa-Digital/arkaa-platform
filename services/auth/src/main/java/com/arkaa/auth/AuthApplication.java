@@ -1,0 +1,108 @@
+package com.arkaa.auth;
+
+import com.arkaa.auth.adapter.out.catalog.ModulePermissions;
+import com.arkaa.auth.adapter.out.identity.DirectoryHttpReader;
+import com.arkaa.auth.adapter.out.identity.IdentityDirectory;
+import com.arkaa.auth.adapter.out.identity.ReconciliationJob;
+import com.arkaa.auth.adapter.out.persistence.PermissionAccounts;
+import com.arkaa.auth.application.EffectivePermissions;
+import com.arkaa.platform.security.ResourceServerConfiguration;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import javax.sql.DataSource;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.web.client.RestClient;
+
+@SpringBootApplication
+@Import(ResourceServerConfiguration.class)
+@EnableConfigurationProperties(AuthApplication.DirectorySettings.class)
+@EnableScheduling
+public class AuthApplication {
+  public static void main(String[] args) {
+    SpringApplication.run(AuthApplication.class, args);
+  }
+
+  @Bean
+  PermissionAccounts permissionAccounts(DataSource source) {
+    return new PermissionAccounts(source);
+  }
+
+  @Bean
+  EffectivePermissions permissions(PermissionAccounts accounts, IdentityDirectory identity) {
+    return new EffectivePermissions(accounts, identity);
+  }
+
+  @Bean
+  ReconciliationJob reconciliationJob(
+      IdentityDirectory identity, PermissionAccounts accounts, DirectorySettings settings) {
+    return new ReconciliationJob(identity, accounts, settings.realms().keySet(), settings.actor());
+  }
+
+  @Bean
+  IdentityDirectory identityDirectory(DirectorySettings settings) {
+    var transport = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
+    var factory = new JdkClientHttpRequestFactory(transport);
+    factory.setReadTimeout(Duration.ofSeconds(5));
+    var upstream =
+        new DirectoryHttpReader(RestClient.builder().requestFactory(factory), settings.realms());
+    Map<UUID, URI> endpoints =
+        settings.realms().entrySet().stream()
+            .collect(
+                Collectors.toUnmodifiableMap(
+                    Map.Entry::getKey, entry -> entry.getValue().accounts()));
+    return new IdentityDirectory(endpoints, upstream);
+  }
+
+  @Bean
+  ApplicationRunner registerPermissions(DirectorySettings settings, PermissionAccounts accounts) {
+    return args -> {
+      for (var item : settings.moduleManifests().entrySet()) {
+        var permissions = new HashSet<String>();
+        for (Path path : item.getValue()) {
+          permissions.addAll(ModulePermissions.read(Files.readString(path)));
+        }
+        accounts.registerPermissions(item.getKey(), settings.actor(), permissions);
+      }
+    };
+  }
+
+  @ConfigurationProperties("arkaa.auth.identity")
+  public record DirectorySettings(
+      Map<UUID, DirectoryHttpReader.Realm> realms,
+      UUID actor,
+      Map<UUID, List<Path>> moduleManifests) {
+    public DirectorySettings {
+      realms = realms == null ? Map.of() : Map.copyOf(realms);
+      moduleManifests =
+          moduleManifests == null
+              ? Map.of()
+              : moduleManifests.entrySet().stream()
+                  .collect(
+                      Collectors.toUnmodifiableMap(
+                          Map.Entry::getKey, entry -> List.copyOf(entry.getValue())));
+      if (!realms.keySet().containsAll(moduleManifests.keySet())) {
+        throw new IllegalArgumentException("Permission manifests require a configured tenant");
+      }
+      if (!realms.isEmpty() && actor == null) {
+        throw new IllegalArgumentException(
+            "An audit actor is required for identity reconciliation");
+      }
+    }
+  }
+}

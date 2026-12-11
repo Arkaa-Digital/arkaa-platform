@@ -249,7 +249,21 @@ class SchemaStandardsTest {
         accounts.find(tenant, facility, subject).orElseThrow().grants().getFirst().permissions());
     assertTrue(accounts.find(new UUID(0, 108), facility, subject).isEmpty());
     assertTrue(accounts.find(tenant, new UUID(0, 109), subject).isEmpty());
-    admin.update("UPDATE auth_service.user_master SET enabled = false WHERE id = ?", user);
+    assertEquals(List.of(subject), accounts.activeSubjects(tenant, new UUID(0, 0), 50));
+    assertTrue(accounts.activeSubjects(tenant, subject, 50).isEmpty());
+    accounts.disable(new UUID(0, 108), subject, subject);
+    assertTrue(accounts.find(tenant, facility, subject).isPresent());
+    accounts.disable(tenant, subject, subject);
+    accounts.disable(tenant, subject, subject);
+    assertEquals(
+        1L,
+        admin.queryForObject(
+            """
+            SELECT version FROM auth_service.user_master WHERE tenant_id = ? AND id = ?
+            """,
+            Long.class,
+            tenant,
+            user));
     assertTrue(accounts.find(tenant, facility, subject).isEmpty());
   }
 
