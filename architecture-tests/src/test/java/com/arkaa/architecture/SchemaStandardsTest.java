@@ -25,6 +25,7 @@ class SchemaStandardsTest {
   private static final List<String> SCHEMAS =
       List.of(
           "audit_service",
+          "auth_service",
           "configuration_service",
           "document_service",
           "file_service",
