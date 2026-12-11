@@ -104,5 +104,10 @@ public class AuthApplication {
             "An audit actor is required for identity reconciliation");
       }
     }
+
+    @Override
+    public Map<UUID, List<Path>> moduleManifests() {
+      return Map.copyOf(moduleManifests);
+    }
   }
 }
