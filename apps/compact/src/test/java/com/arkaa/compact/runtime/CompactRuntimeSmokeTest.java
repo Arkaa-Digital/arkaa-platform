@@ -1,0 +1,158 @@
+package com.arkaa.compact.runtime;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.arkaa.compact.CompactApplication;
+import com.arkaa.platform.persistence.ServiceMigrations;
+import com.nimbusds.jose.JOSEObjectType;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.util.Date;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.postgresql.ds.PGSimpleDataSource;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+@Testcontainers
+class CompactRuntimeSmokeTest {
+  @Container
+  static final PostgreSQLContainer DATABASE = new PostgreSQLContainer("postgres:17-alpine");
+
+  @Test
+  void startsTheSelectedServiceAndRetainsTheSessionRoute(@TempDir Path directory) throws Exception {
+    var source = new PGSimpleDataSource();
+    source.setURL(DATABASE.getJdbcUrl());
+    source.setUser(DATABASE.getUsername());
+    source.setPassword(DATABASE.getPassword());
+    ServiceMigrations.migrate(source, "configuration_service");
+    var sql = new JdbcTemplate(source);
+    sql.execute("CREATE ROLE compact_config_fixture LOGIN PASSWORD 'fixture'");
+    sql.execute("GRANT USAGE ON SCHEMA configuration_service TO compact_config_fixture");
+    sql.execute(
+        "GRANT SELECT ON ALL TABLES IN SCHEMA configuration_service TO compact_config_fixture");
+
+    var manifest = directory.resolve("customer.yaml");
+    Files.writeString(
+        manifest,
+        """
+        profile: compact
+        runtimes:
+          - name: compact
+            modules: [CFG]
+        """);
+    String tenant = "00000000-0000-4000-8000-000000000001";
+    String user = UUID.randomUUID().toString();
+    String facility = "0190a000-0000-7000-8000-000000000001";
+    var signingKey = new RSAKeyGenerator(2048).keyID("fixture").generate();
+    var issuerServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    String issuer = "http://127.0.0.1:" + issuerServer.getAddress().getPort();
+    issuerServer.createContext(
+        "/.well-known/openid-configuration",
+        exchange ->
+            json(
+                exchange,
+                """
+                {"issuer":"%s","jwks_uri":"%s/keys","id_token_signing_alg_values_supported":["RS256"]}
+                """
+                    .formatted(issuer, issuer)));
+    issuerServer.createContext(
+        "/keys", exchange -> json(exchange, new JWKSet(signingKey.toPublicJWK()).toString()));
+    issuerServer.start();
+    try (var client = HttpClient.newHttpClient();
+        var app =
+            new SpringApplicationBuilder(CompactApplication.class)
+                .run(
+                    "--server.port=0",
+                    "--arkaa.session.preview-user=" + user,
+                    "--arkaa.compact.manifest=" + manifest,
+                    "--arkaa.compact.services.configuration.url=" + DATABASE.getJdbcUrl(),
+                    "--arkaa.compact.services.configuration.username=compact_config_fixture",
+                    "--arkaa.compact.services.configuration.password=fixture",
+                    "--spring.security.oauth2.resourceserver.jwt.issuer-uri=" + issuer)) {
+      var now = Clock.systemUTC().instant();
+      var jwt =
+          new SignedJWT(
+              new JWSHeader.Builder(JWSAlgorithm.RS256)
+                  .type(JOSEObjectType.JWT)
+                  .keyID(signingKey.getKeyID())
+                  .build(),
+              new JWTClaimsSet.Builder()
+                  .issuer(issuer)
+                  .subject(user)
+                  .audience("arkaa-platform")
+                  .issueTime(Date.from(now))
+                  .expirationTime(Date.from(now.plusSeconds(120)))
+                  .claim("typ", "Bearer")
+                  .claim("tenant_id", tenant)
+                  .claim("facility_id", facility)
+                  .claim("permissions", Map.of("MDM.MASTER.VIEW", "TENANT"))
+                  .build());
+      jwt.sign(new RSASSASigner(signingKey));
+      String root =
+          "http://127.0.0.1:" + ((ServletWebServerApplicationContext) app).getWebServer().getPort();
+      String session = jwt.serialize();
+      assertEquals(200, get(client, root + "/api/v1/me", session, tenant, facility).statusCode());
+      var settings =
+          get(
+              client,
+              root + "/api/configuration/v1/global-indicators?module=PAT",
+              session,
+              tenant,
+              facility);
+      assertEquals(200, settings.statusCode(), settings.body());
+      assertTrue(settings.body().contains("items"));
+      assertEquals(
+          404,
+          get(client, root + "/api/workflow/v1/pipelines", session, tenant, facility).statusCode());
+    } finally {
+      issuerServer.stop(0);
+    }
+  }
+
+  private static HttpResponse<String> get(
+      HttpClient client, String uri, String token, String tenant, String facility)
+      throws Exception {
+    return client.send(
+        HttpRequest.newBuilder(URI.create(uri))
+            .header("Authorization", "Bearer " + token)
+            .header("X-Tenant-Id", tenant)
+            .header("X-Facility-Id", facility)
+            .GET()
+            .build(),
+        HttpResponse.BodyHandlers.ofString());
+  }
+
+  private static void json(HttpExchange exchange, String value) throws IOException {
+    byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
+    exchange.getResponseHeaders().set("Content-Type", "application/json");
+    exchange.sendResponseHeaders(200, bytes.length);
+    try (var output = exchange.getResponseBody()) {
+      output.write(bytes);
+    }
+  }
+}
