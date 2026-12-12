@@ -35,6 +35,7 @@ class SchemaStandardsTest {
           "licence_service",
           "notification_service",
           "organisation_service",
+          "practitioner_service",
           "workflow_service");
 
   @Test
@@ -102,6 +103,15 @@ class SchemaStandardsTest {
               app,
               schema + ".flyway_schema_history"),
           app);
+    }
+
+    for (String table : List.of("department_location", "credential_approval")) {
+      assertEquals(
+          Boolean.FALSE,
+          jdbc.queryForObject(
+              "SELECT has_table_privilege('practitioner_service_app', ?, 'INSERT,UPDATE,DELETE')",
+              Boolean.class,
+              "practitioner_service." + table));
     }
 
     assertEquals(

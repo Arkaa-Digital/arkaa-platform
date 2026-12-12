@@ -1,0 +1,162 @@
+openapi: 3.1.0
+info:
+  title: Practitioner registry
+  version: 0.1.0
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/practitioners:
+    post:
+      operationId: registerPractitioner
+      summary: Register a practitioner profile pending credentialing
+      parameters:
+        - $ref: '#/components/parameters/TenantContext'
+        - $ref: '#/components/parameters/FacilityContext'
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileInput'
+      responses:
+        '201':
+          description: Practitioner profile registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Practitioner'
+        '400':
+          description: Invalid practitioner profile
+        '403':
+          description: Registry permission required
+        '409':
+          description: Council registration or request conflicts with an existing profile
+  /api/v1/practitioners/{id}:
+    get:
+      operationId: getPractitioner
+      summary: Read a practitioner profile in the caller's tenant
+      parameters:
+        - $ref: '#/components/parameters/TenantContext'
+        - $ref: '#/components/parameters/FacilityContext'
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Practitioner profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Practitioner'
+        '403':
+          description: Registry permission required
+        '404':
+          description: Practitioner unavailable in the caller's tenant
+  /api/v1/practitioners/{id}/facilities:
+    parameters:
+      - $ref: '#/components/parameters/TenantContext'
+      - $ref: '#/components/parameters/FacilityContext'
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: listPractitionerFacilities
+      responses:
+        '200':
+          description: Current assignment records
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Assignment'}}
+        '403': {description: Registry view permission required}
+    post:
+      operationId: assignPractitioner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Assignment'}
+      responses:
+        '204': {description: Saved against verified department and approved credentials}
+        '403': {description: Profile edit permission required}
+        '409': {description: Duplicate assignment}
+        '422': {description: Invalid or unverified assignment}
+components:
+  parameters:
+    TenantContext:
+      name: X-Tenant-Id
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+    FacilityContext:
+      name: X-Facility-Id
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    Assignment:
+      type: object
+      required: [facilityId, departmentId, approvalId, validFrom, validTo, primary, canAdmit, canOperate]
+      properties:
+        facilityId: {type: string, format: uuid}
+        departmentId: {type: string, format: uuid}
+        approvalId: {type: string, format: uuid}
+        validFrom: {type: string, format: date}
+        validTo: {type: string, format: date}
+        primary: {type: boolean}
+        canAdmit: {type: boolean}
+        canOperate: {type: boolean}
+    ProfileInput:
+      type: object
+      required: [practitionerType, fullName, mobile, engagementType]
+      properties:
+        practitionerType:
+          type: string
+          enum: [DOCTOR, NURSE, TECHNICIAN, PHARMACIST, DIETITIAN, PHYSIO, COUNSELLOR, OTHER]
+        fullName:
+          type: string
+          maxLength: 150
+        mobile:
+          type: string
+          maxLength: 15
+        engagementType:
+          type: string
+          enum: [EMPLOYED, VISITING, CONSULTANT, RESIDENT, INTERN]
+        council:
+          type: string
+          maxLength: 80
+        registrationNumber:
+          type: string
+          maxLength: 40
+        registrationValidThrough:
+          type: string
+          format: date
+    Practitioner:
+      allOf:
+        - $ref: '#/components/schemas/ProfileInput'
+        - type: object
+          required: [id, status, version]
+          properties:
+            id:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum: [PENDING_CREDENTIALING, ACTIVE, INACTIVE]
+            version:
+              type: integer
+              format: int64
