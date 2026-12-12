@@ -153,7 +153,8 @@ CORE-017 work in progress creates facility-scoped human tasks once per identifie
 user or role assignments with a stable due-time cursor. A task decision is
 recorded once by an eligible assignee; requesters cannot decide their own
 approvals. The auth service reads active role grants for the signed facility.
-The inbox and the process runtime still need integration.
+Timer and correlated event waits are persisted and can resume once.
+The inbox and process runtime still need integration.
 
 CORE-007 serves production sessions from auth. Route GET /api/v1/me to auth
 and keep compact's synthetic lookup for preview. Its fixed demo menu permissions
