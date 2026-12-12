@@ -132,8 +132,10 @@ class PipelinePersistenceTest {
       var named = new NamedParameterJdbcTemplate(jdbc);
       var creation = new TaskCreationStore(named);
       var inbox = new TaskInbox(new TaskInboxStore(named));
-      assertTrue(creation.create(task, facility, ACTOR, assignment, TaskOutcome.Kind.HUMAN_TASK, due));
-      assertFalse(creation.create(task, facility, ACTOR, assignment, TaskOutcome.Kind.HUMAN_TASK, due));
+      assertTrue(
+          creation.create(task, facility, ACTOR, assignment, TaskOutcome.Kind.HUMAN_TASK, due));
+      assertFalse(
+          creation.create(task, facility, ACTOR, assignment, TaskOutcome.Kind.HUMAN_TASK, due));
 
       var scope = new TaskInbox.Scope(tenant, facility, assignee, Set.of());
       assertEquals(
