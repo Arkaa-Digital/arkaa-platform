@@ -148,3 +148,7 @@ CORE-014 stores versioned document templates and generated document metadata in
 document number, hospital and issue time for an exact opaque code. Clinical fields
 and the stored file stay behind authenticated access. The gateway limits requests
 to the public route.
+
+CORE-017 work in progress stores facility-scoped human tasks and lists open
+user or role assignments with a stable due-time cursor. The signed role source
+for the inbox and the process runtime still need integration.
