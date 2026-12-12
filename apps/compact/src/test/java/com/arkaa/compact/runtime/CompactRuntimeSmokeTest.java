@@ -153,6 +153,10 @@ class CompactRuntimeSmokeTest {
       var denied = get(client, root + "/api/v1/me", session, tenant, facility);
       assertEquals(403, denied.statusCode(), denied.body());
       assertTrue(denied.body().contains("SESSION-ACCESS-DENIED"));
+      var permissions =
+          get(client, root + "/api/auth/v1/me/permissions", session, tenant, facility);
+      assertEquals(403, permissions.statusCode(), permissions.body());
+      assertTrue(permissions.body().contains("SESSION-ACCESS-DENIED"));
       var profile = get(client, root + "/api/organisation/v1/profile", session, tenant, facility);
       assertEquals(200, profile.statusCode(), profile.body());
       assertTrue(profile.body().contains("Fixture Tenant"));
