@@ -2,6 +2,7 @@ package com.arkaa.workflow;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arkaa.kernel.domain.TenantContext;
 import com.arkaa.kernel.domain.UuidV7;
@@ -10,15 +11,21 @@ import com.arkaa.platform.persistence.ServiceMigrations;
 import com.arkaa.workflow.adapter.in.web.PipelineController;
 import com.arkaa.workflow.adapter.out.persistence.ConnectorAllowList;
 import com.arkaa.workflow.adapter.out.persistence.PipelineStore;
+import com.arkaa.workflow.adapter.out.persistence.TaskInboxStore;
 import com.arkaa.workflow.application.PipelineAdministration;
 import com.arkaa.workflow.application.PipelineDefinition;
 import com.arkaa.workflow.application.PipelineRepository;
+import com.arkaa.workflow.application.TaskInbox;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -29,6 +36,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -62,6 +70,74 @@ class PipelinePersistenceTest {
     admin.execute(
         "grant select, insert, update on workflow_service.workflow_definition to workflow_runtime");
     admin.execute("grant select, insert on workflow_service.workflow_version to workflow_runtime");
+  }
+
+  @Test
+  void taskInboxPagesOnlyOpenAssignmentsWithinTheSelectedFacility() throws Exception {
+    var admin = new JdbcTemplate(SOURCE);
+    admin.execute("grant select on workflow_service.human_task to workflow_runtime");
+    var tenant = UUID.randomUUID();
+    var facility = UUID.randomUUID();
+    var userTask = new UUID(0, 201);
+    var roleTask = new UUID(0, 202);
+    var due = Instant.parse("2026-12-12T08:00:00Z");
+    insertTask(admin, tenant, facility, userTask, ACTOR, null, due, null);
+    insertTask(admin, tenant, facility, roleTask, null, "BILLING_MANAGER", due, null);
+    insertTask(admin, tenant, facility, new UUID(0, 203), null, "CASHIER", due, null);
+    insertTask(admin, tenant, facility, new UUID(0, 204), ACTOR, null, due, "COMPLETE");
+    insertTask(admin, tenant, UUID.randomUUID(), new UUID(0, 205), ACTOR, null, due, null);
+    insertTask(admin, UUID.randomUUID(), facility, new UUID(0, 206), ACTOR, null, due, null);
+
+    try (var connection = SOURCE.getConnection()) {
+      connection.setAutoCommit(false);
+      var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+      setTenant(jdbc, tenant);
+      var inbox = new TaskInbox(new TaskInboxStore(new NamedParameterJdbcTemplate(jdbc)));
+      var scope = new TaskInbox.Scope(tenant, facility, ACTOR, Set.of("BILLING_MANAGER"));
+      var first = inbox.list(scope, null, null, 1);
+      assertEquals(userTask, first.items().getFirst().id());
+      assertEquals(
+          roleTask, inbox.list(scope, null, first.nextCursor(), 1).items().getFirst().id());
+      assertEquals(
+          List.of(roleTask),
+          inbox.list(scope, TaskInbox.Assignment.ROLE, null, 10).items().stream()
+              .map(TaskInbox.Item::id)
+              .toList());
+      var unknownRole = new TaskInbox.Scope(tenant, facility, ACTOR, Set.of());
+      assertTrue(inbox.list(unknownRole, TaskInbox.Assignment.ROLE, null, 10).items().isEmpty());
+      connection.rollback();
+    }
+  }
+
+  private static void insertTask(
+      JdbcTemplate jdbc,
+      UUID tenant,
+      UUID facility,
+      UUID id,
+      UUID user,
+      String role,
+      Instant due,
+      String decision) {
+    var timestamp = OffsetDateTime.ofInstant(due, ZoneOffset.UTC);
+    jdbc.update(
+        """
+        INSERT INTO workflow_service.human_task
+            (id, tenant_id, facility_id, kind, assignee_user, assignee_role, requester_id,
+             due_at, decided_by, decided_at, decision, created_by, updated_by)
+        VALUES (?, ?, ?, 'HUMAN_TASK', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        id,
+        tenant,
+        facility,
+        user,
+        role,
+        ACTOR,
+        timestamp,
+        decision == null ? null : ACTOR,
+        decision == null ? null : timestamp,
+        decision,
+        ACTOR,
+        ACTOR);
   }
 
   @Test

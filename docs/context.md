@@ -197,3 +197,6 @@ override API derives its scope from the signed session and appends audited
 revisions for writes, clears and rollbacks. It rejects approval-required
 changes, masks sensitive values in responses and checks the revision before
 each write.
+CORE-017 work in progress stores facility-scoped human tasks and lists open
+user or role assignments with a stable due-time cursor. The signed role source
+for the inbox and the process runtime still need integration.
