@@ -8,6 +8,7 @@ import com.arkaa.configuration.application.SettingsChanges.Action;
 import com.arkaa.configuration.application.SettingsChanges.Version;
 import com.arkaa.platform.security.RequestDataScope;
 import com.arkaa.platform.security.RequiresPermission;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -35,10 +36,12 @@ public class SettingsController {
   private static final String OVERRIDE = "/{key}/overrides/{level}";
   private final SettingsCatalog settings;
   private final SettingsChanges changes;
+  private final Clock clock;
 
-  SettingsController(SettingsCatalog settings, SettingsChanges changes) {
+  SettingsController(SettingsCatalog settings, SettingsChanges changes, Clock clock) {
     this.settings = settings;
     this.changes = changes;
+    this.clock = clock;
   }
 
   @GetMapping
@@ -47,7 +50,7 @@ public class SettingsController {
       @RequestParam String module, @RequestParam(required = false) String cursor) {
     return ResponseEntity.ok()
         .cacheControl(CacheControl.noStore())
-        .body(settings.list(scope(), module, cursor, Instant.now()));
+        .body(settings.list(scope(), module, cursor, clock.instant()));
   }
 
   @GetMapping("/{key}")
@@ -55,7 +58,7 @@ public class SettingsController {
   public ResponseEntity<SettingsCatalog.Effective> get(@PathVariable String key) {
     return ResponseEntity.ok()
         .cacheControl(CacheControl.noStore())
-        .body(settings.find(scope(), key, Instant.now()));
+        .body(settings.find(scope(), key, clock.instant()));
   }
 
   @GetMapping(OVERRIDE + "/versions")
@@ -66,7 +69,7 @@ public class SettingsController {
       @RequestParam(required = false) Instant before) {
     return ResponseEntity.ok()
         .cacheControl(CacheControl.noStore())
-        .body(changes.history(scope(), key, level, before == null ? Instant.now() : before));
+        .body(changes.history(scope(), key, level, before == null ? clock.instant() : before));
   }
 
   @PutMapping(OVERRIDE)
