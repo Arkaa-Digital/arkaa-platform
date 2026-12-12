@@ -148,3 +148,10 @@ CORE-014 stores versioned document templates and generated document metadata in
 document number, hospital and issue time for an exact opaque code. Clinical fields
 and the stored file stay behind authenticated access. The gateway limits requests
 to the public route.
+
+CORE-008 resolves module access and flags from the verified tenant on
+`GET /api/v1/entitlements/{moduleCode}`. Operator licence changes validate the
+tenant's proposed dependency set before saving. Configure the gateway's
+`arkaa.gateway.entitlement` service address and route-prefix mappings to enforce
+licences on module requests. A suspended licence is read-only for 30 days by
+default, and an expired licence is read-only.
