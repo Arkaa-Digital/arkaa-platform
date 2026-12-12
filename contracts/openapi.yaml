@@ -89,6 +89,28 @@ paths:
                 items: {type: string}
         '401': {$ref: '#/components/responses/SessionProblem'}
         '403': {$ref: '#/components/responses/SessionProblem'}
+  /api/auth/v1/me/roles:
+    get:
+      summary: Read active role codes for the authenticated user's facility
+      description: Send the original bearer token and the signed selection from the facility endpoint.
+      parameters:
+        - in: header
+          name: X-Facility-Token
+          required: true
+          schema: {type: string}
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/FacilityId'
+      responses:
+        '200':
+          description: Active role codes for the selected facility in ascending order
+          content:
+            application/json:
+              schema:
+                type: array
+                uniqueItems: true
+                items: {type: string}
+        '401': {$ref: '#/components/responses/SessionProblem'}
+        '403': {$ref: '#/components/responses/SessionProblem'}
   /api/configuration/v1/settings:
     get:
       summary: List effective settings for a module in key order
