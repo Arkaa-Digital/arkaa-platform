@@ -35,6 +35,7 @@ class SchemaStandardsTest {
           "licence_service",
           "notification_service",
           "organisation_service",
+          "patient_service",
           "workflow_service");
 
   @Test
@@ -70,6 +71,26 @@ class SchemaStandardsTest {
     }
     jdbc.execute(provisioning);
     verifyIdentityScope(jdbc);
+    assertEquals(
+        5,
+        jdbc.queryForObject(
+            """
+            SELECT count(*) FROM information_schema.tables
+            WHERE table_schema = 'patient_service' AND table_name IN
+              ('patient_master', 'patient_relation', 'patient_flag', 'patient_document', 'patient_registration')
+            """,
+            Integer.class));
+    assertEquals(
+        4,
+        jdbc.queryForObject(
+            """
+            SELECT count(*) FROM information_schema.columns
+            WHERE table_schema = 'patient_service' AND data_type = 'bytea'
+              AND ((table_name = 'patient_master' AND column_name IN
+                    ('aadhaar_number', 'pan_number', 'passport_number'))
+                   OR (table_name = 'patient_document' AND column_name = 'document_number'))
+            """,
+            Integer.class));
     for (String schema : SCHEMAS) {
       String app = schema + "_app";
       assertEquals(
