@@ -106,7 +106,8 @@ class PipelinePersistenceTest {
       assertFalse(waits.resumeTimer(scope, run, timer, deadline.minusSeconds(1)));
       assertTrue(waits.dueTimers(scope, deadline.minusSeconds(1), 10).isEmpty());
       assertTrue(waits.dueTimers(otherFacility, deadline, 10).isEmpty());
-      assertEquals(List.of(new ProcessWaitStore.Wait(run, timer)), waits.dueTimers(scope, deadline, 10));
+      assertEquals(
+          List.of(new ProcessWaitStore.Wait(run, timer)), waits.dueTimers(scope, deadline, 10));
       assertFalse(waits.resumeTimer(otherFacility, run, timer, deadline));
       assertFalse(waits.resumeTimer(scope, UUID.randomUUID(), timer, deadline));
       assertTrue(new ProcessWaitStore(named).resumeTimer(scope, run, timer, deadline));
@@ -116,7 +117,8 @@ class PipelinePersistenceTest {
       assertTrue(waits.registerEvent(scope, run, event, "sample.ready.v1", correlation));
       assertTrue(waits.matchingEvents(otherFacility, "sample.ready.v1", correlation, 10).isEmpty());
       assertTrue(waits.matchingEvents(scope, "sample.other.v1", correlation, 10).isEmpty());
-      assertEquals(List.of(new ProcessWaitStore.Wait(run, event)),
+      assertEquals(
+          List.of(new ProcessWaitStore.Wait(run, event)),
           waits.matchingEvents(scope, "sample.ready.v1", correlation, 10));
       assertFalse(waits.resumeTimer(scope, run, event, deadline));
       assertFalse(waits.resumeEvent(scope, run, event, "sample.other.v1", correlation, delivered));
@@ -128,7 +130,9 @@ class PipelinePersistenceTest {
       assertFalse(waits.resumeEvent(scope, run, event, "sample.ready.v1", correlation, delivered));
       assertTrue(waits.matchingEvents(scope, "sample.ready.v1", correlation, 10).isEmpty());
       assertThrows(IllegalArgumentException.class, () -> waits.dueTimers(scope, deadline, 0));
-      assertThrows(IllegalArgumentException.class, () -> waits.matchingEvents(scope, "sample.ready.v1", correlation, 101));
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> waits.matchingEvents(scope, "sample.ready.v1", correlation, 101));
       assertEquals(
           delivered,
           jdbc.queryForObject(
