@@ -152,3 +152,8 @@ CORE-014 stores versioned document templates and generated document metadata in
 document number, hospital and issue time for an exact opaque code. Clinical fields
 and the stored file stay behind authenticated access. The gateway limits requests
 to the public route.
+
+CORE-018 work in progress validates the proposed assignment against the
+tenant, facility, practitioner, approval, and credential dates. Writing a
+clinical assignment still requires verified department membership and the
+credentialing committee's recorded approval.
