@@ -19,9 +19,15 @@ public class ConfigurationApplication {
   }
 
   @Bean
+  Clock configurationClock() {
+    return Clock.systemUTC();
+  }
+
+  @Bean
   GlobalIndicatorStore indicatorStore(
       JdbcOperations jdbc,
+      Clock clock,
       @Value("${arkaa.configuration.include-demo:false}") boolean includeDemo) {
-    return new GlobalIndicatorStore(jdbc, Clock.systemUTC(), includeDemo);
+    return new GlobalIndicatorStore(jdbc, clock, includeDemo);
   }
 }
