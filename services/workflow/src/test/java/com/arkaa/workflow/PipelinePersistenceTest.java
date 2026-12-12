@@ -12,12 +12,14 @@ import com.arkaa.platform.persistence.ServiceMigrations;
 import com.arkaa.workflow.adapter.in.web.PipelineController;
 import com.arkaa.workflow.adapter.out.persistence.ConnectorAllowList;
 import com.arkaa.workflow.adapter.out.persistence.PipelineStore;
+import com.arkaa.workflow.adapter.out.persistence.TaskCreationStore;
 import com.arkaa.workflow.adapter.out.persistence.TaskDecisionStore;
 import com.arkaa.workflow.adapter.out.persistence.TaskInboxStore;
 import com.arkaa.workflow.application.PipelineAdministration;
 import com.arkaa.workflow.application.PipelineDefinition;
 import com.arkaa.workflow.application.PipelineRepository;
 import com.arkaa.workflow.application.TaskInbox;
+import com.arkaa.workflow.domain.TaskAssignment;
 import com.arkaa.workflow.domain.TaskOutcome;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -108,6 +110,37 @@ class PipelinePersistenceTest {
               .toList());
       var unknownRole = new TaskInbox.Scope(tenant, facility, ACTOR, Set.of());
       assertTrue(inbox.list(unknownRole, TaskInbox.Assignment.ROLE, null, 10).items().isEmpty());
+      connection.rollback();
+    }
+  }
+
+  @Test
+  void createsOneTaskPerIdentifierAndMakesItAvailableToItsAssignee() throws Exception {
+    var admin = new JdbcTemplate(SOURCE);
+    admin.execute("grant select, insert on workflow_service.human_task to workflow_runtime");
+    var tenant = UUID.randomUUID();
+    var facility = UUID.randomUUID();
+    var assignee = UUID.randomUUID();
+    var task = new UuidV7().generate();
+    var due = Instant.parse("2027-01-01T08:00:00Z");
+    var assignment = new TaskAssignment(tenant, assignee, null);
+
+    try (var connection = SOURCE.getConnection()) {
+      connection.setAutoCommit(false);
+      var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+      setTenant(jdbc, tenant);
+      var named = new NamedParameterJdbcTemplate(jdbc);
+      var creation = new TaskCreationStore(named);
+      var inbox = new TaskInbox(new TaskInboxStore(named));
+      assertTrue(creation.create(task, facility, ACTOR, assignment, TaskOutcome.Kind.HUMAN_TASK, due));
+      assertFalse(creation.create(task, facility, ACTOR, assignment, TaskOutcome.Kind.HUMAN_TASK, due));
+
+      var scope = new TaskInbox.Scope(tenant, facility, assignee, Set.of());
+      assertEquals(
+          List.of(new TaskInbox.Item(task, TaskOutcome.Kind.HUMAN_TASK, due)),
+          inbox.list(scope, TaskInbox.Assignment.USER, null, 25).items());
+      var otherFacility = new TaskInbox.Scope(tenant, UUID.randomUUID(), assignee, Set.of());
+      assertTrue(inbox.list(otherFacility, TaskInbox.Assignment.USER, null, 25).items().isEmpty());
       connection.rollback();
     }
   }
