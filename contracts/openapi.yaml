@@ -5,7 +5,7 @@ info:
 paths:
   /api/v1/me:
     get:
-      summary: Read the authenticated user's current session
+      summary: Bootstrap assigned facilities with empty permissions before selection
       responses:
         '200':
           description: Current tenant-scoped session
@@ -41,6 +41,52 @@ paths:
                   licensedModules:
                     type: array
                     items: {type: string}
+        '401': {$ref: '#/components/responses/SessionProblem'}
+        '403': {$ref: '#/components/responses/SessionProblem'}
+  /api/auth/v1/me/facility:
+    post:
+      summary: Validate an active assignment and sign a facility claim for this bearer session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [facilityId]
+              properties:
+                facilityId: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Short-lived selection bound to the original access token
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [facilityToken]
+                properties:
+                  facilityToken: {type: string}
+        '401': {$ref: '#/components/responses/SessionProblem'}
+        '403': {$ref: '#/components/responses/SessionProblem'}
+  /api/auth/v1/me/permissions:
+    get:
+      summary: Read effective permissions for the authenticated user's facility
+      description: Send the original bearer token and the signed selection from the facility endpoint.
+      parameters:
+        - in: header
+          name: X-Facility-Token
+          required: true
+          schema: {type: string}
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/FacilityId'
+      responses:
+        '200':
+          description: Effective tenant permissions from active assignments
+          content:
+            application/json:
+              schema:
+                type: array
+                uniqueItems: true
+                items: {type: string}
         '401': {$ref: '#/components/responses/SessionProblem'}
         '403': {$ref: '#/components/responses/SessionProblem'}
   /api/configuration/v1/settings:
