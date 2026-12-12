@@ -134,9 +134,11 @@ the fresh baseline and check names, required columns and row security. Run
 the migrations as each schema owner, then run it again to assign runtime privileges.
 The deployment partition job still needs to be aligned with the renamed audit schema.
 
-CORE-018 in progress: the practitioner registry stores profiles pending credentialing
-and their council registration without requiring an employment record. Facility and
-department assignments await an authoritative relationship check.
+CORE-018 registers profiles without employment. GET and POST /api/v1/practitioners/{id}/facilities
+use tenant PRC.S01.VIEW and PRC.S02.EDIT. Trusted organisation and credentialing imports must
+maintain department_location and credential_approval (one record per approved interval, soft-delete
+to revoke). The application has read-only access to these inputs. Missing evidence rejects assignment.
+Assignments are historical records and do not authorize clinical operations.
 
 Next: see issues labelled `status:ready`.
 

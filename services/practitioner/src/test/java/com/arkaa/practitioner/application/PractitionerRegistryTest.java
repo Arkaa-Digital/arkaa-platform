@@ -57,7 +57,52 @@ class PractitionerRegistryTest {
       assertThrows(
           PractitionerRegistry.RequestConflict.class,
           () -> registry.register(TENANT, ACTOR, request, fixture("PRC-002")));
+      UUID department = UUID.randomUUID();
+      UUID approval = UUID.randomUUID();
+      var assignment =
+          new PractitionerRepository.Assignment(
+              ACTOR,
+              department,
+              approval,
+              LocalDate.now(),
+              LocalDate.now().plusDays(1),
+              true,
+              true,
+              false);
+      assertFalse(registry.assign(TENANT, ACTOR, profile.id(), assignment));
+      var admin = JdbcClient.create(source());
+      admin
+          .sql(
+              "insert into practitioner_service.department_location"
+                  + " (id,tenant_id,facility_id,created_by,updated_by) values (?,?,?,?,?)")
+          .params(department, TENANT, ACTOR, ACTOR, ACTOR)
+          .update();
+      assertFalse(registry.assign(TENANT, ACTOR, profile.id(), assignment));
+      admin
+          .sql(
+              "insert into practitioner_service.credential_approval"
+                  + " (id,tenant_id,facility_id,department_id,practitioner_id,can_admit,approved,valid_from,valid_to,created_by,updated_by)"
+                  + " values (?,?,?,?,?,true,true,current_date,current_date+2,?,?)")
+          .params(approval, TENANT, ACTOR, department, profile.id(), ACTOR, ACTOR)
+          .update();
+      assertFalse(
+          registry.assign(
+              TENANT,
+              ACTOR,
+              profile.id(),
+              new PractitionerRepository.Assignment(
+                  ACTOR,
+                  department,
+                  approval,
+                  LocalDate.now(),
+                  LocalDate.now().plusDays(1),
+                  true,
+                  true,
+                  true)));
+      assertEquals(true, registry.assign(TENANT, ACTOR, profile.id(), assignment));
+      assertEquals(java.util.List.of(assignment), registry.assignments(TENANT, profile.id()));
       bindTenant(client, OTHER_TENANT);
+      assertEquals(java.util.List.of(), registry.assignments(OTHER_TENANT, profile.id()));
       assertFalse(registry.find(OTHER_TENANT, profile.id()).isPresent());
       connection.rollback();
     }
@@ -117,6 +162,29 @@ class PractitionerRegistryTest {
                   .firstValue("Location")
                   .orElseThrow()
                   .substring("/api/v1/practitioners/".length());
+      String facilities = profile + "/facilities";
+      assertEquals(
+          "[]",
+          client
+              .send(
+                  request(facilities, "editor", TENANT).build(),
+                  HttpResponse.BodyHandlers.ofString())
+              .body());
+      for (String token : java.util.List.of("viewer", "editor")) {
+        var assign =
+            request(facilities, token, TENANT)
+                .header("Content-Type", "application/json")
+                .POST(
+                    HttpRequest.BodyPublishers.ofString(
+                        """
+                        {"facilityId":"%s","departmentId":"%s","approvalId":"%s","validFrom":"2026-01-01","validTo":"2026-12-31","primary":false,"canAdmit":false,"canOperate":false}
+                        """
+                            .formatted(ACTOR, UUID.randomUUID(), UUID.randomUUID())))
+                .build();
+        assertEquals(
+            token.equals("viewer") ? 403 : 422,
+            client.send(assign, HttpResponse.BodyHandlers.discarding()).statusCode());
+      }
       assertEquals(
           403,
           client
@@ -162,7 +230,13 @@ class PractitionerRegistryTest {
                   "permissions",
                   token.equals("viewer")
                       ? Map.of()
-                      : Map.of("PRC.S01.VIEW", "TENANT", "PRC.S02.CREATE", "TENANT"))
+                      : Map.of(
+                          "PRC.S01.VIEW",
+                          "TENANT",
+                          "PRC.S02.CREATE",
+                          "TENANT",
+                          "PRC.S02.EDIT",
+                          "TENANT"))
               .build();
     }
   }
@@ -186,7 +260,8 @@ class PractitionerRegistryTest {
     admin.sql("grant usage on schema practitioner_service to practitioner_fixture").update();
     admin
         .sql(
-            "grant select, insert on practitioner_service.practitioner_master to practitioner_fixture")
+            "grant select, insert on all tables in schema practitioner_service to"
+                + " practitioner_fixture")
         .update();
     return source;
   }

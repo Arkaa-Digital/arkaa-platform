@@ -1,8 +1,10 @@
 package com.arkaa.practitioner.application;
 
 import com.arkaa.kernel.domain.UuidV7;
+import com.arkaa.practitioner.application.PractitionerRepository.Assignment;
 import com.arkaa.practitioner.application.PractitionerRepository.Profile;
 import com.arkaa.practitioner.domain.PractitionerInput;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -39,5 +41,36 @@ public class PractitionerRegistry {
           }
           return prior;
         });
+  }
+
+  @Transactional(readOnly = true)
+  public List<Assignment> assignments(UUID tenant, UUID practitioner) {
+    return repository.assignments(tenant, practitioner);
+  }
+
+  @Transactional
+  public boolean assign(UUID tenant, UUID actor, UUID practitioner, Assignment a) {
+    if (a.facilityId() == null
+        || a.departmentId() == null
+        || a.approvalId() == null
+        || a.validFrom() == null
+        || a.validTo() == null
+        || a.validTo().isBefore(a.validFrom())) return false;
+    var request =
+        new AssignmentPolicy.Request(
+            tenant,
+            a.facilityId(),
+            a.departmentId(),
+            practitioner,
+            a.approvalId(),
+            a.validFrom(),
+            a.validTo());
+    var evidence = repository.evidence(tenant, practitioner, a);
+    try {
+      AssignmentPolicy.check(request, evidence.isPresent(), evidence.orElse(null));
+    } catch (AssignmentPolicy.Unverified rejected) {
+      return false;
+    }
+    return repository.assign(tenant, actor, practitioner, ids.generate(), a);
   }
 }

@@ -105,6 +105,15 @@ class SchemaStandardsTest {
           app);
     }
 
+    for (String table : List.of("department_location", "credential_approval")) {
+      assertEquals(
+          Boolean.FALSE,
+          jdbc.queryForObject(
+              "SELECT has_table_privilege('practitioner_service_app', ?, 'INSERT,UPDATE,DELETE')",
+              Boolean.class,
+              "practitioner_service." + table));
+    }
+
     assertEquals(
         Boolean.TRUE,
         jdbc.queryForObject(

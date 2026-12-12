@@ -61,6 +61,32 @@ paths:
           description: Registry permission required
         '404':
           description: Practitioner unavailable in the caller's tenant
+  /api/v1/practitioners/{id}/facilities:
+    parameters:
+      - $ref: '#/components/parameters/TenantContext'
+      - $ref: '#/components/parameters/FacilityContext'
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: listPractitionerFacilities
+      responses:
+        '200':
+          description: Current assignment records
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Assignment'}}
+        '403': {description: Registry view permission required}
+    post:
+      operationId: assignPractitioner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Assignment'}
+      responses:
+        '204': {description: Saved against verified department and approved credentials}
+        '403': {description: Profile edit permission required}
+        '409': {description: Duplicate assignment}
+        '422': {description: Invalid or unverified assignment}
 components:
   parameters:
     TenantContext:
@@ -82,6 +108,18 @@ components:
       type: http
       scheme: bearer
   schemas:
+    Assignment:
+      type: object
+      required: [facilityId, departmentId, approvalId, validFrom, validTo, primary, canAdmit, canOperate]
+      properties:
+        facilityId: {type: string, format: uuid}
+        departmentId: {type: string, format: uuid}
+        approvalId: {type: string, format: uuid}
+        validFrom: {type: string, format: date}
+        validTo: {type: string, format: date}
+        primary: {type: boolean}
+        canAdmit: {type: boolean}
+        canOperate: {type: boolean}
     ProfileInput:
       type: object
       required: [practitionerType, fullName, mobile, engagementType]

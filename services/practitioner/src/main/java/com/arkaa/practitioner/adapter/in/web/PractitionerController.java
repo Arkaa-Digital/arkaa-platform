@@ -2,12 +2,14 @@ package com.arkaa.practitioner.adapter.in.web;
 
 import com.arkaa.platform.security.RequestDataScope;
 import com.arkaa.practitioner.application.PractitionerRegistry;
+import com.arkaa.practitioner.application.PractitionerRepository.Assignment;
 import com.arkaa.practitioner.application.PractitionerRepository.Profile;
 import com.arkaa.practitioner.domain.PractitionerInput;
 import com.arkaa.practitioner.domain.PractitionerInput.Engagement;
 import com.arkaa.practitioner.domain.PractitionerInput.Type;
 import java.net.URI;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.CacheControl;
@@ -100,5 +102,21 @@ public class PractitionerController {
           profile.status(),
           profile.version());
     }
+  }
+
+  @GetMapping("/{id}/facilities")
+  ResponseEntity<List<Assignment>> assignments(@PathVariable UUID id) {
+    var scope = requireTenantPermission("PRC.S01.VIEW");
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore())
+        .body(registry.assignments(scope.tenant().tenantId(), id));
+  }
+
+  @PostMapping("/{id}/facilities")
+  ResponseEntity<Void> assign(@PathVariable UUID id, @RequestBody Assignment assignment) {
+    var scope = requireTenantPermission("PRC.S02.EDIT");
+    return registry.assign(scope.tenant().tenantId(), scope.actorId(), id, assignment)
+        ? ResponseEntity.noContent().build()
+        : ResponseEntity.status(422).build();
   }
 }

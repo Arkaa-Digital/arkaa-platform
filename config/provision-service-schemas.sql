@@ -54,7 +54,9 @@ BEGIN
             ELSE
                 EXECUTE format('REVOKE ALL ON TABLE %I.%I FROM %I',
                                service_schema, relation.relname, app_role);
-                IF relation.relname = 'audit_log' THEN
+                IF service_schema = 'practitioner_service' AND relation.relname IN ('department_location', 'credential_approval') THEN
+                    EXECUTE format('GRANT SELECT ON TABLE %I.%I TO %I', service_schema, relation.relname, app_role);
+                ELSIF relation.relname = 'audit_log' THEN
                     EXECUTE format('GRANT SELECT, INSERT ON TABLE %I.%I TO %I',
                                    service_schema, relation.relname, app_role);
                 ELSIF relation.relname <> 'flyway_schema_history' THEN
