@@ -150,8 +150,10 @@ and the stored file stay behind authenticated access. The gateway limits request
 to the public route.
 
 CORE-017 work in progress stores facility-scoped human tasks and lists open
-user or role assignments with a stable due-time cursor. The signed role source
-for the inbox and the process runtime still need integration.
+user or role assignments with a stable due-time cursor. A task decision is
+recorded once by an eligible assignee; requesters cannot decide their own
+approvals. The auth service reads active role grants for the signed facility.
+The inbox and the process runtime still need integration.
 
 CORE-007 serves production sessions from auth. Route GET /api/v1/me to auth
 and keep compact's synthetic lookup for preview. Its fixed demo menu permissions

@@ -125,8 +125,14 @@ class PipelinePersistenceTest {
           (id, tenant_id, facility_id, kind, assignee_role, requester_id, due_at, created_by, updated_by)
         VALUES (?, ?, ?, 'APPROVAL', 'BILLING_MANAGER', ?, now(), ?, ?)
         """,
-        task, tenant, facility, ACTOR, ACTOR, ACTOR);
-    var rejection = new TaskOutcome(TaskOutcome.Kind.APPROVAL, TaskOutcome.Decision.REJECT, "Over the limit");
+        task,
+        tenant,
+        facility,
+        ACTOR,
+        ACTOR,
+        ACTOR);
+    var rejection =
+        new TaskOutcome(TaskOutcome.Kind.APPROVAL, TaskOutcome.Decision.REJECT, "Over the limit");
     var approval = new TaskOutcome(TaskOutcome.Kind.APPROVAL, TaskOutcome.Decision.APPROVE, null);
     admin.execute("grant select, update on workflow_service.human_task to workflow_runtime");
     try (var connection = SOURCE.getConnection()) {
@@ -135,18 +141,21 @@ class PipelinePersistenceTest {
       setTenant(jdbc, tenant);
       var decisions = new TaskDecisionStore(new NamedParameterJdbcTemplate(jdbc));
       var grants = Set.of("BILLING_MANAGER");
-      assertFalse(decisions.decide(
-          new TaskInbox.Scope(tenant, facility, ACTOR, grants), task, approval));
-      assertFalse(decisions.decide(
-          new TaskInbox.Scope(tenant, UUID.randomUUID(), approver, grants), task, approval));
-      assertFalse(decisions.decide(
-          new TaskInbox.Scope(tenant, facility, approver, Set.of()), task, approval));
+      assertFalse(
+          decisions.decide(new TaskInbox.Scope(tenant, facility, ACTOR, grants), task, approval));
+      assertFalse(
+          decisions.decide(
+              new TaskInbox.Scope(tenant, UUID.randomUUID(), approver, grants), task, approval));
+      assertFalse(
+          decisions.decide(
+              new TaskInbox.Scope(tenant, facility, approver, Set.of()), task, approval));
       var scope = new TaskInbox.Scope(tenant, facility, approver, grants);
       assertTrue(decisions.decide(scope, task, rejection));
       assertFalse(decisions.decide(scope, task, approval));
-      var recorded = jdbc.queryForMap(
-          "select decision, decided_by, decision_comment, version from workflow_service.human_task where id = ?",
-          task);
+      var recorded =
+          jdbc.queryForMap(
+              "select decision, decided_by, decision_comment, version from workflow_service.human_task where id = ?",
+              task);
       assertEquals("REJECT", recorded.get("decision"));
       assertEquals(approver, recorded.get("decided_by"));
       assertEquals("Over the limit", recorded.get("decision_comment"));
