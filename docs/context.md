@@ -148,3 +148,9 @@ CORE-014 stores versioned document templates and generated document metadata in
 document number, hospital and issue time for an exact opaque code. Clinical fields
 and the stored file stay behind authenticated access. The gateway limits requests
 to the public route.
+
+CORE-021 work in progress reads the compact customer manifest and selects
+organisation, configuration and workflow services. Each service starts in an
+isolated context with a separate database account and a local listener. The
+existing demo session remains available without a manifest. The approved
+Phase 0 smoke scope excludes patient registration.

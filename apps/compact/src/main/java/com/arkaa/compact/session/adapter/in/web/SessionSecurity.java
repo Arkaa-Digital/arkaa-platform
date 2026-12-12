@@ -23,16 +23,21 @@ import org.springframework.security.web.SecurityFilterChain;
 @Configuration(proxyBeanMethods = false)
 class SessionSecurity {
   @Bean
-  SecurityFilterChain compactSecurity(HttpSecurity http, JwtDecoder decoder) {
+  SecurityFilterChain compactSecurity(
+      HttpSecurity http, JwtDecoder decoder, @Value("${arkaa.compact.manifest:}") String manifest) {
     return http.csrf(AbstractHttpConfigurer::disable)
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-        .authorizeHttpRequests(requests ->
+        .authorizeHttpRequests(requests -> {
+          requests.requestMatchers(HttpMethod.GET, "/api/v1/me").authenticated();
+          if (!manifest.isBlank()) {
             requests
-                .requestMatchers(HttpMethod.GET, "/api/v1/me")
-                .authenticated()
-                .anyRequest()
-                .denyAll())
+                .requestMatchers(
+                    "/api/organisation/**", "/api/configuration/**", "/api/workflow/**")
+                .authenticated();
+          }
+          requests.anyRequest().denyAll();
+        })
         .oauth2ResourceServer(resource ->
             resource
                 .jwt(jwt -> jwt.decoder(decoder))
