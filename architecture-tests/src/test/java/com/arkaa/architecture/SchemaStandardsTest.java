@@ -28,6 +28,7 @@ class SchemaStandardsTest {
           "configuration_service",
           "document_service",
           "file_service",
+          "licence_service",
           "notification_service",
           "organisation_service",
           "practitioner_service",
