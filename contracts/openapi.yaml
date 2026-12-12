@@ -89,6 +89,135 @@ paths:
                 items: {type: string}
         '401': {$ref: '#/components/responses/SessionProblem'}
         '403': {$ref: '#/components/responses/SessionProblem'}
+  /api/configuration/v1/settings:
+    get:
+      summary: List effective settings for a module in key order
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/FacilityId'
+        - {in: query, name: module, required: true, schema: {type: string, pattern: '^[A-Z][A-Z0-9_-]{0,9}$'}}
+        - {in: query, name: cursor, schema: {type: string, maxLength: 100}}
+      responses:
+        '200':
+          description: A page of masked effective values and their source levels
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/EffectiveSetting'}
+                  nextCursor: {type: [string, 'null']}
+        '400': {$ref: '#/components/responses/SessionProblem'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/configuration/v1/settings/{key}:
+    get:
+      summary: Read the effective setting for the verified request scope
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/FacilityId'
+        - {in: path, name: key, required: true, schema: {type: string, maxLength: 100}}
+      responses:
+        '200':
+          description: Masked effective value and source level
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EffectiveSetting'}
+        '400': {$ref: '#/components/responses/SessionProblem'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SessionProblem'}
+  /api/configuration/v1/settings/{key}/overrides/{level}:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - $ref: '#/components/parameters/FacilityId'
+      - {in: path, name: key, required: true, schema: {type: string, maxLength: 100}}
+      - {in: path, name: level, required: true, schema: {type: string, enum: [TENANT, FACILITY, DEPARTMENT]}}
+    put:
+      summary: Set an override
+      parameters:
+        - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+        - {in: header, name: If-Match, required: true, schema: {type: string}, description: Quoted current version UUID or quoted none for the first change}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [value]
+              properties:
+                value: {}
+      responses:
+        '200':
+          description: Masked override version data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettingVersion'
+        '400': {$ref: '#/components/responses/SessionProblem'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SessionProblem'}
+        '409': {$ref: '#/components/responses/SessionProblem'}
+    delete:
+      summary: Clear an override
+      parameters:
+        - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+        - {in: header, name: If-Match, required: true, schema: {type: string}, description: Quoted current version UUID or quoted none for the first change}
+      responses:
+        '200':
+          description: Masked override version data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettingVersion'
+        '400': {$ref: '#/components/responses/SessionProblem'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SessionProblem'}
+        '409': {$ref: '#/components/responses/SessionProblem'}
+  /api/configuration/v1/settings/{key}/overrides/{level}/rollback:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - $ref: '#/components/parameters/FacilityId'
+      - {in: path, name: key, required: true, schema: {type: string, maxLength: 100}}
+      - {in: path, name: level, required: true, schema: {type: string, enum: [TENANT, FACILITY, DEPARTMENT]}}
+    post:
+      summary: Restore the prior override as a new version
+      parameters:
+        - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+        - {in: header, name: If-Match, required: true, schema: {type: string}, description: Quoted current version UUID or quoted none for the first change}
+      responses:
+        '200':
+          description: Masked override version data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettingVersion'
+        '400': {$ref: '#/components/responses/SessionProblem'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SessionProblem'}
+        '409': {$ref: '#/components/responses/SessionProblem'}
+  /api/configuration/v1/settings/{key}/overrides/{level}/versions:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - $ref: '#/components/parameters/FacilityId'
+      - {in: path, name: key, required: true, schema: {type: string, maxLength: 100}}
+      - {in: path, name: level, required: true, schema: {type: string, enum: [TENANT, FACILITY, DEPARTMENT]}}
+    get:
+      summary: List override versions for the selected scope
+      parameters:
+        - {in: query, name: before, schema: {type: string, format: date-time}}
+      responses:
+        '200':
+          description: Masked override version data
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/SettingVersion'}
+        '400': {$ref: '#/components/responses/SessionProblem'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/SessionProblem'}
   /api/configuration/v1/global-indicators:
     parameters:
       - $ref: '#/components/parameters/TenantId'
@@ -323,6 +452,23 @@ components:
       bearerFormat: JWT
       description: Keycloak access token signed by the configured issuer for this resource audience.
   schemas:
+    SettingVersion:
+      type: object
+      required: [id, effectiveFrom, value, cleared]
+      properties:
+        id: {type: string, format: uuid}
+        effectiveFrom: {type: string, format: date-time}
+        value: {}
+        cleared: {type: boolean}
+    EffectiveSetting:
+      type: object
+      required: [key, value, source, sensitive, requiresApproval]
+      properties:
+        key: {type: string}
+        value: {}
+        source: {type: string, enum: [DEPARTMENT, FACILITY, TENANT, PLATFORM]}
+        sensitive: {type: boolean}
+        requiresApproval: {type: boolean}
     IndicatorPage:
       type: object
       required: [items, nextCursor]

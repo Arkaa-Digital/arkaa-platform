@@ -175,3 +175,9 @@ tenant's proposed dependency set before saving. Configure the gateway's
 `arkaa.gateway.entitlement` service address and route-prefix mappings to enforce
 licences on module requests. A suspended licence is read-only for 30 days by
 default, and an expired licence is read-only.
+
+CORE-031 exposes effective settings and source levels by module or key. The
+override API derives its scope from the signed session and appends audited
+revisions for writes, clears and rollbacks. It rejects approval-required
+changes, masks sensitive values in responses and checks the revision before
+each write.
