@@ -3,6 +3,7 @@ package com.arkaa.workflow.adapter.out.persistence;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -87,6 +88,47 @@ public class ProcessWaitStore {
             parameters)
         == 1;
   }
+
+  @Transactional(readOnly = true)
+  public List<Wait> dueTimers(Scope scope, Instant now, int limit) {
+    return find(
+        " AND due_at <= :now ORDER BY due_at, id LIMIT :limit",
+        lookupParameters(scope, limit).addValue("now", timestamp(now)));
+  }
+
+  @Transactional(readOnly = true)
+  public List<Wait> matchingEvents(Scope scope, String event, UUID correlation, int limit) {
+    return find(
+        " AND event_type = :event AND correlation_id = :correlation ORDER BY id LIMIT :limit",
+        lookupParameters(scope, limit)
+            .addValue("event", Objects.requireNonNull(event))
+            .addValue("correlation", Objects.requireNonNull(correlation)));
+  }
+
+  private List<Wait> find(String filter, MapSqlParameterSource parameters) {
+    return jdbc.query(
+        """
+        SELECT run_id, id FROM workflow_service.process_wait
+        WHERE tenant_id = :tenant AND facility_id = :facility
+          AND resumed_at IS NULL AND deleted_at IS NULL
+        """
+            + filter,
+        parameters,
+        (row, index) ->
+            new Wait(row.getObject("run_id", UUID.class), row.getObject("id", UUID.class)));
+  }
+
+  private static MapSqlParameterSource lookupParameters(Scope scope, int limit) {
+    if (limit < 1 || limit > 100) {
+      throw new IllegalArgumentException("Limit must be between 1 and 100");
+    }
+    return new MapSqlParameterSource()
+        .addValue("tenant", scope.tenant())
+        .addValue("facility", scope.facility())
+        .addValue("limit", limit);
+  }
+
+  public record Wait(UUID run, UUID step) {}
 
   private static MapSqlParameterSource parameters(Scope scope, UUID run, UUID step) {
     return new MapSqlParameterSource()
