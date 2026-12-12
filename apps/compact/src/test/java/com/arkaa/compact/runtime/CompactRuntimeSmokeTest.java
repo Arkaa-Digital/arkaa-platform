@@ -44,17 +44,22 @@ class CompactRuntimeSmokeTest {
   static final PostgreSQLContainer DATABASE = new PostgreSQLContainer("postgres:17-alpine");
 
   @Test
-  void startsTheSelectedServiceAndRetainsTheSessionRoute(@TempDir Path directory) throws Exception {
+  void startsSelectedServicesForAProvisionedTenantAndSignedUser(@TempDir Path directory)
+      throws Exception {
     var source = new PGSimpleDataSource();
     source.setURL(DATABASE.getJdbcUrl());
     source.setUser(DATABASE.getUsername());
     source.setPassword(DATABASE.getPassword());
     ServiceMigrations.migrate(source, "configuration_service");
+    ServiceMigrations.migrate(source, "organisation_service");
     var sql = new JdbcTemplate(source);
     sql.execute("CREATE ROLE compact_config_fixture LOGIN PASSWORD 'fixture'");
     sql.execute("GRANT USAGE ON SCHEMA configuration_service TO compact_config_fixture");
     sql.execute(
         "GRANT SELECT ON ALL TABLES IN SCHEMA configuration_service TO compact_config_fixture");
+    sql.execute("CREATE ROLE compact_org_fixture LOGIN PASSWORD 'fixture'");
+    sql.execute("GRANT USAGE ON SCHEMA organisation_service TO compact_org_fixture");
+    sql.execute("GRANT SELECT ON ALL TABLES IN SCHEMA organisation_service TO compact_org_fixture");
 
     var manifest = directory.resolve("customer.yaml");
     Files.writeString(
@@ -63,11 +68,24 @@ class CompactRuntimeSmokeTest {
         profile: compact
         runtimes:
           - name: compact
-            modules: [CFG]
+            modules: [TEN, CFG]
         """);
     String tenant = "00000000-0000-4000-8000-000000000001";
     String user = UUID.randomUUID().toString();
     String facility = "0190a000-0000-7000-8000-000000000001";
+    sql.update(
+        """
+        INSERT INTO organisation_service.tenant_master
+          (id, code, legal_name, display_name, slug, tenant_type, country_code, currency_code,
+           default_timezone, plan_tier, deployment_profile, data_region, contract_start,
+           primary_contact, status, created_by, updated_by)
+        VALUES (?, 'FIXTURE', 'Fixture Organisation', 'Fixture Tenant', 'fixture', 'GROUP',
+                'IN', 'INR', 'Asia/Kolkata', 'GROWTH', 'COMPACT', 'in-west', DATE '2026-01-01',
+                '{}', 'ACTIVE', ?, ?)
+        """,
+        UUID.fromString(tenant),
+        UUID.fromString(user),
+        UUID.fromString(user));
     var signingKey = new RSAKeyGenerator(2048).keyID("fixture").generate();
     var issuerServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     String issuer = "http://127.0.0.1:" + issuerServer.getAddress().getPort();
@@ -93,6 +111,9 @@ class CompactRuntimeSmokeTest {
                     "--arkaa.compact.services.configuration.url=" + DATABASE.getJdbcUrl(),
                     "--arkaa.compact.services.configuration.username=compact_config_fixture",
                     "--arkaa.compact.services.configuration.password=fixture",
+                    "--arkaa.compact.services.organisation.url=" + DATABASE.getJdbcUrl(),
+                    "--arkaa.compact.services.organisation.username=compact_org_fixture",
+                    "--arkaa.compact.services.organisation.password=fixture",
                     "--spring.security.oauth2.resourceserver.jwt.issuer-uri=" + issuer)) {
       var now = Clock.systemUTC().instant();
       var jwt =
@@ -110,13 +131,18 @@ class CompactRuntimeSmokeTest {
                   .claim("typ", "Bearer")
                   .claim("tenant_id", tenant)
                   .claim("facility_id", facility)
-                  .claim("permissions", Map.of("MDM.MASTER.VIEW", "TENANT"))
+                  .claim(
+                      "permissions",
+                      Map.of("MDM.MASTER.VIEW", "TENANT", "TEN.PROFILE.EDIT", "TENANT"))
                   .build());
       jwt.sign(new RSASSASigner(signingKey));
       String root =
           "http://127.0.0.1:" + ((ServletWebServerApplicationContext) app).getWebServer().getPort();
       String session = jwt.serialize();
       assertEquals(200, get(client, root + "/api/v1/me", session, tenant, facility).statusCode());
+      var profile = get(client, root + "/api/organisation/v1/profile", session, tenant, facility);
+      assertEquals(200, profile.statusCode(), profile.body());
+      assertTrue(profile.body().contains("Fixture Tenant"));
       var settings =
           get(
               client,
