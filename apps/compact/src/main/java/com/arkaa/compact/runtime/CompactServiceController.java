@@ -19,13 +19,14 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @ConditionalOnProperty("arkaa.compact.manifest")
-class CompactServiceController {
+public class CompactServiceController {
   private static final int MAX_BODY = 2 * 1024 * 1024;
   private static final List<String> REQUEST_HEADERS =
       List.of(
           "Authorization",
           "X-Tenant-Id",
           "X-Facility-Id",
+          "X-Facility-Token",
           "X-Correlation-Id",
           "Idempotency-Key",
           "If-Match",
@@ -44,7 +45,15 @@ class CompactServiceController {
     this.runtime = runtime;
   }
 
-  @RequestMapping("/api/{module:organisation|configuration|workflow}/**")
+  public boolean servesIdentity() {
+    return runtime.port("auth") >= 0;
+  }
+
+  public ResponseEntity<byte[]> identitySession(HttpServletRequest request) {
+    return route("auth", request);
+  }
+
+  @RequestMapping("/api/{module:auth|organisation|configuration|workflow}/**")
   ResponseEntity<byte[]> route(@PathVariable String module, HttpServletRequest request) {
     int port = runtime.port(module);
     if (port < 0) {

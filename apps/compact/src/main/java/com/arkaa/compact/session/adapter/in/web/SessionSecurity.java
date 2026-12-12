@@ -33,7 +33,10 @@ class SessionSecurity {
           if (!manifest.isBlank()) {
             requests
                 .requestMatchers(
-                    "/api/organisation/**", "/api/configuration/**", "/api/workflow/**")
+                    "/api/auth/**",
+                    "/api/organisation/**",
+                    "/api/configuration/**",
+                    "/api/workflow/**")
                 .authenticated();
           }
           requests.anyRequest().denyAll();

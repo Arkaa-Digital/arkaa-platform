@@ -123,7 +123,8 @@ class CompactRuntimeSmokeTest {
                     "--arkaa.compact.services.auth.username=compact_auth_fixture",
                     "--arkaa.compact.services.auth.password=fixture",
                     "--arkaa.auth.facility-key="
-                        + java.util.Base64.getEncoder().encodeToString(signingKey.getModulus().decode()),
+                        + java.util.Base64.getEncoder()
+                            .encodeToString(signingKey.getModulus().decode()),
                     "--spring.security.oauth2.resourceserver.jwt.issuer-uri=" + issuer)) {
       var now = Clock.systemUTC().instant();
       var jwt =

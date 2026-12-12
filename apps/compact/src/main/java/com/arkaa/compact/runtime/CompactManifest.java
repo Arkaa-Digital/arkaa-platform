@@ -12,6 +12,7 @@ record CompactManifest(Set<Service> services) {
   private static final YAMLMapper YAML = new YAMLMapper();
 
   enum Service {
+    AUTH,
     ORGANISATION,
     CONFIGURATION,
     WORKFLOW
@@ -46,7 +47,8 @@ record CompactManifest(Set<Service> services) {
         case "TEN" -> selected.add(Service.ORGANISATION);
         case "CFG", "NUM", "MDM" -> selected.add(Service.CONFIGURATION);
         case "HUB" -> selected.add(Service.WORKFLOW);
-        case "IAM", "PAT" -> {}
+        case "IAM" -> selected.add(Service.AUTH);
+        case "PAT" -> {}
         default -> throw new IllegalArgumentException("Unknown compact runtime module");
       }
     }

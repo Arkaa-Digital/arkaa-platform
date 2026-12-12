@@ -1,5 +1,6 @@
 package com.arkaa.compact.runtime;
 
+import com.arkaa.auth.AuthApplication;
 import com.arkaa.configuration.ConfigurationApplication;
 import com.arkaa.organisation.OrganisationApplication;
 import com.arkaa.workflow.WorkflowApplication;
@@ -7,13 +8,17 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.core.env.Environment;
+import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.EnumerablePropertySource;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.StandardEnvironment;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -22,7 +27,7 @@ public final class CompactRuntime implements AutoCloseable {
   private final EnumMap<CompactManifest.Service, ServletWebServerApplicationContext> running =
       new EnumMap<>(CompactManifest.Service.class);
 
-  CompactRuntime(Environment environment) throws IOException {
+  CompactRuntime(ConfigurableEnvironment environment) throws IOException {
     var manifest =
         CompactManifest.read(Path.of(environment.getRequiredProperty("arkaa.compact.manifest")));
     try {
@@ -38,6 +43,7 @@ public final class CompactRuntime implements AutoCloseable {
   int port(String module) {
     var service =
         switch (module) {
+          case "auth" -> CompactManifest.Service.AUTH;
           case "organisation" -> CompactManifest.Service.ORGANISATION;
           case "configuration" -> CompactManifest.Service.CONFIGURATION;
           case "workflow" -> CompactManifest.Service.WORKFLOW;
@@ -49,9 +55,10 @@ public final class CompactRuntime implements AutoCloseable {
   }
 
   private static ServletWebServerApplicationContext start(
-      CompactManifest.Service service, Environment environment) {
+      CompactManifest.Service service, ConfigurableEnvironment environment) {
     Class<?> application =
         switch (service) {
+          case AUTH -> AuthApplication.class;
           case ORGANISATION -> OrganisationApplication.class;
           case CONFIGURATION -> ConfigurationApplication.class;
           case WORKFLOW -> WorkflowApplication.class;
@@ -80,10 +87,27 @@ public final class CompactRuntime implements AutoCloseable {
       options.add("--arkaa.events.schema=organisation_service");
       options.add("--arkaa.events.topic=organisation.events");
     }
-    return (ServletWebServerApplicationContext)
-        new SpringApplicationBuilder(application)
-            .registerShutdownHook(false)
-            .run(options.toArray(String[]::new));
+    var builder = new SpringApplicationBuilder(application).registerShutdownHook(false);
+    if (service == CompactManifest.Service.AUTH) {
+      builder.environment(authEnvironment(environment));
+    }
+    return (ServletWebServerApplicationContext) builder.run(options.toArray(String[]::new));
+  }
+
+  private static ConfigurableEnvironment authEnvironment(ConfigurableEnvironment parent) {
+    var configuration = new LinkedHashMap<String, Object>();
+    for (var source : parent.getPropertySources()) {
+      if (source instanceof EnumerablePropertySource<?> enumerable) {
+        for (String name : enumerable.getPropertyNames()) {
+          if (name.startsWith("arkaa.auth.")) {
+            configuration.putIfAbsent(name, parent.getRequiredProperty(name));
+          }
+        }
+      }
+    }
+    var child = new StandardEnvironment();
+    child.getPropertySources().addFirst(new MapPropertySource("compactAuth", configuration));
+    return child;
   }
 
   @Override
