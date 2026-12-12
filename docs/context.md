@@ -165,3 +165,10 @@ X-Facility-Token with X-Tenant-Id, X-Facility-Id and the same bearer on
 GET /api/auth/v1/me/permissions. Build menus from that result and licences.
 Repeat selection after bearer refresh or five minutes, whichever comes first.
 The web shell must adopt this sequence separately.
+
+CORE-008 resolves module access and flags from the verified tenant on
+`GET /api/v1/entitlements/{moduleCode}`. Operator licence changes validate the
+tenant's proposed dependency set before saving. Configure the gateway's
+`arkaa.gateway.entitlement` service address and route-prefix mappings to enforce
+licences on module requests. A suspended licence is read-only for 30 days by
+default, and an expired licence is read-only.
