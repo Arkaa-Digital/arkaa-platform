@@ -4,11 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.arkaa.auth.adapter.out.persistence.PermissionAccounts;
 import com.arkaa.platform.persistence.ServiceMigrations;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
 import org.springframework.dao.DataAccessException;
@@ -25,6 +28,7 @@ class SchemaStandardsTest {
   private static final List<String> SCHEMAS =
       List.of(
           "audit_service",
+          "auth_service",
           "configuration_service",
           "document_service",
           "file_service",
@@ -65,6 +69,7 @@ class SchemaStandardsTest {
           () -> schema + " has schema violations: " + violations(jdbc, schema));
     }
     jdbc.execute(provisioning);
+    verifyIdentityScope(jdbc);
     for (String schema : SCHEMAS) {
       String app = schema + "_app";
       assertEquals(
@@ -172,6 +177,103 @@ class SchemaStandardsTest {
     assertThrows(
         DataAccessException.class,
         () -> jdbc.update("update configuration_service.global_indicator set created_at = now()"));
+  }
+
+  private static void verifyIdentityScope(JdbcTemplate admin) {
+    var tenant = new UUID(0, 100);
+    var subject = new UUID(0, 101);
+    var user = new UUID(0, 102);
+    var role = new UUID(0, 103);
+    var permission = new UUID(0, 104);
+    var facility = new UUID(0, 105);
+    admin.update(
+        """
+        INSERT INTO auth_service.user_master (id, tenant_id, identity_subject, enabled, created_by, updated_by)
+        VALUES (?, ?, ?, true, ?, ?)
+        """,
+        user,
+        tenant,
+        subject,
+        subject,
+        subject);
+    admin.update(
+        """
+        INSERT INTO auth_service.role_master (id, tenant_id, code, created_by, updated_by)
+        VALUES (?, ?, 'DEMO', ?, ?)
+        """,
+        role,
+        tenant,
+        subject,
+        subject);
+    admin.update(
+        """
+        INSERT INTO auth_service.permission_master (id, tenant_id, code, created_by, updated_by)
+        VALUES (?, ?, 'TEN.ORG.VIEW', ?, ?)
+        """,
+        permission,
+        tenant,
+        subject,
+        subject);
+    admin.update(
+        """
+        INSERT INTO auth_service.role_permission_map
+            (id, tenant_id, role_id, permission_id, created_by, updated_by)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        new UUID(0, 106),
+        tenant,
+        role,
+        permission,
+        subject,
+        subject);
+    admin.update(
+        """
+        INSERT INTO auth_service.user_role_map
+            (id, tenant_id, facility_id, user_id, role_id, created_by, updated_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        new UUID(0, 107),
+        tenant,
+        facility,
+        user,
+        role,
+        subject,
+        subject);
+    var app = new PGSimpleDataSource();
+    app.setURL(DATABASE.getJdbcUrl());
+    app.setUser(DATABASE.getUsername());
+    app.setPassword(DATABASE.getPassword());
+    app.setOptions("-c role=auth_service_app");
+    var accounts = new PermissionAccounts(app);
+    assertEquals(List.of(facility), accounts.assigned(tenant, subject));
+    assertTrue(accounts.assigned(tenant, user).isEmpty());
+    assertTrue(accounts.assigned(new UUID(0, 108), subject).isEmpty());
+    admin.update("UPDATE auth_service.user_role_map SET active=false WHERE tenant_id=?", tenant);
+    assertTrue(accounts.assigned(tenant, subject).isEmpty());
+    assertTrue(accounts.find(tenant, facility, subject).isEmpty());
+    admin.update("UPDATE auth_service.user_role_map SET active=true WHERE tenant_id=?", tenant);
+    assertEquals(
+        Set.of("TEN.ORG.VIEW"),
+        accounts.find(tenant, facility, subject).orElseThrow().grants().getFirst().permissions());
+    assertTrue(accounts.find(new UUID(0, 108), facility, subject).isEmpty());
+    assertTrue(accounts.find(tenant, new UUID(0, 109), subject).isEmpty());
+    assertEquals(List.of(subject), accounts.activeSubjects(tenant, new UUID(0, 0), 50));
+    assertTrue(accounts.activeSubjects(tenant, subject, 50).isEmpty());
+    accounts.disable(new UUID(0, 108), subject, subject);
+    assertTrue(accounts.find(tenant, facility, subject).isPresent());
+    accounts.disable(tenant, subject, subject);
+    accounts.disable(tenant, subject, subject);
+    assertTrue(accounts.assigned(tenant, subject).isEmpty());
+    assertEquals(
+        1L,
+        admin.queryForObject(
+            """
+            SELECT version FROM auth_service.user_master WHERE tenant_id = ? AND id = ?
+            """,
+            Long.class,
+            tenant,
+            user));
+    assertTrue(accounts.find(tenant, facility, subject).isEmpty());
   }
 
   private static List<String> violations(JdbcTemplate jdbc, String schema) {
