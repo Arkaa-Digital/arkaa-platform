@@ -3,6 +3,7 @@ package com.arkaa.auth.adapter.out.persistence;
 import com.arkaa.auth.application.EffectivePermissions.Account;
 import com.arkaa.auth.application.EffectivePermissions.AccountLookup;
 import com.arkaa.auth.application.EffectivePermissions.Grant;
+import com.arkaa.auth.application.FacilityAssignments;
 import com.arkaa.kernel.domain.UuidV7;
 import java.util.List;
 import java.util.Objects;
@@ -14,7 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-public final class PermissionAccounts implements AccountLookup {
+public final class PermissionAccounts implements AccountLookup, FacilityAssignments {
   private static final int MAX_PERMISSIONS = 10_000;
   private static final String ACCESS =
       """
@@ -60,6 +61,27 @@ public final class PermissionAccounts implements AccountLookup {
           }
           return Optional.of(
               new Account(true, List.of(new Grant(facility, true, Set.copyOf(codes)))));
+        }));
+  }
+
+  @Override
+  public List<UUID> assigned(UUID tenant, UUID subject) {
+    return Objects.requireNonNull(
+        read.execute(status -> {
+          tenantScope(tenant);
+          return jdbc.query(
+              """
+              SELECT DISTINCT a.facility_id FROM auth_service.user_master u
+              JOIN auth_service.user_role_map a ON a.tenant_id = u.tenant_id AND a.user_id = u.id
+              JOIN auth_service.role_master r ON r.tenant_id = a.tenant_id AND r.id = a.role_id
+              WHERE u.tenant_id = ? AND u.identity_subject = ?
+                AND u.enabled AND a.active AND r.active
+                AND u.deleted_at IS NULL AND a.deleted_at IS NULL AND r.deleted_at IS NULL
+              ORDER BY a.facility_id
+              """,
+              (row, index) -> row.getObject(1, UUID.class),
+              tenant,
+              subject);
         }));
   }
 

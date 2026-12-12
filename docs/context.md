@@ -149,11 +149,19 @@ document number, hospital and issue time for an exact opaque code. Clinical fiel
 and the stored file stay behind authenticated access. The gateway limits requests
 to the public route.
 
-CORE-007 work in progress adds tenant-scoped identity and role tables and
-`GET /api/auth/v1/me/permissions` for the facility in the signed session. The
-identity service checks account status upstream on each permission request and
-reconciles local active accounts every five minutes by default. Changes retain
-the account and audit history. Configure the identity realms, audit actor and
-module manifest paths under `arkaa.auth.identity`. Manifests populate the
-permission catalogue without granting roles. The shell's session bootstrap
-and facility selection still need a production integration.
+CORE-007 serves production sessions from auth. Route GET /api/v1/me to auth
+and keep compact's synthetic lookup for preview. Use the configured issuer
+and audience, tenant realms, audit actor and module manifests under
+`arkaa.auth.identity`. Apply auth_service migrations before startup. Set
+`arkaa.auth.facility-key` to a dedicated base64-encoded random secret of at
+least 32 bytes shared by auth replicas. Active local accounts are reconciled
+every five minutes by default. Each request checks upstream status live.
+
+Bootstrap returns active assigned facilities and no menu permissions. Facility
+labels currently use IDs. The bearer may supply name, tenant_name and
+licensed_modules. Clear menus on selection or token change. POST a facilityId
+to /api/auth/v1/me/facility and use the returned facilityToken as
+X-Facility-Token with X-Tenant-Id, X-Facility-Id and the same bearer on
+GET /api/auth/v1/me/permissions. Build menus from that result and licences.
+Repeat selection after bearer refresh or five minutes, whichever comes first.
+The web shell must adopt this sequence separately.

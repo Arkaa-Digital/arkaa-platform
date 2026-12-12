@@ -244,6 +244,13 @@ class SchemaStandardsTest {
     app.setPassword(DATABASE.getPassword());
     app.setOptions("-c role=auth_service_app");
     var accounts = new PermissionAccounts(app);
+    assertEquals(List.of(facility), accounts.assigned(tenant, subject));
+    assertTrue(accounts.assigned(tenant, user).isEmpty());
+    assertTrue(accounts.assigned(new UUID(0, 108), subject).isEmpty());
+    admin.update("UPDATE auth_service.user_role_map SET active=false WHERE tenant_id=?", tenant);
+    assertTrue(accounts.assigned(tenant, subject).isEmpty());
+    assertTrue(accounts.find(tenant, facility, subject).isEmpty());
+    admin.update("UPDATE auth_service.user_role_map SET active=true WHERE tenant_id=?", tenant);
     assertEquals(
         Set.of("TEN.ORG.VIEW"),
         accounts.find(tenant, facility, subject).orElseThrow().grants().getFirst().permissions());
@@ -255,6 +262,7 @@ class SchemaStandardsTest {
     assertTrue(accounts.find(tenant, facility, subject).isPresent());
     accounts.disable(tenant, subject, subject);
     accounts.disable(tenant, subject, subject);
+    assertTrue(accounts.assigned(tenant, subject).isEmpty());
     assertEquals(
         1L,
         admin.queryForObject(

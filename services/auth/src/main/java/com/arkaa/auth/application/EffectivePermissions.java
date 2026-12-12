@@ -33,7 +33,7 @@ public final class EffectivePermissions {
         .filter(permissions -> identityEnabled(tenant, user));
   }
 
-  private boolean identityEnabled(UUID tenant, UUID user) {
+  public boolean identityEnabled(UUID tenant, UUID user) {
     try {
       return identities.enabled(tenant, user);
     } catch (IdentityUnavailable ex) {

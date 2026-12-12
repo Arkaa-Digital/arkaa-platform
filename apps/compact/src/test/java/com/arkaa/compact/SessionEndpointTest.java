@@ -45,7 +45,7 @@ class SessionEndpointTest {
         .andExpect(jsonPath("$.user.displayName").value("Demo Administrator"))
         .andExpect(jsonPath("$.tenant.id").value(TENANT))
         .andExpect(jsonPath("$.facilities[0].name").value("Demo Hospital"))
-        .andExpect(jsonPath("$.permissions[0]").value("TEN.ORG.VIEW"))
+        .andExpect(jsonPath("$.permissions").isEmpty())
         .andExpect(jsonPath("$.licensedModules[0]").value("TEN"));
   }
 

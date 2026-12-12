@@ -6,7 +6,6 @@ import com.arkaa.auth.adapter.out.identity.IdentityDirectory;
 import com.arkaa.auth.adapter.out.identity.ReconciliationJob;
 import com.arkaa.auth.adapter.out.persistence.PermissionAccounts;
 import com.arkaa.auth.application.EffectivePermissions;
-import com.arkaa.platform.security.ResourceServerConfiguration;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.file.Files;
@@ -24,13 +23,11 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.web.client.RestClient;
 
 @SpringBootApplication
-@Import(ResourceServerConfiguration.class)
 @EnableConfigurationProperties(AuthApplication.DirectorySettings.class)
 @EnableScheduling
 public class AuthApplication {
