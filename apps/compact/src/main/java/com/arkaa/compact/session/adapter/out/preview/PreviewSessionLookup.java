@@ -32,7 +32,7 @@ final class PreviewSessionLookup implements SessionLookup {
             new User(user, "Demo Administrator"),
             new NamedId(tenant, "Demo Tenant"),
             List.of(FACILITY),
-            List.of(),
+            List.of("TEN.ORG.VIEW", "IAM.USER.VIEW", "CFG.SETTING.VIEW", "MDM.MASTER.VIEW"),
             List.of("TEN", "IAM", "CFG", "MDM")));
   }
 }

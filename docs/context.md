@@ -150,12 +150,15 @@ and the stored file stay behind authenticated access. The gateway limits request
 to the public route.
 
 CORE-007 serves production sessions from auth. Route GET /api/v1/me to auth
-and keep compact's synthetic lookup for preview. Use the configured issuer
+and keep compact's synthetic lookup for preview. Its fixed demo menu permissions
+remain until the shell supports selection. Use the configured issuer
 and audience, tenant realms, audit actor and module manifests under
 `arkaa.auth.identity`. Apply auth_service migrations before startup. Set
 `arkaa.auth.facility-key` to a dedicated base64-encoded random secret of at
 least 32 bytes shared by auth replicas. Active local accounts are reconciled
 every five minutes by default. Each request checks upstream status live.
+Re-enabling an upstream identity does not restore local access. The local
+account must be re-enabled separately.
 
 Bootstrap returns active assigned facilities and no menu permissions. Facility
 labels currently use IDs. The bearer may supply name, tenant_name and
