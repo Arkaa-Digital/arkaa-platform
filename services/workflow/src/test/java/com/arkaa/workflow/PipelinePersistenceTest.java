@@ -1,6 +1,7 @@
 package com.arkaa.workflow;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -11,11 +12,13 @@ import com.arkaa.platform.persistence.ServiceMigrations;
 import com.arkaa.workflow.adapter.in.web.PipelineController;
 import com.arkaa.workflow.adapter.out.persistence.ConnectorAllowList;
 import com.arkaa.workflow.adapter.out.persistence.PipelineStore;
+import com.arkaa.workflow.adapter.out.persistence.TaskDecisionStore;
 import com.arkaa.workflow.adapter.out.persistence.TaskInboxStore;
 import com.arkaa.workflow.application.PipelineAdministration;
 import com.arkaa.workflow.application.PipelineDefinition;
 import com.arkaa.workflow.application.PipelineRepository;
 import com.arkaa.workflow.application.TaskInbox;
+import com.arkaa.workflow.domain.TaskOutcome;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -105,6 +108,49 @@ class PipelinePersistenceTest {
               .toList());
       var unknownRole = new TaskInbox.Scope(tenant, facility, ACTOR, Set.of());
       assertTrue(inbox.list(unknownRole, TaskInbox.Assignment.ROLE, null, 10).items().isEmpty());
+      connection.rollback();
+    }
+  }
+
+  @Test
+  void taskDecisionRequiresTheScopedAssigneeAndRecordsOnlyOneOutcome() throws Exception {
+    var admin = new JdbcTemplate(SOURCE);
+    var tenant = UUID.randomUUID();
+    var facility = UUID.randomUUID();
+    var approver = UUID.randomUUID();
+    var task = UUID.randomUUID();
+    admin.update(
+        """
+        INSERT INTO workflow_service.human_task
+          (id, tenant_id, facility_id, kind, assignee_role, requester_id, due_at, created_by, updated_by)
+        VALUES (?, ?, ?, 'APPROVAL', 'BILLING_MANAGER', ?, now(), ?, ?)
+        """,
+        task, tenant, facility, ACTOR, ACTOR, ACTOR);
+    var rejection = new TaskOutcome(TaskOutcome.Kind.APPROVAL, TaskOutcome.Decision.REJECT, "Over the limit");
+    var approval = new TaskOutcome(TaskOutcome.Kind.APPROVAL, TaskOutcome.Decision.APPROVE, null);
+    admin.execute("grant select, update on workflow_service.human_task to workflow_runtime");
+    try (var connection = SOURCE.getConnection()) {
+      connection.setAutoCommit(false);
+      var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+      setTenant(jdbc, tenant);
+      var decisions = new TaskDecisionStore(new NamedParameterJdbcTemplate(jdbc));
+      var grants = Set.of("BILLING_MANAGER");
+      assertFalse(decisions.decide(
+          new TaskInbox.Scope(tenant, facility, ACTOR, grants), task, approval));
+      assertFalse(decisions.decide(
+          new TaskInbox.Scope(tenant, UUID.randomUUID(), approver, grants), task, approval));
+      assertFalse(decisions.decide(
+          new TaskInbox.Scope(tenant, facility, approver, Set.of()), task, approval));
+      var scope = new TaskInbox.Scope(tenant, facility, approver, grants);
+      assertTrue(decisions.decide(scope, task, rejection));
+      assertFalse(decisions.decide(scope, task, approval));
+      var recorded = jdbc.queryForMap(
+          "select decision, decided_by, decision_comment, version from workflow_service.human_task where id = ?",
+          task);
+      assertEquals("REJECT", recorded.get("decision"));
+      assertEquals(approver, recorded.get("decided_by"));
+      assertEquals("Over the limit", recorded.get("decision_comment"));
+      assertEquals(1L, recorded.get("version"));
       connection.rollback();
     }
   }
