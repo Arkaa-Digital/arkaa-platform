@@ -131,6 +131,14 @@ class PipelinePersistenceTest {
         ACTOR,
         ACTOR,
         ACTOR);
+    var directApproval = UUID.randomUUID();
+    admin.update(
+        """
+        INSERT INTO workflow_service.human_task
+          (id, tenant_id, facility_id, kind, assignee_user, requester_id, due_at, created_by, updated_by)
+        VALUES (?, ?, ?, 'APPROVAL', ?, ?, now(), ?, ?)
+        """,
+        directApproval, tenant, facility, approver, ACTOR, ACTOR, ACTOR);
     var rejection =
         new TaskOutcome(TaskOutcome.Kind.APPROVAL, TaskOutcome.Decision.REJECT, "Over the limit");
     var approval = new TaskOutcome(TaskOutcome.Kind.APPROVAL, TaskOutcome.Decision.APPROVE, null);
@@ -149,7 +157,10 @@ class PipelinePersistenceTest {
       assertFalse(
           decisions.decide(
               new TaskInbox.Scope(tenant, facility, approver, Set.of()), task, approval));
+      assertFalse(decisions.decide(
+          new TaskInbox.Scope(tenant, facility, approver, Set.of()), directApproval, approval));
       var scope = new TaskInbox.Scope(tenant, facility, approver, grants);
+      assertTrue(decisions.decide(scope, directApproval, approval));
       assertTrue(decisions.decide(scope, task, rejection));
       assertFalse(decisions.decide(scope, task, approval));
       var recorded =
