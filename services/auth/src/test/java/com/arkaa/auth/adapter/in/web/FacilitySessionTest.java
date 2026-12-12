@@ -19,6 +19,7 @@ class FacilitySessionTest {
   private final UUID user = UUID.randomUUID();
   private final UUID facility = UUID.randomUUID();
   private boolean enabled = true;
+  private boolean assigned = true;
   private final EffectivePermissions access =
       new EffectivePermissions(
           (t, f, u) ->
@@ -33,6 +34,10 @@ class FacilitySessionTest {
       new EffectivePermissionController(
           access,
           (t, u) -> tenant.equals(t) && user.equals(u) ? List.of(facility) : List.of(),
+          (t, f, u) ->
+              tenant.equals(t) && facility.equals(f) && user.equals(u) && assigned
+                  ? List.of("discount-reviewer")
+                  : List.of(),
           new FacilityTokens(
               java.util.Base64.getEncoder()
                   .encodeToString(
@@ -107,5 +112,24 @@ class FacilitySessionTest {
     assertEquals(403, api.current(jwt, tenant, UUID.randomUUID(), token).getStatusCode().value());
     enabled = false;
     assertEquals(403, api.current(jwt, tenant, facility, token).getStatusCode().value());
+  }
+
+  @Test
+  void roleLookupRequiresCurrentIdentityAndTheSignedFacility() {
+    var jwt = bearer();
+    var response = api.select(jwt, new EffectivePermissionController.Selection(facility));
+    var token = (String) ((Map<?, ?>) response.getBody()).get("facilityToken");
+
+    assertEquals(List.of("discount-reviewer"), api.roles(jwt, tenant, facility, token).getBody());
+    assertEquals(403, api.roles(jwt, tenant, facility, null).getStatusCode().value());
+    assertEquals(403, api.roles(jwt, UUID.randomUUID(), facility, token).getStatusCode().value());
+    assertEquals(403, api.roles(jwt, tenant, UUID.randomUUID(), token).getStatusCode().value());
+    assertEquals(403, api.roles(bearer(), tenant, facility, token).getStatusCode().value());
+
+    assigned = false;
+    assertEquals(403, api.roles(jwt, tenant, facility, token).getStatusCode().value());
+    assigned = true;
+    enabled = false;
+    assertEquals(403, api.roles(jwt, tenant, facility, token).getStatusCode().value());
   }
 }
