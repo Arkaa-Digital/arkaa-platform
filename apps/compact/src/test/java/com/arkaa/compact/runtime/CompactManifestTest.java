@@ -10,7 +10,7 @@ class CompactManifestTest {
   @Test
   void activatesOnlySelectedAvailableServices() {
     assertEquals(
-        Set.of(CompactManifest.Service.ORGANISATION, CompactManifest.Service.CONFIGURATION),
+        Set.of(CompactManifest.Service.AUTH, CompactManifest.Service.ORGANISATION, CompactManifest.Service.CONFIGURATION),
         CompactManifest.parse(
                 """
                 profile: compact
