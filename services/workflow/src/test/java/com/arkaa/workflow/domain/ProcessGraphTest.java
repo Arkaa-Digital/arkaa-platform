@@ -30,35 +30,50 @@ class ProcessGraphTest {
   @Test
   void compensatesOnlyCompletedStepsInReverseCompletionOrder() {
     var graph = graph();
-    assertEquals(List.of("withdraw-notice", "cancel-approval"),
+    assertEquals(
+        List.of("withdraw-notice", "cancel-approval"),
         graph.compensations(List.of("condition", "approval", "notify")));
     assertEquals(List.of("cancel-approval"), graph.compensations(List.of("approval")));
-    assertThrows(IllegalArgumentException.class, () -> graph.compensations(List.of("approval", "approval")));
+    assertThrows(
+        IllegalArgumentException.class, () -> graph.compensations(List.of("approval", "approval")));
   }
 
   @Test
   void refusesDefinitionShapesThatCannotFinish() {
-    assertThrows(IllegalArgumentException.class,
+    assertThrows(
+        IllegalArgumentException.class,
         () -> new ProcessGraph("a", Map.of("a", new Step(NOTIFY, List.of("missing"), null))));
-    assertThrows(IllegalArgumentException.class,
+    assertThrows(
+        IllegalArgumentException.class,
         () -> new ProcessGraph("a", Map.of("a", new Step(NOTIFY, List.of("a"), null))));
-    assertThrows(IllegalArgumentException.class,
+    assertThrows(
+        IllegalArgumentException.class,
         () -> new ProcessGraph("absent", Map.of("end", new Step(END, List.of(), null))));
-    assertThrows(IllegalArgumentException.class,
-        () -> new ProcessGraph("a", Map.of("a", new Step(END, List.of(), null),
-                                          "unreachable", new Step(END, List.of(), null))));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new ProcessGraph(
+                "a",
+                Map.of(
+                    "a",
+                    new Step(END, List.of(), null),
+                    "unreachable",
+                    new Step(END, List.of(), null))));
     assertThrows(IllegalArgumentException.class, () -> new Step(CONDITION, List.of("end"), null));
-    assertThrows(IllegalArgumentException.class, () -> new Step(PARALLEL, List.of("end", "end"), null));
+    assertThrows(
+        IllegalArgumentException.class, () -> new Step(PARALLEL, List.of("end", "end"), null));
     assertThrows(IllegalArgumentException.class, () -> new Step(END, List.of("a"), null));
     assertThrows(IllegalArgumentException.class, () -> new Step(NOTIFY, List.of(), null));
   }
 
   private static ProcessGraph graph() {
-    return new ProcessGraph("condition", Map.of(
-        "condition", new Step(CONDITION, List.of("fork", "end"), null),
-        "fork", new Step(PARALLEL, List.of("approval", "notify"), null),
-        "approval", new Step(APPROVAL, List.of("end"), "cancel-approval"),
-        "notify", new Step(NOTIFY, List.of("end"), "withdraw-notice"),
-        "end", new Step(END, List.of(), null)));
+    return new ProcessGraph(
+        "condition",
+        Map.of(
+            "condition", new Step(CONDITION, List.of("fork", "end"), null),
+            "fork", new Step(PARALLEL, List.of("approval", "notify"), null),
+            "approval", new Step(APPROVAL, List.of("end"), "cancel-approval"),
+            "notify", new Step(NOTIFY, List.of("end"), "withdraw-notice"),
+            "end", new Step(END, List.of(), null)));
   }
 }
