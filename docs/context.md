@@ -157,6 +157,12 @@ document number, hospital and issue time for an exact opaque code. Clinical fiel
 and the stored file stay behind authenticated access. The gateway limits requests
 to the public route.
 
+CORE-017 work in progress stores facility-scoped human tasks and lists open
+user or role assignments with a stable due-time cursor. A task decision is
+recorded once by an eligible assignee; requesters cannot decide their own
+approvals. The auth service reads active role grants for the signed facility.
+The inbox and the process runtime still need integration.
+
 CORE-007 serves production sessions from auth. Route GET /api/v1/me to auth
 and keep compact's synthetic lookup for preview. Its fixed demo menu permissions
 remain until the shell supports selection. Use the configured issuer
