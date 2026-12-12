@@ -16,10 +16,10 @@ import com.arkaa.workflow.adapter.out.persistence.ProcessWaitStore;
 import com.arkaa.workflow.adapter.out.persistence.TaskCreationStore;
 import com.arkaa.workflow.adapter.out.persistence.TaskDecisionStore;
 import com.arkaa.workflow.adapter.out.persistence.TaskInboxStore;
+import com.arkaa.workflow.application.FacilityTaskRoles;
 import com.arkaa.workflow.application.PipelineAdministration;
 import com.arkaa.workflow.application.PipelineDefinition;
 import com.arkaa.workflow.application.PipelineRepository;
-import com.arkaa.workflow.application.FacilityTaskRoles;
 import com.arkaa.workflow.application.TaskInbox;
 import com.arkaa.workflow.domain.TaskAssignment;
 import com.arkaa.workflow.domain.TaskOutcome;
@@ -444,16 +444,21 @@ class PipelinePersistenceTest {
       assertEquals(200, roleTasks.statusCode(), roleTasks.body());
       assertEquals(List.of(role.toString()), taskIds(roleTasks.body()));
       var combined = exchange(client, root, "GET", "viewer", "");
-      assertEquals(Set.of(direct.toString(), role.toString()), Set.copyOf(taskIds(combined.body())));
-      assertEquals(403, exchange(client, root + "?assignment=ROLE", "GET", "foreign", "").statusCode());
+      assertEquals(
+          Set.of(direct.toString(), role.toString()), Set.copyOf(taskIds(combined.body())));
+      assertEquals(
+          403, exchange(client, root + "?assignment=ROLE", "GET", "foreign", "").statusCode());
       assertEquals(List.of(), taskIds(exchange(client, root, "GET", "foreign", "").body()));
-      assertEquals(400, exchange(client, root + "?cursor=invalid", "GET", "viewer", "").statusCode());
+      assertEquals(
+          400, exchange(client, root + "?cursor=invalid", "GET", "viewer", "").statusCode());
       assertEquals(400, exchange(client, root + "?limit=0", "GET", "viewer", "").statusCode());
     }
   }
 
   private static List<String> taskIds(String body) {
-    return JSON.readTree(body).path("items").valueStream()
+    return JSON.readTree(body)
+        .path("items")
+        .valueStream()
         .map(item -> item.path("id").asString())
         .toList();
   }
@@ -527,15 +532,15 @@ class PipelinePersistenceTest {
 
   private static org.springframework.context.ConfigurableApplicationContext startWorkflow() {
     return new SpringApplicationBuilder(WorkflowApplication.class, TestTokens.class)
-                .properties(
-                    "server.port=0",
-                    "spring.datasource.url=" + DATABASE.getJdbcUrl(),
-                    "spring.datasource.username=workflow_runtime",
-                    "spring.datasource.password=synthetic",
-                    "spring.main.lazy-initialization=true",
-                    "spring.security.oauth2.resourceserver.jwt.issuer-uri=http://127.0.0.1:1",
-                    "arkaa.security.audience=sample")
-                .run();
+        .properties(
+            "server.port=0",
+            "spring.datasource.url=" + DATABASE.getJdbcUrl(),
+            "spring.datasource.username=workflow_runtime",
+            "spring.datasource.password=synthetic",
+            "spring.main.lazy-initialization=true",
+            "spring.security.oauth2.resourceserver.jwt.issuer-uri=http://127.0.0.1:1",
+            "arkaa.security.audience=sample")
+        .run();
   }
 
   private static HttpResponse<String> exchange(

@@ -155,7 +155,9 @@ recorded once by an eligible assignee; requesters cannot decide their own
 approvals. The auth service reads active role grants for the signed facility.
 Timer and correlated event waits are persisted and can resume once. Process
 definitions validate condition branches, parallel successors and compensation
-order. The inbox and process runtime still need integration.
+order. The signed inbox endpoint serves direct assignments and only serves
+role assignments when a trusted directory confirms them. Directory wiring
+and process runtime integration remain pending.
 
 CORE-007 serves production sessions from auth. Route GET /api/v1/me to auth
 and keep compact's synthetic lookup for preview. Its fixed demo menu permissions
