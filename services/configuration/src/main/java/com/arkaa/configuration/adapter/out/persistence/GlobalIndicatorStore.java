@@ -55,9 +55,9 @@ public final class GlobalIndicatorStore implements GlobalIndicatorCatalog {
         jdbc.query(
             """
             SELECT d.detail_code, d.detail_value, coalesce(l.display_label, d.display_label), d.demo_only
-            FROM configurationservice.global_indicator g
-            JOIN configurationservice.global_indicator_detail d ON d.indicator_id = g.id
-            LEFT JOIN configurationservice.global_indicator_label l ON l.detail_id = d.id AND l.tenant_id = ?
+            FROM configuration_service.global_indicator g
+            JOIN configuration_service.global_indicator_detail d ON d.indicator_id = g.id
+            LEFT JOIN configuration_service.global_indicator_label l ON l.detail_id = d.id AND l.tenant_id = ?
             WHERE g.indicator_code = ? AND g.is_active AND g.deleted_at IS NULL
               AND d.is_active AND NOT d.is_deprecated AND d.deleted_at IS NULL
               AND (d.effective_from IS NULL OR d.effective_from <= ?)
@@ -80,7 +80,7 @@ public final class GlobalIndicatorStore implements GlobalIndicatorCatalog {
     return jdbc.query(
         """
         SELECT indicator_code, indicator_name, is_system_defined
-        FROM configurationservice.global_indicator
+        FROM configuration_service.global_indicator
         WHERE owner_module = ? AND is_active AND deleted_at IS NULL ORDER BY indicator_code
         """,
         (row, index) -> new Indicator(row.getString(1), row.getString(2), row.getBoolean(3)),
@@ -92,7 +92,7 @@ public final class GlobalIndicatorStore implements GlobalIndicatorCatalog {
     return Boolean.TRUE.equals(
         jdbc.queryForObject(
             """
-            SELECT EXISTS (SELECT 1 FROM configurationservice.global_indicator
+            SELECT EXISTS (SELECT 1 FROM configuration_service.global_indicator
                            WHERE indicator_code = ? AND is_active AND deleted_at IS NULL)
             """,
             Boolean.class,
@@ -109,11 +109,11 @@ public final class GlobalIndicatorStore implements GlobalIndicatorCatalog {
     int changed =
         jdbc.update(
             """
-            INSERT INTO configurationservice.global_indicator_label
+            INSERT INTO configuration_service.global_indicator_label
               (id, tenant_id, detail_id, display_label, created_by, updated_by)
             SELECT ?, ?, d.id, ?, ?, ?
-            FROM configurationservice.global_indicator_detail d
-            JOIN configurationservice.global_indicator g ON g.id = d.indicator_id
+            FROM configuration_service.global_indicator_detail d
+            JOIN configuration_service.global_indicator g ON g.id = d.indicator_id
             WHERE g.indicator_code = ? AND d.detail_code = ? AND g.tenant_override
               AND g.is_active AND g.deleted_at IS NULL AND d.is_active
               AND NOT d.is_deprecated AND d.deleted_at IS NULL AND (? OR NOT d.demo_only)
@@ -139,8 +139,8 @@ public final class GlobalIndicatorStore implements GlobalIndicatorCatalog {
     int deleted =
         jdbc.update(
             """
-            DELETE FROM configurationservice.global_indicator_label l
-            USING configurationservice.global_indicator_detail d, configurationservice.global_indicator g
+            DELETE FROM configuration_service.global_indicator_label l
+            USING configuration_service.global_indicator_detail d, configuration_service.global_indicator g
             WHERE l.tenant_id = ? AND l.detail_id = d.id AND d.indicator_id = g.id
               AND g.indicator_code = ? AND d.detail_code = ?
             """,
@@ -174,7 +174,7 @@ public final class GlobalIndicatorStore implements GlobalIndicatorCatalog {
   public boolean deprecate(String detailCode) {
     return jdbc.update(
             """
-            UPDATE configurationservice.global_indicator_detail
+            UPDATE configuration_service.global_indicator_detail
             SET is_deprecated = true, updated_by = ?, updated_at = now(), version = version + 1
             WHERE detail_code = ? AND NOT is_deprecated
             """,

@@ -36,7 +36,7 @@ public final class ConfigurationStore implements FieldSource {
         .query(
             """
             SELECT coalesce((
-                SELECT v.value FROM configurationservice.config_value v
+                SELECT v.value FROM configuration_service.config_value v
                 WHERE v.config_key = k.config_key
                   AND v.scope_level = ANY (k.scope_levels)
                   AND v.effective_from <= ?
@@ -47,7 +47,7 @@ public final class ConfigurationStore implements FieldSource {
                          v.effective_from DESC
                 LIMIT 1
             ), k.default_value)
-            FROM configurationservice.config_key_master k WHERE k.config_key = ?
+            FROM configuration_service.config_key_master k WHERE k.config_key = ?
             """,
             (row, index) -> json.readTree(row.getString(1)),
             at.atOffset(ZoneOffset.UTC),
@@ -63,7 +63,7 @@ public final class ConfigurationStore implements FieldSource {
     return jdbc.query(
         """
         SELECT field_key, data_type, validation, required_rule, options_indicator_code
-        FROM configurationservice.custom_field_master
+        FROM configuration_service.custom_field_master
         WHERE entity_type = ? AND is_active AND deleted_at IS NULL
         ORDER BY field_key
         """,

@@ -1,29 +1,33 @@
 CREATE TABLE global_indicator (
-    id uuid PRIMARY KEY,
-    tenant_id uuid CHECK (tenant_id IS NULL),
-    indicator_code varchar(20) NOT NULL UNIQUE,
-    indicator_name varchar(100) NOT NULL UNIQUE,
-    category varchar(20) NOT NULL CHECK (category IN ('CLINICAL', 'ADMINISTRATIVE', 'FINANCIAL', 'HR', 'SYSTEM')),
+    id uuid CONSTRAINT pk_global_indicator PRIMARY KEY,
+    tenant_id uuid NOT NULL CONSTRAINT ck_global_indicator__platform_tenant CHECK (tenant_id = '00000000-0000-0000-0000-000000000001'::uuid),
+    is_shared boolean NOT NULL,
+    indicator_code varchar(20) NOT NULL CONSTRAINT uk_global_indicator__indicator_code UNIQUE,
+    indicator_name varchar(100) NOT NULL CONSTRAINT uk_global_indicator__indicator_name UNIQUE,
+    category varchar(20) NOT NULL CONSTRAINT ck_global_indicator__category CHECK (category IN ('CLINICAL', 'ADMINISTRATIVE', 'FINANCIAL', 'HR', 'SYSTEM')),
     owner_module varchar(10) NOT NULL,
     country_code char(2),
     tenant_override boolean NOT NULL DEFAULT true,
     is_system_defined boolean NOT NULL DEFAULT true,
     is_active boolean NOT NULL DEFAULT true,
     sort_order integer NOT NULL,
+    facility_id uuid,
     created_at timestamptz NOT NULL DEFAULT now(),
     created_by uuid NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT now(),
     updated_by uuid NOT NULL,
-    version integer NOT NULL DEFAULT 0,
+    version bigint NOT NULL DEFAULT 0,
     deleted_at timestamptz,
-    deleted_by uuid
+    deleted_by uuid,
+    CONSTRAINT ck_global_indicator__deleted_consistency CHECK ((deleted_at IS NULL) = (deleted_by IS NULL))
 );
 
 CREATE TABLE global_indicator_detail (
-    id uuid PRIMARY KEY,
-    indicator_id uuid NOT NULL REFERENCES global_indicator (id),
-    tenant_id uuid CHECK (tenant_id IS NULL),
-    detail_code varchar(20) NOT NULL UNIQUE,
+    id uuid CONSTRAINT pk_global_indicator_detail PRIMARY KEY,
+    indicator_id uuid NOT NULL CONSTRAINT fk_global_indicator_detail__global_indicator REFERENCES global_indicator (id),
+    tenant_id uuid NOT NULL CONSTRAINT ck_global_indicator_detail__platform_tenant CHECK (tenant_id = '00000000-0000-0000-0000-000000000001'::uuid),
+    is_shared boolean NOT NULL,
+    detail_code varchar(20) NOT NULL CONSTRAINT uk_global_indicator_detail__detail_code UNIQUE,
     detail_value varchar(200) NOT NULL,
     display_label varchar(200) NOT NULL,
     display_label_local jsonb,
@@ -38,41 +42,56 @@ CREATE TABLE global_indicator_detail (
     is_active boolean NOT NULL DEFAULT true,
     is_deprecated boolean NOT NULL DEFAULT false,
     demo_only boolean NOT NULL DEFAULT true,
+    facility_id uuid,
     created_at timestamptz NOT NULL DEFAULT now(),
     created_by uuid NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT now(),
     updated_by uuid NOT NULL,
-    version integer NOT NULL DEFAULT 0,
+    version bigint NOT NULL DEFAULT 0,
     deleted_at timestamptz,
     deleted_by uuid,
-    UNIQUE (indicator_id, detail_value),
-    CHECK (effective_to > effective_from)
+    CONSTRAINT uk_global_indicator_detail__indicator_id_detail_value UNIQUE (indicator_id, detail_value),
+    CONSTRAINT ck_global_indicator_detail__effective_dates CHECK (effective_to > effective_from),
+    CONSTRAINT ck_global_indicator_detail__deleted_consistency CHECK ((deleted_at IS NULL) = (deleted_by IS NULL))
 );
 
-CREATE UNIQUE INDEX global_indicator_detail_default
+CREATE UNIQUE INDEX ix_global_indicator_detail__indicator_id__default
     ON global_indicator_detail (indicator_id) WHERE is_default;
 
 CREATE TABLE global_indicator_label (
-    id uuid PRIMARY KEY,
+    id uuid CONSTRAINT pk_global_indicator_label PRIMARY KEY,
     tenant_id uuid NOT NULL,
-    detail_id uuid NOT NULL REFERENCES global_indicator_detail (id),
-    display_label varchar(200) NOT NULL CHECK (btrim(display_label) <> ''),
+    detail_id uuid NOT NULL CONSTRAINT fk_global_indicator_label__global_indicator_detail REFERENCES global_indicator_detail (id),
+    display_label varchar(200) NOT NULL CONSTRAINT ck_global_indicator_label__nonblank CHECK (btrim(display_label) <> ''),
+    facility_id uuid,
     created_at timestamptz NOT NULL DEFAULT now(),
     created_by uuid NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT now(),
     updated_by uuid NOT NULL,
-    version integer NOT NULL DEFAULT 0,
-    UNIQUE (tenant_id, detail_id)
+    version bigint NOT NULL DEFAULT 0,
+    deleted_at timestamptz,
+    deleted_by uuid,
+    CONSTRAINT uk_global_indicator_label__tenant_id_detail_id UNIQUE (tenant_id, detail_id),
+    CONSTRAINT ck_global_indicator_label__deleted_consistency CHECK ((deleted_at IS NULL) = (deleted_by IS NULL))
 );
 
-CREATE INDEX global_indicator_label_detail ON global_indicator_label (detail_id);
+CREATE INDEX ix_global_indicator_label__detail_id ON global_indicator_label (detail_id);
 SELECT enable_tenant_rls('global_indicator_label');
 
--- Shared catalog rows are administered by the migration owner and read by the runtime.
+-- Platform operations own the catalogue; tenant sessions can read explicitly shared rows.
 ALTER TABLE global_indicator ENABLE ROW LEVEL SECURITY;
+ALTER TABLE global_indicator FORCE ROW LEVEL SECURITY;
 ALTER TABLE global_indicator_detail ENABLE ROW LEVEL SECURITY;
-CREATE POLICY shared_catalog ON global_indicator FOR SELECT USING (tenant_id IS NULL);
-CREATE POLICY shared_catalog ON global_indicator_detail FOR SELECT USING (tenant_id IS NULL);
+ALTER TABLE global_indicator_detail FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY rls_global_indicator__operations ON global_indicator TO CURRENT_USER
+    USING (true) WITH CHECK (true);
+CREATE POLICY rls_global_indicator_detail__operations ON global_indicator_detail TO CURRENT_USER
+    USING (true) WITH CHECK (true);
+CREATE POLICY rls_global_indicator__tenant_isolation ON global_indicator FOR SELECT
+    USING (is_shared AND nullif(current_setting('app.tenant_id', true), '') IS NOT NULL);
+CREATE POLICY rls_global_indicator_detail__tenant_isolation ON global_indicator_detail FOR SELECT
+    USING (is_shared AND EXISTS (SELECT 1 FROM global_indicator h WHERE h.id = indicator_id));
 
 -- Phase 0 dictionary examples are demo-only. Ellipses and catalogue references are omitted.
 WITH seed(position, code, title, category, owner, examples) AS (
@@ -119,10 +138,10 @@ WITH seed(position, code, title, category, owner, examples) AS (
     (40, 'GI-0040', 'Consultation Type', 'ADMINISTRATIVE', 'OPD', 'Normal|Follow-up|Emergency|Review'),
     (41, 'GI-0041', 'Patient Document Type', 'ADMINISTRATIVE', 'PAT', 'Aadhaar|Passport|PAN|Driving License|Voter ID|Insurance Card|Employee ID|MLC Document|Other')
 ), headers AS (
-    INSERT INTO global_indicator (id, indicator_code, indicator_name, category, owner_module,
+    INSERT INTO global_indicator (id, tenant_id, is_shared, indicator_code, indicator_name, category, owner_module,
                                   sort_order, created_by, updated_by)
     SELECT ('019af086-4200-7000-8000-' || lpad(position::text, 12, '0'))::uuid,
-           code, title, category, owner, position,
+           '00000000-0000-0000-0000-000000000001', true, code, title, category, owner, position,
            '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-000000000001'
     FROM seed
     RETURNING id, indicator_code
@@ -132,8 +151,17 @@ WITH seed(position, code, title, category, owner, examples) AS (
     CROSS JOIN LATERAL unnest(string_to_array(seed.examples, '|')) WITH ORDINALITY AS val(label, ordinal)
 )
 INSERT INTO global_indicator_detail
-    (id, indicator_id, detail_code, detail_value, display_label, sort_order, demo_only, created_by, updated_by)
+    (id, indicator_id, tenant_id, is_shared, detail_code, detail_value, display_label,
+     sort_order, demo_only, created_by, updated_by)
 SELECT ('019af086-4200-7001-8000-' || lpad(detail_number::text, 12, '0'))::uuid,
-       id, 'GID-' || lpad(detail_number::text, 5, '0'), label, label, ordinal, true,
+       id, '00000000-0000-0000-0000-000000000001', true, 'GID-' || lpad(detail_number::text, 5, '0'), label, label, ordinal, true,
        '00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-000000000001'
 FROM details;
+
+COMMENT ON TABLE global_indicator IS 'Platform catalogue of indicator definitions.';
+COMMENT ON TABLE global_indicator_detail IS 'Options within a platform indicator definition.';
+COMMENT ON TABLE global_indicator_label IS 'Tenant display label overrides for shared indicator options.';
+
+SELECT install_row_audit_guard('global_indicator');
+SELECT install_row_audit_guard('global_indicator_detail');
+SELECT install_row_audit_guard('global_indicator_label');

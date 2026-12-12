@@ -41,17 +41,23 @@ class ChangedCoverageTest(unittest.TestCase):
             {Path("services/source"), Path("services/destination")},
         )
 
-    def test_fails_below_seventy_percent_even_if_percentage_rounds_up(self):
+    def test_fails_below_eighty_percent_even_if_percentage_rounds_up(self):
         self.write(
             "target/site/jacoco/jacoco.xml",
-            '<report><counter type="LINE" missed="301" covered="699"/></report>',
+            '<report><package name="com/arkaa/example/application">'
+            '<counter type="LINE" missed="201" covered="799"/></package></report>',
         )
-        self.assertIn("below 70%", coverage_error(self.root))
+        self.assertIn("below 80%", coverage_error(self.root))
 
-    def test_accepts_exactly_seventy_percent(self):
+    def test_accepts_eighty_percent_on_domain_and_application_ignoring_adapters(self):
         self.write(
             "target/site/jacoco/jacoco.xml",
-            '<report><counter type="LINE" missed="3" covered="7"/></report>',
+            '<report><package name="com/arkaa/example/domain/model">'
+            '<counter type="LINE" missed="1" covered="4"/></package>'
+            '<package name="com/arkaa/example/application">'
+            '<counter type="LINE" missed="1" covered="4"/></package>'
+            '<package name="com/arkaa/example/adapter">'
+            '<counter type="LINE" missed="100" covered="0"/></package></report>',
         )
         self.assertIsNone(coverage_error(self.root))
 

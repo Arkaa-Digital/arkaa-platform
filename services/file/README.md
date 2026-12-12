@@ -1,6 +1,6 @@
 # File service
 
-The service stores metadata in `fileservice.file_store`. File contents go to a
+The service stores metadata in `file_service.file_store`. File contents go to a
 private, encrypted, versioned object bucket. Apply the schema migration with
 the migration role. Give the runtime role schema usage and SELECT, INSERT and
 UPDATE on the metadata table.

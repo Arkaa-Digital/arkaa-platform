@@ -19,7 +19,7 @@ public final class AuditPartitionProvisioner {
     var current = YearMonth.now(ZoneOffset.UTC);
     for (int offset = 0; offset <= 12; offset++) {
       migrations.update(
-          "call auditservice.create_month(?)", Date.valueOf(current.plusMonths(offset).atDay(1)));
+          "call audit_service.create_month(?)", Date.valueOf(current.plusMonths(offset).atDay(1)));
     }
   }
 }
