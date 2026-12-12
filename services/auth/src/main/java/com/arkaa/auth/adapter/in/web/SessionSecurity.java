@@ -31,7 +31,11 @@ class SessionSecurity {
             requests
                 .requestMatchers(HttpMethod.POST, "/api/auth/v1/me/facility")
                 .authenticated()
-                .requestMatchers(HttpMethod.GET, "/api/v1/me", "/api/auth/v1/me/permissions")
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/v1/me",
+                    "/api/auth/v1/me/permissions",
+                    "/api/auth/v1/me/roles")
                 .authenticated()
                 .anyRequest()
                 .denyAll())

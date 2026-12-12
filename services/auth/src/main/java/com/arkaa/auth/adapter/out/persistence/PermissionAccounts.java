@@ -4,6 +4,7 @@ import com.arkaa.auth.application.EffectivePermissions.Account;
 import com.arkaa.auth.application.EffectivePermissions.AccountLookup;
 import com.arkaa.auth.application.EffectivePermissions.Grant;
 import com.arkaa.auth.application.FacilityAssignments;
+import com.arkaa.auth.application.FacilityRoleGrants;
 import com.arkaa.kernel.domain.UuidV7;
 import java.util.List;
 import java.util.Objects;
@@ -15,7 +16,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-public final class PermissionAccounts implements AccountLookup, FacilityAssignments {
+public final class PermissionAccounts
+    implements AccountLookup, FacilityAssignments, FacilityRoleGrants {
   private static final int MAX_PERMISSIONS = 10_000;
   private static final String ACCESS =
       """
@@ -82,6 +84,36 @@ public final class PermissionAccounts implements AccountLookup, FacilityAssignme
               (row, index) -> row.getObject(1, UUID.class),
               tenant,
               subject);
+        }));
+  }
+
+  @Override
+  public List<String> activeRoles(UUID tenant, UUID facility, UUID subject) {
+    return Objects.requireNonNull(
+        read.execute(status -> {
+          tenantScope(tenant);
+          var roles =
+              jdbc.queryForList(
+                  """
+                  SELECT DISTINCT role.code
+                  FROM auth_service.user_master AS staff
+                  JOIN auth_service.user_role_map AS assignment
+                    ON assignment.tenant_id = staff.tenant_id AND assignment.user_id = staff.id
+                  JOIN auth_service.role_master AS role
+                    ON role.tenant_id = assignment.tenant_id AND role.id = assignment.role_id
+                  WHERE staff.tenant_id = ? AND staff.identity_subject = ? AND assignment.facility_id = ?
+                    AND (role.facility_id IS NULL OR role.facility_id = assignment.facility_id)
+                    AND staff.enabled AND assignment.active AND role.active
+                    AND staff.deleted_at IS NULL AND assignment.deleted_at IS NULL
+                    AND role.deleted_at IS NULL
+                  ORDER BY role.code LIMIT ?
+                  """,
+                  String.class,
+                  tenant,
+                  subject,
+                  facility,
+                  MAX_PERMISSIONS + 1);
+          return roles.size() > MAX_PERMISSIONS ? List.of() : roles;
         }));
   }
 

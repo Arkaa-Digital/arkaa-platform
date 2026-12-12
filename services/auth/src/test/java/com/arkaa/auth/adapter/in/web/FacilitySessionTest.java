@@ -36,7 +36,7 @@ class FacilitySessionTest {
           (t, u) -> tenant.equals(t) && user.equals(u) ? List.of(facility) : List.of(),
           (t, f, u) ->
               tenant.equals(t) && facility.equals(f) && user.equals(u) && assigned
-                  ? List.of("discount-reviewer")
+                  ? List.of("DISCOUNT_REVIEWER")
                   : List.of(),
           new FacilityTokens(
               java.util.Base64.getEncoder()
@@ -120,7 +120,7 @@ class FacilitySessionTest {
     var response = api.select(jwt, new EffectivePermissionController.Selection(facility));
     var token = (String) ((Map<?, ?>) response.getBody()).get("facilityToken");
 
-    assertEquals(List.of("discount-reviewer"), api.roles(jwt, tenant, facility, token).getBody());
+    assertEquals(List.of("DISCOUNT_REVIEWER"), api.roles(jwt, tenant, facility, token).getBody());
     assertEquals(403, api.roles(jwt, tenant, facility, null).getStatusCode().value());
     assertEquals(403, api.roles(jwt, UUID.randomUUID(), facility, token).getStatusCode().value());
     assertEquals(403, api.roles(jwt, tenant, UUID.randomUUID(), token).getStatusCode().value());
