@@ -153,6 +153,26 @@ document number, hospital and issue time for an exact opaque code. Clinical fiel
 and the stored file stay behind authenticated access. The gateway limits requests
 to the public route.
 
+CORE-007 serves production sessions from auth. Route GET /api/v1/me to auth
+and keep compact's synthetic lookup for preview. Its fixed demo menu permissions
+remain until the shell supports selection. Use the configured issuer
+and audience, tenant realms, audit actor and module manifests under
+`arkaa.auth.identity`. Apply auth_service migrations before startup. Set
+`arkaa.auth.facility-key` to a dedicated base64-encoded random secret of at
+least 32 bytes shared by auth replicas. Active local accounts are reconciled
+every five minutes by default. Each request checks upstream status live.
+Re-enabling an upstream identity does not restore local access. The local
+account must be re-enabled separately.
+
+Bootstrap returns active assigned facilities and no menu permissions. Facility
+labels currently use IDs. The bearer may supply name, tenant_name and
+licensed_modules. Clear menus on selection or token change. POST a facilityId
+to /api/auth/v1/me/facility and use the returned facilityToken as
+X-Facility-Token with X-Tenant-Id, X-Facility-Id and the same bearer on
+GET /api/auth/v1/me/permissions. Build menus from that result and licences.
+Repeat selection after bearer refresh or five minutes, whichever comes first.
+The web shell must adopt this sequence separately.
+
 CORE-008 resolves module access and flags from the verified tenant on
 `GET /api/v1/entitlements/{moduleCode}`. Operator licence changes validate the
 tenant's proposed dependency set before saving. Configure the gateway's
@@ -160,7 +180,8 @@ tenant's proposed dependency set before saving. Configure the gateway's
 licences on module requests. A suspended licence is read-only for 30 days by
 default, and an expired licence is read-only.
 
-CORE-018 work in progress validates the proposed assignment against the
-tenant, facility, practitioner, approval, and credential dates. Writing a
-clinical assignment still requires verified department membership and the
-credentialing committee's recorded approval.
+CORE-031 exposes effective settings and source levels by module or key. The
+override API derives its scope from the signed session and appends audited
+revisions for writes, clears and rollbacks. It rejects approval-required
+changes, masks sensitive values in responses and checks the revision before
+each write.
