@@ -81,7 +81,8 @@ class PipelinePersistenceTest {
   @Test
   void resumesEachPersistedWaitOnlyOnceInItsOwnScope() throws Exception {
     new JdbcTemplate(SOURCE)
-        .execute("grant select, insert, update on workflow_service.process_wait to workflow_runtime");
+        .execute(
+            "grant select, insert, update on workflow_service.process_wait to workflow_runtime");
     var tenant = UUID.randomUUID();
     var facility = UUID.randomUUID();
     var run = UUID.randomUUID();
@@ -111,19 +112,23 @@ class PipelinePersistenceTest {
       assertTrue(waits.registerEvent(scope, run, event, "sample.ready.v1", correlation));
       assertFalse(waits.resumeTimer(scope, run, event, deadline));
       assertFalse(waits.resumeEvent(scope, run, event, "sample.other.v1", correlation, delivered));
-      assertFalse(waits.resumeEvent(scope, run, event, "sample.ready.v1", UUID.randomUUID(), delivered));
-      assertFalse(waits.resumeEvent(otherFacility, run, event, "sample.ready.v1", correlation, delivered));
+      assertFalse(
+          waits.resumeEvent(scope, run, event, "sample.ready.v1", UUID.randomUUID(), delivered));
+      assertFalse(
+          waits.resumeEvent(otherFacility, run, event, "sample.ready.v1", correlation, delivered));
       assertTrue(waits.resumeEvent(scope, run, event, "sample.ready.v1", correlation, delivered));
       assertFalse(waits.resumeEvent(scope, run, event, "sample.ready.v1", correlation, delivered));
       assertEquals(
           delivered,
           jdbc.queryForObject(
               "SELECT resumed_event_id FROM workflow_service.process_wait WHERE id = ?",
-              UUID.class, event));
+              UUID.class,
+              event));
 
       setTenant(jdbc, UUID.randomUUID());
       assertEquals(
-          0, jdbc.queryForObject("SELECT count(*) FROM workflow_service.process_wait", Integer.class));
+          0,
+          jdbc.queryForObject("SELECT count(*) FROM workflow_service.process_wait", Integer.class));
       connection.rollback();
     }
   }
