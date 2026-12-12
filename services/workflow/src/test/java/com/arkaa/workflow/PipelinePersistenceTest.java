@@ -12,6 +12,7 @@ import com.arkaa.platform.persistence.ServiceMigrations;
 import com.arkaa.workflow.adapter.in.web.PipelineController;
 import com.arkaa.workflow.adapter.out.persistence.ConnectorAllowList;
 import com.arkaa.workflow.adapter.out.persistence.PipelineStore;
+import com.arkaa.workflow.adapter.out.persistence.ProcessWaitStore;
 import com.arkaa.workflow.adapter.out.persistence.TaskCreationStore;
 import com.arkaa.workflow.adapter.out.persistence.TaskDecisionStore;
 import com.arkaa.workflow.adapter.out.persistence.TaskInboxStore;
@@ -75,6 +76,56 @@ class PipelinePersistenceTest {
     admin.execute(
         "grant select, insert, update on workflow_service.workflow_definition to workflow_runtime");
     admin.execute("grant select, insert on workflow_service.workflow_version to workflow_runtime");
+  }
+
+  @Test
+  void resumesEachPersistedWaitOnlyOnceInItsOwnScope() throws Exception {
+    new JdbcTemplate(SOURCE)
+        .execute("grant select, insert, update on workflow_service.process_wait to workflow_runtime");
+    var tenant = UUID.randomUUID();
+    var facility = UUID.randomUUID();
+    var run = UUID.randomUUID();
+    var timer = new UuidV7().generate();
+    var event = new UuidV7().generate();
+    var correlation = UUID.randomUUID();
+    var delivered = UUID.randomUUID();
+    var deadline = Instant.parse("2027-01-01T08:00:00Z");
+
+    try (var connection = SOURCE.getConnection()) {
+      connection.setAutoCommit(false);
+      var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+      setTenant(jdbc, tenant);
+      var named = new NamedParameterJdbcTemplate(jdbc);
+      var waits = new ProcessWaitStore(named);
+      var scope = new ProcessWaitStore.Scope(tenant, facility, ACTOR);
+      var otherFacility = new ProcessWaitStore.Scope(tenant, UUID.randomUUID(), ACTOR);
+
+      assertTrue(waits.registerTimer(scope, run, timer, deadline));
+      assertFalse(waits.registerTimer(scope, run, timer, deadline.minusSeconds(60)));
+      assertFalse(waits.resumeTimer(scope, run, timer, deadline.minusSeconds(1)));
+      assertFalse(waits.resumeTimer(otherFacility, run, timer, deadline));
+      assertFalse(waits.resumeTimer(scope, UUID.randomUUID(), timer, deadline));
+      assertTrue(new ProcessWaitStore(named).resumeTimer(scope, run, timer, deadline));
+      assertFalse(waits.resumeTimer(scope, run, timer, deadline.plusSeconds(1)));
+
+      assertTrue(waits.registerEvent(scope, run, event, "sample.ready.v1", correlation));
+      assertFalse(waits.resumeTimer(scope, run, event, deadline));
+      assertFalse(waits.resumeEvent(scope, run, event, "sample.other.v1", correlation, delivered));
+      assertFalse(waits.resumeEvent(scope, run, event, "sample.ready.v1", UUID.randomUUID(), delivered));
+      assertFalse(waits.resumeEvent(otherFacility, run, event, "sample.ready.v1", correlation, delivered));
+      assertTrue(waits.resumeEvent(scope, run, event, "sample.ready.v1", correlation, delivered));
+      assertFalse(waits.resumeEvent(scope, run, event, "sample.ready.v1", correlation, delivered));
+      assertEquals(
+          delivered,
+          jdbc.queryForObject(
+              "SELECT resumed_event_id FROM workflow_service.process_wait WHERE id = ?",
+              UUID.class, event));
+
+      setTenant(jdbc, UUID.randomUUID());
+      assertEquals(
+          0, jdbc.queryForObject("SELECT count(*) FROM workflow_service.process_wait", Integer.class));
+      connection.rollback();
+    }
   }
 
   @Test
