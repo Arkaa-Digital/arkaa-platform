@@ -36,15 +36,19 @@ public final class ConfigurationStore implements FieldSource {
         .query(
             """
             SELECT coalesce((
-                SELECT v.value FROM configuration_service.config_value v
+                SELECT latest.value FROM (
+                SELECT DISTINCT ON (v.scope_level) v.scope_level, v.value, v.is_cleared
+                FROM configuration_service.config_value v
                 WHERE v.config_key = k.config_key
                   AND v.scope_level = ANY (k.scope_levels)
-                  AND v.effective_from <= ?
+                  AND v.effective_from <= ? AND v.deleted_at IS NULL
                   AND (v.scope_level = 'TENANT'
                     OR (v.scope_level = 'FACILITY' AND v.scope_id = ?)
                     OR (v.scope_level = 'DEPARTMENT' AND v.scope_id = ?))
-                ORDER BY CASE v.scope_level WHEN 'DEPARTMENT' THEN 0 WHEN 'FACILITY' THEN 1 ELSE 2 END,
-                         v.effective_from DESC
+                ORDER BY v.scope_level, v.effective_from DESC
+                ) AS latest
+                WHERE NOT latest.is_cleared
+                ORDER BY CASE latest.scope_level WHEN 'DEPARTMENT' THEN 0 WHEN 'FACILITY' THEN 1 ELSE 2 END
                 LIMIT 1
             ), k.default_value)
             FROM configuration_service.config_key_master k WHERE k.config_key = ?
