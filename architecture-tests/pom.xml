@@ -6,6 +6,12 @@
   <artifactId>architecture-tests</artifactId>
   <dependencies>
     <dependency>
+      <groupId>com.arkaa</groupId><artifactId>auth</artifactId><version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.arkaa</groupId><artifactId>licence</artifactId><version>${project.version}</version>
+    </dependency>
+    <dependency>
       <groupId>com.arkaa</groupId><artifactId>shared-kernel</artifactId>
       <version>${project.version}</version><scope>test</scope>
     </dependency>

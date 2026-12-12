@@ -63,12 +63,25 @@ class ConfigurationTest {
         "grant select on all tables in schema configuration_service to configuration_runtime");
     jdbc.execute(
         "grant insert, update on configuration_service.global_indicator_label to configuration_runtime");
+    jdbc.execute("grant insert on configuration_service.config_value to configuration_runtime");
+
     jdbc.update(
         """
         insert into configuration_service.config_key_master
         (id, tenant_id, is_shared, config_key, module_code, data_type, default_value, scope_levels, description, created_by, updated_by)
         values (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', true, 'test.limit', 'CFG', 'INT', '1', '{TENANT,FACILITY,DEPARTMENT}',
                 'Test limit', gen_random_uuid(), gen_random_uuid())
+        """);
+    jdbc.update(
+        "UPDATE configuration_service.config_key_master SET allowed_values = '{\"min\":1,\"max\":9}'::jsonb WHERE config_key = 'test.limit'");
+    jdbc.update(
+        """
+        INSERT INTO configuration_service.config_key_master
+          (id, tenant_id, is_shared, config_key, module_code, data_type, default_value,
+           scope_levels, description, is_sensitive, requires_approval, created_by, updated_by)
+        VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', true,
+          'test.protected', 'CFG', 'STRING', '"fixture"'::jsonb, '{TENANT}', 'Protected setting',
+          true, true, gen_random_uuid(), gen_random_uuid())
         """);
     jdbc.update(
         """
@@ -290,6 +303,8 @@ class ConfigurationTest {
                 .run()) {
       int port = ((ServletWebServerApplicationContext) app).getWebServer().getPort();
       var path = "http://127.0.0.1:" + port + "/api/configuration/v1/global-indicators";
+      verifySettings(
+          client, "http://127.0.0.1:" + port + "/api/configuration/v1/settings", tenant, other);
       var catalog = send(client, path + "?module=PAT", tenant, "GET", "");
       assertEquals(200, catalog.statusCode());
       assertTrue(JSON.readTree(catalog.body()).path("items").get(0).path("locked").asBoolean());
@@ -335,8 +350,110 @@ class ConfigurationTest {
     }
   }
 
+  private static void verifySettings(HttpClient client, String base, String tenant, String other)
+      throws Exception {
+    var response = send(client, base + "?module=CFG", tenant, "GET", "");
+    assertEquals(200, response.statusCode(), response.body());
+    var values = JSON.readTree(response.body()).path("items");
+    assertEquals(3, values.get(0).path("value").asInt());
+    assertEquals("FACILITY", values.get(0).path("source").asString());
+    assertTrue(values.get(1).path("value").isNull());
+    assertEquals(404, send(client, base + "/missing", tenant, "GET", "").statusCode());
+    assertEquals(
+        403, send(client, base + "/test.limit", tenant + ":role-only", "GET", "").statusCode());
+
+    var key = base + "/test.limit";
+    var override = key + "/overrides/TENANT";
+    var history = send(client, override + "/versions", tenant, "GET", "");
+    assertEquals(200, history.statusCode(), history.body());
+    String head = JSON.readTree(history.body()).get(0).path("id").asString();
+    assertEquals(
+        403,
+        change(
+                client,
+                override,
+                tenant + ":viewer",
+                "PUT",
+                "{\"value\":8}",
+                head,
+                UUID.randomUUID())
+            .statusCode());
+    assertEquals(
+        400,
+        change(client, override, tenant, "PUT", "{\"value\":80}", head, UUID.randomUUID())
+            .statusCode());
+    assertEquals(
+        409,
+        change(client, override, other, "PUT", "{\"value\":8}", head, UUID.randomUUID())
+            .statusCode());
+    assertEquals(
+        409,
+        change(
+                client,
+                base + "/test.protected/overrides/TENANT",
+                tenant,
+                "PUT",
+                "{\"value\":\"fixture\"}",
+                "none",
+                UUID.randomUUID())
+            .statusCode());
+
+    var request = UUID.randomUUID();
+    var saved = change(client, override, tenant, "PUT", "{\"value\":8}", head, request);
+    assertEquals(200, saved.statusCode(), saved.body());
+    String savedId = JSON.readTree(saved.body()).path("id").asString();
+    assertEquals(
+        saved.body(),
+        change(client, override, tenant, "PUT", "{\"value\":8}", head, request).body());
+
+    var cleared = change(client, override, tenant, "DELETE", "", savedId, UUID.randomUUID());
+    assertEquals(200, cleared.statusCode(), cleared.body());
+    assertTrue(JSON.readTree(cleared.body()).path("cleared").asBoolean());
+    String clearedId = JSON.readTree(cleared.body()).path("id").asString();
+    var restored =
+        change(client, override + "/rollback", tenant, "POST", "", clearedId, UUID.randomUUID());
+    assertEquals(200, restored.statusCode(), restored.body());
+    assertEquals(8, JSON.readTree(restored.body()).path("value").asInt());
+    assertEquals(
+        1, JSON.readTree(send(client, key, other, "GET", "").body()).path("value").asInt());
+    assertTrue(
+        JSON.readTree(
+                send(client, base + "/test.protected/overrides/TENANT/versions", tenant, "GET", "")
+                    .body())
+            .isEmpty());
+  }
+
+  private static HttpResponse<String> change(
+      HttpClient client,
+      String url,
+      String token,
+      String method,
+      String body,
+      String match,
+      UUID request)
+      throws Exception {
+    return send(
+        client,
+        url,
+        token,
+        method,
+        body,
+        Map.of("If-Match", "\"" + match + "\"", "Idempotency-Key", request.toString()));
+  }
+
   private static HttpResponse<String> send(
       HttpClient client, String url, String token, String method, String body) throws Exception {
+    return send(client, url, token, method, body, Map.of());
+  }
+
+  private static HttpResponse<String> send(
+      HttpClient client,
+      String url,
+      String token,
+      String method,
+      String body,
+      Map<String, String> headers)
+      throws Exception {
     var request =
         HttpRequest.newBuilder(URI.create(url))
             .header("Authorization", "Bearer " + token.replace(':', '.'))
@@ -348,6 +465,7 @@ class ConfigurationTest {
                 body.isEmpty()
                     ? HttpRequest.BodyPublishers.noBody()
                     : HttpRequest.BodyPublishers.ofString(body));
+    headers.forEach(request::header);
     return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
   }
 
@@ -395,8 +513,13 @@ class ConfigurationTest {
 
   private static Map<String, String> indicatorPermissions(String token) {
     if (token.endsWith(".role-only")) return Map.of();
-    if (token.endsWith(".viewer")) return Map.of("MDM.MASTER.VIEW", "TENANT");
+    if (token.endsWith(".viewer"))
+      return Map.of("MDM.MASTER.VIEW", "TENANT", "CFG.SETTINGS.VIEW", "TENANT");
     return Map.of(
+        "CFG.SETTINGS.VIEW",
+        "TENANT",
+        "CFG.SETTINGS.EDIT",
+        token.endsWith(".facility") ? "FACILITY" : "TENANT",
         "MDM.MASTER.VIEW",
         "TENANT",
         "MDM.MASTER.EDIT",
