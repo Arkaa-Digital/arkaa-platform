@@ -136,3 +136,6 @@ COMMENT ON COLUMN user_master.identity_subject IS 'Stable subject of the verifie
 CREATE INDEX ix_role_permission_map__permission ON role_permission_map (tenant_id, permission_id);
 
 CREATE INDEX ix_user_role_map__role ON user_role_map (tenant_id, role_id);
+
+CREATE INDEX ix_user_master__active_subject ON user_master (tenant_id, identity_subject)
+    WHERE enabled AND deleted_at IS NULL;
