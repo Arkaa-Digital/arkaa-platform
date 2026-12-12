@@ -53,7 +53,7 @@ paths:
                           type: string
                           format: date-time
                   nextCursor:
-                    type: string
+                    type: [string, "null"]
         '400':
           description: Invalid filter, cursor, or page size
         '401':

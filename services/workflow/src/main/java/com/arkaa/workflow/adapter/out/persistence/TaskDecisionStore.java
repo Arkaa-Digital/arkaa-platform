@@ -24,6 +24,7 @@ public class TaskDecisionStore {
             .addValue("facility", scope.facility())
             .addValue("actor", scope.actor())
             .addValue("roles", roles.isEmpty() ? Set.of("") : roles)
+            .addValue("membership_confirmed", !roles.isEmpty())
             .addValue("task", task)
             .addValue("kind", outcome.kind().name())
             .addValue("decision", outcome.decision().name())
@@ -37,7 +38,7 @@ public class TaskDecisionStore {
             WHERE tenant_id = :tenant AND facility_id = :facility AND id = :task AND kind = :kind
               AND deleted_at IS NULL AND decision IS NULL
               AND (assignee_user = :actor OR assignee_role IN (:roles))
-              AND (kind <> 'APPROVAL' OR requester_id <> :actor)
+              AND (kind <> 'APPROVAL' OR (:membership_confirmed AND requester_id <> :actor))
             """,
             parameters)
         == 1;
