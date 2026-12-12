@@ -20,8 +20,7 @@ class DiscountApprovalTemplateTest {
     var billing = DiscountApprovalTemplate.route(new BigDecimal("10.01"), START);
     assertEquals(DiscountApprovalTemplate.Role.BILLING_MANAGER, billing.role());
     assertEquals(START.plusSeconds(7200), billing.dueAt());
-    assertEquals(
-        billing, DiscountApprovalTemplate.route(new BigDecimal("25.00"), START));
+    assertEquals(billing, DiscountApprovalTemplate.route(new BigDecimal("25.00"), START));
 
     var superintendent = DiscountApprovalTemplate.route(new BigDecimal("25.01"), START);
     assertEquals(DiscountApprovalTemplate.Role.MEDICAL_SUPERINTENDENT, superintendent.role());
