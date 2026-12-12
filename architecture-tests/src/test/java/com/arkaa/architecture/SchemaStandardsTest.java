@@ -71,6 +71,7 @@ class SchemaStandardsTest {
     }
     jdbc.execute(provisioning);
     verifyIdentityScope(jdbc);
+    verifyPatientScope(source);
     assertEquals(
         5,
         jdbc.queryForObject(
@@ -295,6 +296,58 @@ class SchemaStandardsTest {
             tenant,
             user));
     assertTrue(accounts.find(tenant, facility, subject).isEmpty());
+  }
+
+  private static void verifyPatientScope(PGSimpleDataSource source) {
+    new JdbcTemplate(source)
+        .execute(
+            (org.springframework.jdbc.core.ConnectionCallback<Void>)
+                connection -> {
+                  var tenant = java.util.UUID.randomUUID();
+                  var facility = java.util.UUID.randomUUID();
+                  var actor = java.util.UUID.randomUUID();
+                  connection.setAutoCommit(false);
+                  try (var settings =
+                      connection.prepareStatement("SELECT set_config('app.tenant_id', ?, true)")) {
+                    try (var statement = connection.createStatement()) {
+                      statement.execute("SET LOCAL ROLE patient_service_app");
+                    }
+                    settings.setString(1, tenant.toString());
+                    settings.execute();
+                    try (var insert =
+                        connection.prepareStatement(
+                            """
+                            INSERT INTO patient_service.patient_master
+                              (id, tenant_id, facility_id, registered_facility_id, uhid, first_name, age_years,
+                               gender, primary_mobile, registration_source, status, created_by, updated_by)
+                            VALUES (?, ?, ?, ?, 'FIXTURE', 'Fixture', 30, 'OTHER', '0000000000',
+                                    'COUNTER', 'ACTIVE', ?, ?)
+                            """)) {
+                      insert.setObject(1, java.util.UUID.randomUUID());
+                      insert.setObject(2, tenant);
+                      insert.setObject(3, facility);
+                      insert.setObject(4, facility);
+                      insert.setObject(5, actor);
+                      insert.setObject(6, actor);
+                      assertEquals(1, insert.executeUpdate());
+                    }
+                    assertEquals(1, visiblePatients(connection));
+                    settings.setString(1, java.util.UUID.randomUUID().toString());
+                    settings.execute();
+                    assertEquals(0, visiblePatients(connection));
+                  } finally {
+                    connection.rollback();
+                  }
+                  return null;
+                });
+  }
+
+  private static int visiblePatients(java.sql.Connection connection) throws java.sql.SQLException {
+    try (var statement = connection.createStatement();
+        var rows = statement.executeQuery("SELECT count(*) FROM patient_service.patient_master")) {
+      rows.next();
+      return rows.getInt(1);
+    }
   }
 
   private static List<String> violations(JdbcTemplate jdbc, String schema) {
