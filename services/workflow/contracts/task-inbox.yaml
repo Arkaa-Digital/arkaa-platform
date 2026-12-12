@@ -10,6 +10,18 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - name: X-Tenant-Id
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Facility-Id
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
         - name: assignment
           in: query
           schema:
@@ -59,7 +71,7 @@ paths:
         '401':
           description: Authentication required
         '403':
-          description: Tenant membership or task inbox permission missing
+          description: Request scope was rejected or current role grants could not be confirmed
 components:
   securitySchemes:
     bearerAuth:
