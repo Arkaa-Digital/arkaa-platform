@@ -19,6 +19,7 @@ import com.arkaa.workflow.adapter.out.persistence.TaskInboxStore;
 import com.arkaa.workflow.application.PipelineAdministration;
 import com.arkaa.workflow.application.PipelineDefinition;
 import com.arkaa.workflow.application.PipelineRepository;
+import com.arkaa.workflow.application.FacilityTaskRoles;
 import com.arkaa.workflow.application.TaskInbox;
 import com.arkaa.workflow.domain.TaskAssignment;
 import com.arkaa.workflow.domain.TaskOutcome;
@@ -31,6 +32,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
@@ -419,6 +421,44 @@ class PipelinePersistenceTest {
   }
 
   @Test
+  void servesDirectAndConfirmedRoleTasksWithoutExposingForeignAssignments() throws Exception {
+    var db = new JdbcTemplate(SOURCE);
+    db.execute("grant select on workflow_service.human_task to workflow_runtime");
+    var direct = new UuidV7().generate();
+    var role = new UuidV7().generate();
+    var due = Instant.parse("2027-01-01T08:00:00Z");
+    insertTask(db, HTTP_TENANT, ACTOR, direct, ACTOR, null, due, null);
+    insertTask(db, HTTP_TENANT, ACTOR, role, null, "BILLING_MANAGER", due, null);
+    insertTask(db, HTTP_TENANT, ACTOR, new UuidV7().generate(), null, "CASHIER", due, null);
+    insertTask(db, HTTP_TENANT, UUID.randomUUID(), new UuidV7().generate(), ACTOR, null, due, null);
+
+    try (var client = HttpClient.newHttpClient();
+        var app = startWorkflow()) {
+      int port = ((ServletWebServerApplicationContext) app).getWebServer().getPort();
+      String root = "http://127.0.0.1:" + port + "/api/v1/workflow-tasks";
+
+      var mine = exchange(client, root + "?assignment=USER", "GET", "viewer", "");
+      assertEquals(200, mine.statusCode(), mine.body());
+      assertEquals(List.of(direct.toString()), taskIds(mine.body()));
+      var roleTasks = exchange(client, root + "?assignment=ROLE", "GET", "viewer", "");
+      assertEquals(200, roleTasks.statusCode(), roleTasks.body());
+      assertEquals(List.of(role.toString()), taskIds(roleTasks.body()));
+      var combined = exchange(client, root, "GET", "viewer", "");
+      assertEquals(Set.of(direct.toString(), role.toString()), Set.copyOf(taskIds(combined.body())));
+      assertEquals(403, exchange(client, root + "?assignment=ROLE", "GET", "foreign", "").statusCode());
+      assertEquals(List.of(), taskIds(exchange(client, root, "GET", "foreign", "").body()));
+      assertEquals(400, exchange(client, root + "?cursor=invalid", "GET", "viewer", "").statusCode());
+      assertEquals(400, exchange(client, root + "?limit=0", "GET", "viewer", "").statusCode());
+    }
+  }
+
+  private static List<String> taskIds(String body) {
+    return JSON.readTree(body).path("items").valueStream()
+        .map(item -> item.path("id").asString())
+        .toList();
+  }
+
+  @Test
   void servesSignedTenantWorkflowRequests() throws Exception {
     var db = new JdbcTemplate(SOURCE);
     db.update(
@@ -432,17 +472,7 @@ class PipelinePersistenceTest {
         ACTOR,
         ACTOR);
     try (var client = HttpClient.newHttpClient();
-        var app =
-            new SpringApplicationBuilder(WorkflowApplication.class, TestTokens.class)
-                .properties(
-                    "server.port=0",
-                    "spring.datasource.url=" + DATABASE.getJdbcUrl(),
-                    "spring.datasource.username=workflow_runtime",
-                    "spring.datasource.password=synthetic",
-                    "spring.main.lazy-initialization=true",
-                    "spring.security.oauth2.resourceserver.jwt.issuer-uri=http://127.0.0.1:1",
-                    "arkaa.security.audience=sample")
-                .run()) {
+        var app = startWorkflow()) {
       int port = ((ServletWebServerApplicationContext) app).getWebServer().getPort();
       String root = "http://127.0.0.1:" + port + "/api/workflow/v1/pipelines";
       String definition =
@@ -495,6 +525,19 @@ class PipelinePersistenceTest {
     }
   }
 
+  private static org.springframework.context.ConfigurableApplicationContext startWorkflow() {
+    return new SpringApplicationBuilder(WorkflowApplication.class, TestTokens.class)
+                .properties(
+                    "server.port=0",
+                    "spring.datasource.url=" + DATABASE.getJdbcUrl(),
+                    "spring.datasource.username=workflow_runtime",
+                    "spring.datasource.password=synthetic",
+                    "spring.main.lazy-initialization=true",
+                    "spring.security.oauth2.resourceserver.jwt.issuer-uri=http://127.0.0.1:1",
+                    "arkaa.security.audience=sample")
+                .run();
+  }
+
   private static HttpResponse<String> exchange(
       HttpClient client, String url, String method, String token, String body) throws Exception {
     UUID tenant = token.equals("foreign") ? HTTP_FOREIGN : HTTP_TENANT;
@@ -511,6 +554,14 @@ class PipelinePersistenceTest {
   }
 
   static class TestTokens {
+    @Bean
+    FacilityTaskRoles taskRoles() {
+      return (tenant, facility, actor) ->
+          HTTP_TENANT.equals(tenant) && ACTOR.equals(facility) && ACTOR.equals(actor)
+              ? Optional.of(Set.of("BILLING_MANAGER"))
+              : Optional.empty();
+    }
+
     @Bean
     @Primary
     JwtDecoder testDecoder() {
