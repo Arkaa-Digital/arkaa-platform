@@ -31,6 +31,11 @@ import org.springframework.web.client.RestClient;
 @EnableConfigurationProperties(AuthApplication.DirectorySettings.class)
 @EnableScheduling
 public class AuthApplication {
+  @Bean
+  java.time.Clock authClock() {
+    return java.time.Clock.systemUTC();
+  }
+
   public static void main(String[] args) {
     SpringApplication.run(AuthApplication.class, args);
   }

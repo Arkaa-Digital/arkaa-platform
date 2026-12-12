@@ -8,7 +8,7 @@ import com.nimbusds.jose.crypto.MACVerifier;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import java.text.ParseException;
-import java.time.Instant;
+import java.time.Clock;
 import java.util.Base64;
 import java.util.Date;
 import java.util.Objects;
@@ -19,17 +19,24 @@ import org.springframework.stereotype.Component;
 
 @Component
 final class FacilityTokens {
+  private final Clock clock;
   private final MACSigner signer;
   private final MACVerifier verifier;
 
-  FacilityTokens(@Value("${arkaa.auth.facility-key}") String secret) throws JOSEException {
+  FacilityTokens(@Value("${arkaa.auth.facility-key}") String secret, Clock clock)
+      throws JOSEException {
+    this.clock = clock;
     var key = Base64.getDecoder().decode(secret);
     signer = new MACSigner(key);
     verifier = new MACVerifier(key);
   }
 
+  boolean expired(Jwt bearer) {
+    return !Objects.requireNonNull(bearer.getExpiresAt()).isAfter(clock.instant());
+  }
+
   String issue(Jwt bearer, UUID facility) {
-    var limit = Instant.now().plusSeconds(300);
+    var limit = clock.instant().plusSeconds(300);
     var expiry = Objects.requireNonNull(bearer.getExpiresAt());
     var claims =
         new JWTClaimsSet.Builder()
@@ -56,7 +63,7 @@ final class FacilityTokens {
         return false;
       var claims = signed.getJWTClaimsSet();
       return claims.getExpirationTime() != null
-          && claims.getExpirationTime().toInstant().isAfter(Instant.now())
+          && claims.getExpirationTime().toInstant().isAfter(clock.instant())
           && Objects.requireNonNull(bearer.getSubject()).equals(claims.getSubject())
           && Objects.requireNonNull(bearer.getClaimAsString("tenant_id"))
               .equals(claims.getStringClaim("tenant_id"))

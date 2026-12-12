@@ -38,7 +38,31 @@ class FacilitySessionTest {
                   .encodeToString(
                       UUID.randomUUID()
                           .toString()
-                          .getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+                          .getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+              java.time.Clock.systemUTC()));
+
+  @Test
+  void signedSelectionExpiresAtFiveMinutes() throws com.nimbusds.jose.JOSEException {
+    var key =
+        java.util.Base64.getEncoder()
+            .encodeToString(
+                UUID.randomUUID().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    var clock =
+        java.time.Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC);
+    var jwt =
+        Jwt.withTokenValue("fixture")
+            .header("alg", "RS256")
+            .subject(user.toString())
+            .claim("tenant_id", tenant.toString())
+            .expiresAt(clock.instant().plusSeconds(600))
+            .build();
+    var issuer = new FacilityTokens(key, clock);
+    var token = issuer.issue(jwt, facility);
+    var later =
+        new FacilityTokens(key, java.time.Clock.offset(clock, java.time.Duration.ofMinutes(5)));
+    org.junit.jupiter.api.Assertions.assertTrue(issuer.matches(token, jwt, facility));
+    org.junit.jupiter.api.Assertions.assertFalse(later.matches(token, jwt, facility));
+  }
 
   private Jwt bearer() {
     return Jwt.withTokenValue(UUID.randomUUID().toString())

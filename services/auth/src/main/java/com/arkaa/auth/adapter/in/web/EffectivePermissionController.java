@@ -70,8 +70,7 @@ final class EffectivePermissionController {
     if (selection.facilityId() == null
         || !assignments.assigned(tenant, user).contains(selection.facilityId())
         || !permissions.identityEnabled(tenant, user)
-        || !Objects.requireNonNull(jwt.getExpiresAt()).isAfter(java.time.Instant.now()))
-      return denied();
+        || tokens.expired(jwt)) return denied();
     return ok(Map.of("facilityToken", tokens.issue(jwt, selection.facilityId())));
   }
 
