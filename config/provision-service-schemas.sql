@@ -10,7 +10,7 @@ BEGIN
 
     FOREACH service_schema IN ARRAY ARRAY[
         'audit_service', 'auth_service', 'configuration_service', 'document_service', 'file_service', 'licence_service',
-        'notification_service', 'organisation_service', 'workflow_service'
+        'notification_service', 'organisation_service', 'patient_service', 'workflow_service'
     ] LOOP
         owner_role := service_schema || '_owner';
         app_role := service_schema || '_app';

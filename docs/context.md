@@ -135,8 +135,9 @@ the migrations as each schema owner, then run it again to assign runtime privile
 The deployment partition job still needs to be aligned with the renamed audit schema.
 
 CORE-019 in progress: identifier encryption, masking, tenant-scoped lookup keys,
-and duplicate scoring are implemented in isolation. Registration storage, the
-API, and import and export are still pending.
+and duplicate scoring are implemented in isolation. Registration storage has
+five tenant-isolated tables and stores protected identifier material separately
+from search indexes. The registration API, import and export remain pending.
 
 Next: see issues labelled `status:ready`.
 
