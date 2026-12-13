@@ -27,6 +27,7 @@
     <module>services/notification</module>
     <module>services/workflow</module>
     <module>services/patient</module>
+    <module>services/practitioner</module>
     <module>services/encounter</module>
     <module>services/gateway</module>
     <module>apps/compact</module>
