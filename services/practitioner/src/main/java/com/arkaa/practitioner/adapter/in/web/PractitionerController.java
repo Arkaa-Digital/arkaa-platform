@@ -62,7 +62,7 @@ public class PractitionerController {
   @ExceptionHandler({DuplicateKeyException.class, PractitionerRegistry.RequestConflict.class})
   ProblemDetail conflictingRequest() {
     return ProblemDetail.forStatusAndDetail(
-        HttpStatus.CONFLICT, "Practitioner registration conflicts with an existing record");
+        HttpStatus.CONFLICT, "Practitioner request conflicts with an existing record");
   }
 
   private static RequestDataScope requireTenantPermission(String permission) {
@@ -113,10 +113,18 @@ public class PractitionerController {
   }
 
   @PostMapping("/{id}/facilities")
-  ResponseEntity<Void> assign(@PathVariable UUID id, @RequestBody Assignment assignment) {
+  ResponseEntity<ProblemDetail> assign(@PathVariable UUID id, @RequestBody Assignment assignment) {
     var scope = requireTenantPermission("PRC.S02.EDIT");
-    return registry.assign(scope.tenant().tenantId(), scope.actorId(), id, assignment)
-        ? ResponseEntity.noContent().build()
-        : ResponseEntity.status(422).build();
+    if (registry.assign(scope.tenant().tenantId(), scope.actorId(), id, assignment)) {
+      return ResponseEntity.noContent().build();
+    }
+    var problem =
+        ProblemDetail.forStatusAndDetail(
+            HttpStatus.UNPROCESSABLE_CONTENT,
+            "Cannot verify this assignment. Check the facility, department, approval, dates and requested privileges.");
+    problem.setProperty("code", "PRC-ASSIGNMENT-UNVERIFIED");
+    return ResponseEntity.status(problem.getStatus())
+        .cacheControl(CacheControl.noStore())
+        .body(problem);
   }
 }

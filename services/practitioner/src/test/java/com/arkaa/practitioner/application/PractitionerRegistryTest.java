@@ -3,6 +3,7 @@ package com.arkaa.practitioner.application;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arkaa.platform.persistence.ServiceMigrations;
 import com.arkaa.practitioner.PractitionerApplication;
@@ -71,20 +72,9 @@ class PractitionerRegistryTest {
               false);
       assertFalse(registry.assign(TENANT, ACTOR, profile.id(), assignment));
       var admin = JdbcClient.create(source());
-      admin
-          .sql(
-              "insert into practitioner_service.department_location"
-                  + " (id,tenant_id,facility_id,created_by,updated_by) values (?,?,?,?,?)")
-          .params(department, TENANT, ACTOR, ACTOR, ACTOR)
-          .update();
+      seedDepartment(admin, department);
       assertFalse(registry.assign(TENANT, ACTOR, profile.id(), assignment));
-      admin
-          .sql(
-              "insert into practitioner_service.credential_approval"
-                  + " (id,tenant_id,facility_id,department_id,practitioner_id,can_admit,approved,valid_from,valid_to,created_by,updated_by)"
-                  + " values (?,?,?,?,?,true,true,current_date,current_date+2,?,?)")
-          .params(approval, TENANT, ACTOR, department, profile.id(), ACTOR, ACTOR)
-          .update();
+      seedApproval(admin, department, approval, profile.id());
       assertFalse(
           registry.assign(
               TENANT,
@@ -170,21 +160,53 @@ class PractitionerRegistryTest {
                   request(facilities, "editor", TENANT).build(),
                   HttpResponse.BodyHandlers.ofString())
               .body());
-      for (String token : java.util.List.of("viewer", "editor")) {
-        var assign =
-            request(facilities, token, TENANT)
-                .header("Content-Type", "application/json")
-                .POST(
-                    HttpRequest.BodyPublishers.ofString(
-                        """
-                        {"facilityId":"%s","departmentId":"%s","approvalId":"%s","validFrom":"2026-01-01","validTo":"2026-12-31","primary":false,"canAdmit":false,"canOperate":false}
-                        """
-                            .formatted(ACTOR, UUID.randomUUID(), UUID.randomUUID())))
-                .build();
-        assertEquals(
-            token.equals("viewer") ? 403 : 422,
-            client.send(assign, HttpResponse.BodyHandlers.discarding()).statusCode());
-      }
+      UUID department = UUID.randomUUID();
+      UUID approval = UUID.randomUUID();
+      String payload =
+          """
+          {"facilityId":"%s","departmentId":"%s","approvalId":"%s","validFrom":"%s",
+           "validTo":"%s","primary":false,"canAdmit":true,"canOperate":false}
+          """
+              .formatted(ACTOR, department, approval, LocalDate.now(), LocalDate.now().plusDays(1));
+      var viewer = assignmentRequest(facilities, "viewer", payload);
+      assertEquals(403, client.send(viewer, HttpResponse.BodyHandlers.discarding()).statusCode());
+      var assign = assignmentRequest(facilities, "editor", payload);
+      var rejected = client.send(assign, HttpResponse.BodyHandlers.ofString());
+      assertEquals(422, rejected.statusCode());
+      assertTrue(
+          rejected
+              .headers()
+              .firstValue("Content-Type")
+              .orElseThrow()
+              .startsWith("application/problem+json"));
+      assertTrue(rejected.body().contains("PRC-ASSIGNMENT-UNVERIFIED"));
+      assertFalse(rejected.body().contains(approval.toString()));
+      var admin = JdbcClient.create(source());
+      seedDepartment(admin, department);
+      seedApproval(
+          admin,
+          department,
+          approval,
+          UUID.fromString(profile.substring(profile.lastIndexOf('/') + 1)));
+      assertEquals(204, client.send(assign, HttpResponse.BodyHandlers.discarding()).statusCode());
+      var saved =
+          client.send(
+              request(facilities, "editor", TENANT).build(), HttpResponse.BodyHandlers.ofString());
+      assertEquals(200, saved.statusCode());
+      assertTrue(saved.body().contains(approval.toString()));
+      assertEquals(
+          "[]",
+          client
+              .send(
+                  request(facilities, "other", OTHER_TENANT).build(),
+                  HttpResponse.BodyHandlers.ofString())
+              .body());
+      assertEquals(409, client.send(assign, HttpResponse.BodyHandlers.discarding()).statusCode());
+      admin
+          .sql("update practitioner_service.credential_approval set approved=false where id=?")
+          .param(approval)
+          .update();
+      assertEquals(422, client.send(assign, HttpResponse.BodyHandlers.discarding()).statusCode());
       assertEquals(
           403,
           client
@@ -207,6 +229,33 @@ class PractitionerRegistryTest {
                   HttpResponse.BodyHandlers.discarding())
               .statusCode());
     }
+  }
+
+  private static void seedDepartment(JdbcClient admin, UUID department) {
+    admin
+        .sql(
+            "insert into practitioner_service.department_location"
+                + " (id,tenant_id,facility_id,created_by,updated_by) values (?,?,?,?,?)")
+        .params(department, TENANT, ACTOR, ACTOR, ACTOR)
+        .update();
+  }
+
+  private static void seedApproval(
+      JdbcClient admin, UUID department, UUID approval, UUID practitioner) {
+    admin
+        .sql(
+            "insert into practitioner_service.credential_approval"
+                + " (id,tenant_id,facility_id,department_id,practitioner_id,can_admit,approved,valid_from,valid_to,created_by,updated_by)"
+                + " values (?,?,?,?,?,true,true,current_date,current_date+2,?,?)")
+        .params(approval, TENANT, ACTOR, department, practitioner, ACTOR, ACTOR)
+        .update();
+  }
+
+  private static HttpRequest assignmentRequest(String uri, String token, String payload) {
+    return request(uri, token, TENANT)
+        .header("Content-Type", "application/json")
+        .POST(HttpRequest.BodyPublishers.ofString(payload))
+        .build();
   }
 
   private static HttpRequest.Builder request(String uri, String token, UUID tenant) {
@@ -260,8 +309,12 @@ class PractitionerRegistryTest {
     admin.sql("grant usage on schema practitioner_service to practitioner_fixture").update();
     admin
         .sql(
-            "grant select, insert on all tables in schema practitioner_service to"
+            "grant select on all tables in schema practitioner_service to"
                 + " practitioner_fixture")
+        .update();
+    admin
+        .sql(
+            "grant insert on practitioner_service.practitioner_master, practitioner_service.practitioner_facility_map to practitioner_fixture")
         .update();
     return source;
   }

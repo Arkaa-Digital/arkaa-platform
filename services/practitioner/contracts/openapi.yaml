@@ -86,7 +86,17 @@ paths:
         '204': {description: Saved against verified department and approved credentials}
         '403': {description: Profile edit permission required}
         '409': {description: Duplicate assignment}
-        '422': {description: Invalid or unverified assignment}
+        '422':
+          description: Invalid or unverified assignment
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                required: [status, detail, code]
+                properties:
+                  status: {type: integer, const: 422}
+                  detail: {type: string}
+                  code: {type: string, const: PRC-ASSIGNMENT-UNVERIFIED}
 components:
   parameters:
     TenantContext:
