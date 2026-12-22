@@ -60,10 +60,15 @@ class ProcessProgressTest {
     assertThrows(IllegalStateException.class, () -> progress.complete("join", null));
     assertEquals(List.of("withdraw-notice"), progress.compensations());
   }
+
   @Test
   void restore_replaysDecisionsAndKeepsUnfinishedBranchesReady() {
-    var before = graph.start().complete("condition", true)
-        .complete("parallel", null).complete("approval", null);
+    var before =
+        graph
+            .start()
+            .complete("condition", true)
+            .complete("parallel", null)
+            .complete("approval", null);
 
     var restored = graph.restore(before.checkpoint());
 

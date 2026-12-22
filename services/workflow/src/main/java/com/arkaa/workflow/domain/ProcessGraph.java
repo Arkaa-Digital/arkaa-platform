@@ -75,6 +75,15 @@ public final class ProcessGraph {
     return new ProcessProgress(this, List.of(entry), List.of());
   }
 
+  /** Restores progress against the same version of the process definition. */
+  public ProcessProgress restore(List<ProcessProgress.Completion> checkpoint) {
+    var progress = start();
+    for (var completion : checkpoint) {
+      progress = progress.complete(completion.step(), completion.conditionResult());
+    }
+    return progress;
+  }
+
   boolean precedes(String from, String target) {
     var pending = new ArrayDeque<>(step(from).next());
     var visited = new HashSet<String>();

@@ -8,9 +8,12 @@ import java.util.List;
 public final class ProcessProgress {
   private final ProcessGraph graph;
   private final List<String> pending;
-  private final List<String> completed;
 
-  ProcessProgress(ProcessGraph graph, List<String> pending, List<String> completed) {
+  public record Completion(String step, Boolean conditionResult) {}
+
+  private final List<Completion> completed;
+
+  ProcessProgress(ProcessGraph graph, List<String> pending, List<Completion> completed) {
     this.graph = graph;
     this.pending = List.copyOf(pending);
     this.completed = List.copyOf(completed);
@@ -30,8 +33,12 @@ public final class ProcessProgress {
     next.remove(step);
     next.addAll(graph.successors(step, conditionResult));
     var history = new ArrayList<>(completed);
-    history.add(step);
+    history.add(new Completion(step, conditionResult));
     return new ProcessProgress(graph, List.copyOf(next), history);
+  }
+
+  public List<Completion> checkpoint() {
+    return completed;
   }
 
   public boolean finished() {
@@ -39,6 +46,6 @@ public final class ProcessProgress {
   }
 
   public List<String> compensations() {
-    return graph.compensations(completed);
+    return graph.compensations(completed.stream().map(Completion::step).toList());
   }
 }
