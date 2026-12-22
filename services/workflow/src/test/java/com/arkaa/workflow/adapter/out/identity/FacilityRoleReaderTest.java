@@ -20,25 +20,31 @@ class FacilityRoleReaderTest {
     var facility = UUID.randomUUID();
     var observed = new AtomicReference<List<String>>();
     var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-    server.createContext("/api/auth/v1/me/roles", exchange -> {
-      try (exchange) {
-        var headers = exchange.getRequestHeaders();
-        observed.set(List.of(
-            headers.getFirst("Authorization"), headers.getFirst("X-Facility-Token"),
-            headers.getFirst("X-Tenant-Id"), headers.getFirst("X-Facility-Id")));
-        var body = "[\"SUPERVISOR\"]".getBytes(StandardCharsets.UTF_8);
-        exchange.getResponseHeaders().set("Content-Type", "application/json");
-        exchange.sendResponseHeaders(200, body.length);
-        exchange.getResponseBody().write(body);
-      }
-    });
+    server.createContext(
+        "/api/auth/v1/me/roles",
+        exchange -> {
+          try (exchange) {
+            var headers = exchange.getRequestHeaders();
+            observed.set(
+                List.of(
+                    headers.getFirst("Authorization"), headers.getFirst("X-Facility-Token"),
+                    headers.getFirst("X-Tenant-Id"), headers.getFirst("X-Facility-Id")));
+            var body = "[\"SUPERVISOR\"]".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+          }
+        });
     server.start();
     try {
       var reader = new FacilityRoleReader(address(server));
-      assertEquals(Optional.of(Set.of("SUPERVISOR")),
+      assertEquals(
+          Optional.of(Set.of("SUPERVISOR")),
           reader.confirmed(tenant, facility, "example-access", "example-selection"));
-      assertEquals(List.of("Bearer example-access", "example-selection",
-          tenant.toString(), facility.toString()), observed.get());
+      assertEquals(
+          List.of(
+              "Bearer example-access", "example-selection", tenant.toString(), facility.toString()),
+          observed.get());
     } finally {
       server.stop(0);
     }
@@ -47,16 +53,20 @@ class FacilityRoleReaderTest {
   @Test
   void confirmed_directoryDeniesSession_returnsUnconfirmed() throws Exception {
     var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-    server.createContext("/api/auth/v1/me/roles", exchange -> {
-      try (exchange) {
-        exchange.sendResponseHeaders(403, -1);
-      }
-    });
+    server.createContext(
+        "/api/auth/v1/me/roles",
+        exchange -> {
+          try (exchange) {
+            exchange.sendResponseHeaders(403, -1);
+          }
+        });
     server.start();
     try {
       var reader = new FacilityRoleReader(address(server));
-      assertEquals(Optional.empty(),
-          reader.confirmed(UUID.randomUUID(), UUID.randomUUID(), "example-access", "example-selection"));
+      assertEquals(
+          Optional.empty(),
+          reader.confirmed(
+              UUID.randomUUID(), UUID.randomUUID(), "example-access", "example-selection"));
     } finally {
       server.stop(0);
     }

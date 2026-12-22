@@ -29,7 +29,8 @@ public final class FacilityRoleReader {
     }
     try {
       var roles =
-          client.get()
+          client
+              .get()
               .uri("/api/auth/v1/me/roles")
               .headers(headers -> headers.setBearerAuth(accessToken))
               .header("X-Facility-Token", facilityToken)
