@@ -166,6 +166,27 @@ class PipelineExecutionTest {
     assertEquals(List.of(SCOPE), checked.stream().distinct().toList());
   }
 
+  @Test
+  void resume_accessRevokedAfterClaimFailsBeforeTheConnectorCall() {
+    var store = new FixtureStore();
+    var connectors = new FixtureConnectors();
+    var engine =
+        new PipelineExecution(
+            store,
+            new PipelineDefinition((tenant, name, kind) -> true),
+            connectors,
+            (operation, rows) -> RUN,
+            scope -> store.status == Status.PENDING,
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            Duration.ofMinutes(5));
+
+    engine.resume(SCOPE, RUN);
+
+    assertEquals(Status.FAILED, store.status);
+    assertEquals("step-failed", store.failure);
+    assertEquals(List.of(), connectors.names);
+  }
+
   private static PipelineExecution engine(
       FixtureStore store, FixtureConnectors connectors, TenantFileExport exports) {
     return new PipelineExecution(

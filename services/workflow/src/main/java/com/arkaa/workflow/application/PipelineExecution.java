@@ -18,6 +18,7 @@ public final class PipelineExecution {
   private final PipelineDefinition definitions;
   private final PipelineConnectors connectors;
   private final TenantFileExport exports;
+  private final PipelineExecutionAccess access;
   private final Clock clock;
   private final Duration lease;
 
@@ -26,12 +27,14 @@ public final class PipelineExecution {
       PipelineDefinition definitions,
       PipelineConnectors connectors,
       TenantFileExport exports,
+      PipelineExecutionAccess access,
       Clock clock,
       Duration lease) {
     this.runs = Objects.requireNonNull(runs, "runs");
     this.definitions = Objects.requireNonNull(definitions, "definitions");
     this.connectors = Objects.requireNonNull(connectors, "connectors");
     this.exports = Objects.requireNonNull(exports, "exports");
+    this.access = Objects.requireNonNull(access, "access");
     this.clock = Objects.requireNonNull(clock, "clock");
     if (lease == null || lease.isZero() || lease.isNegative()) {
       throw new IllegalArgumentException("The step lease must be positive");
@@ -61,6 +64,10 @@ public final class PipelineExecution {
         if (!definition.equals(step.definition()) || !scope.equals(step.scope())) {
           throw new IllegalStateException("The checkpoint scope or definition changed");
         }
+        if (!access.permits(step.scope())) {
+          runs.fail(step, "step-failed");
+          return;
+        }
         result = execute(compiled, step);
       } catch (RuntimeException failure) {
         runs.fail(step, "step-failed");
@@ -81,6 +88,9 @@ public final class PipelineExecution {
   }
 
   private Optional<Claim> claim(Scope scope, UUID runId) {
+    if (!access.permits(scope)) {
+      return Optional.empty();
+    }
     var now = clock.instant();
     return runs.claim(scope, runId, now, now.plus(lease));
   }
