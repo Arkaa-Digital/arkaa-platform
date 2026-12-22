@@ -176,6 +176,14 @@ tenant's proposed dependency set before saving. Configure the gateway's
 licences on module requests. A suspended licence is read-only for 30 days by
 default, and an expired licence is read-only.
 
+CORE-021 work in progress reads the compact customer manifest and selects
+identity, organisation, configuration and workflow services. Each service
+starts in an isolated context with a separate database account and a local
+listener. With IAM selected, the session and facility endpoints use the
+identity service and its credentials and directory configuration. The existing
+demo session remains available without a manifest. The approved
+Phase 0 smoke scope excludes patient registration.
+
 CORE-031 exposes effective settings and source levels by module or key. The
 override API derives its scope from the signed session and appends audited
 revisions for writes, clears and rollbacks. It rejects approval-required

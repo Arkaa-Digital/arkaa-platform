@@ -30,11 +30,12 @@ class LayerTest {
           .resideInAPackage("..adapter..")
           .allowEmptyShould(true);
 
+  // The reactor architecture suite checks the service adapters included in the image.
   @ArchTest
   static final ArchRule ADAPTERS_DO_NOT_REACH_INTO_DOMAIN =
       noClasses()
           .that()
-          .resideInAPackage("..adapter..")
+          .resideInAPackage("com.arkaa.compact..adapter..")
           .should()
           .dependOnClassesThat()
           .resideInAPackage("..domain..")
