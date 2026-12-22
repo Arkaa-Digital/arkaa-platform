@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import com.arkaa.workflow.application.PipelineRunStore.Claim;
+import com.arkaa.workflow.application.PipelineRunStore.Run;
 import com.arkaa.workflow.application.PipelineRunStore.Scope;
 import com.arkaa.workflow.application.PipelineRunStore.Status;
 import java.time.Clock;
@@ -187,6 +188,37 @@ class PipelineExecutionTest {
     assertEquals(List.of(), connectors.names);
   }
 
+  @Test
+  void start_withoutExecutionAccessDoesNotInsertARun() {
+    var store = new FixtureStore();
+    var engine =
+        new PipelineExecution(
+            store,
+            new PipelineDefinition((tenant, name, kind) -> true),
+            new FixtureConnectors(),
+            (operation, rows) -> RUN,
+            scope -> false,
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            Duration.ofMinutes(5));
+
+    assertEquals(Optional.empty(), engine.start(SCOPE, "example", 1, UUID.randomUUID()));
+    assertEquals(0, store.starts);
+  }
+
+  @Test
+  void start_withExecutionAccessQueuesTheRequestedPublishedVersion() {
+    var store = new FixtureStore();
+    var engine = engine(store, new FixtureConnectors(), (operation, rows) -> RUN);
+    var request = UUID.randomUUID();
+
+    assertEquals(
+        Optional.of(new Run(RUN, "example", 1, Status.PENDING)),
+        engine.start(SCOPE, "example", 1, request));
+    assertEquals(1, store.starts);
+    assertEquals(request, store.request);
+    assertEquals(0, store.step);
+  }
+
   private static PipelineExecution engine(
       FixtureStore store, FixtureConnectors connectors, TenantFileExport exports) {
     return new PipelineExecution(
@@ -201,9 +233,19 @@ class PipelineExecutionTest {
 
   private static final class FixtureStore implements PipelineRunStore {
     private int step;
+    private int starts;
+    private UUID request;
     private Status status = Status.PENDING;
     private List<Map<String, Object>> rows = List.of();
     private String failure;
+
+    @Override
+    public Optional<Run> start(Scope scope, String code, int version, UUID request) {
+      assertEquals(SCOPE, scope);
+      starts++;
+      this.request = request;
+      return Optional.of(new Run(RUN, code, version, Status.PENDING));
+    }
 
     @Override
     public Optional<Claim> claim(Scope scope, UUID runId, Instant now, Instant expires) {
