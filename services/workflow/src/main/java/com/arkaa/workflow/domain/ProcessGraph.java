@@ -1,5 +1,6 @@
 package com.arkaa.workflow.domain;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -43,9 +44,11 @@ public final class ProcessGraph {
     DONE
   }
 
+  private final String entry;
   private final Map<String, Step> steps;
 
   public ProcessGraph(String entry, Map<String, Step> steps) {
+    this.entry = Objects.requireNonNull(entry, "entry");
     this.steps = Map.copyOf(steps);
     var visits = new HashMap<String, Visit>();
     visit(entry, visits);
@@ -66,6 +69,25 @@ public final class ProcessGraph {
       visit(next, visits);
     }
     visits.put(id, Visit.DONE);
+  }
+
+  public ProcessProgress start() {
+    return new ProcessProgress(this, List.of(entry), List.of());
+  }
+
+  boolean precedes(String from, String target) {
+    var pending = new ArrayDeque<>(step(from).next());
+    var visited = new HashSet<String>();
+    while (!pending.isEmpty()) {
+      String next = pending.removeFirst();
+      if (next.equals(target)) {
+        return true;
+      }
+      if (visited.add(next)) {
+        pending.addAll(step(next).next());
+      }
+    }
+    return false;
   }
 
   public List<String> successors(String completed, Boolean conditionResult) {

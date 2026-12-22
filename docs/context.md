@@ -167,7 +167,8 @@ order. The signed inbox endpoint serves direct assignments and only serves
 role assignments when a trusted directory confirms them. Set `arkaa.workflow.identity-address` to the trusted identity service to enable
 facility role lookup. The lookup uses the signed session and facility selection;
 missing configuration or unavailable evidence denies role access. Process
-runtime integration remains pending.
+progress now waits at joins for active upstream branches and tracks completion
+order for compensation. Persisting progress and dispatching steps remain pending.
 
 CORE-007 serves production sessions from auth. Route GET /api/v1/me to auth
 and keep compact's synthetic lookup for preview. Its fixed demo menu permissions
