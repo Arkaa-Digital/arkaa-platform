@@ -2,6 +2,7 @@ package com.arkaa.workflow.application;
 
 import com.arkaa.workflow.application.PipelineConnectors.Operation;
 import com.arkaa.workflow.application.PipelineRunStore.Claim;
+import com.arkaa.workflow.application.PipelineRunStore.Run;
 import com.arkaa.workflow.application.PipelineRunStore.Scope;
 import java.time.Clock;
 import java.time.Duration;
@@ -40,6 +41,15 @@ public final class PipelineExecution {
       throw new IllegalArgumentException("The step lease must be positive");
     }
     this.lease = lease;
+  }
+
+  public Optional<Run> start(Scope scope, String code, int version, UUID request) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(request, "request");
+    if (code == null || code.isBlank() || version < 1) {
+      throw new IllegalArgumentException("A published pipeline code and version are required");
+    }
+    return access.permits(scope) ? runs.start(scope, code, version, request) : Optional.empty();
   }
 
   public void resume(Scope scope, UUID runId) {

@@ -31,14 +31,13 @@ public class JdbcPipelineRuns implements PipelineRunStore {
     this.checkpoints = checkpoints;
   }
 
-  public record Run(UUID id, String pipelineCode, int pipelineVersion, Status status) {}
-
   public static final class RequestConflict extends RuntimeException {
     public RequestConflict() {
       super("Run request key belongs to a different pipeline version");
     }
   }
 
+  @Override
   @Transactional
   public Optional<Run> start(Scope scope, String code, int version, UUID request) {
     UUID id = ids.generate();

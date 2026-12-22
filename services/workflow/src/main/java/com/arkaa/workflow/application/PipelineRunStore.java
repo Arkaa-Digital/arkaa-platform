@@ -40,6 +40,11 @@ public interface PipelineRunStore {
     }
   }
 
+  record Run(UUID id, String pipelineCode, int pipelineVersion, Status status) {}
+
+  /** Queue or return the idempotent run request for a published version in this scope. */
+  Optional<Run> start(Scope scope, String code, int version, UUID request);
+
   Optional<Claim> claim(Scope scope, UUID runId, Instant now, Instant expires);
 
   /** Commit the checkpoint only while this claimant still holds the lease. */
