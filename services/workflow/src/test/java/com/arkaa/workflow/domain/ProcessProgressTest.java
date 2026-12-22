@@ -60,4 +60,21 @@ class ProcessProgressTest {
     assertThrows(IllegalStateException.class, () -> progress.complete("join", null));
     assertEquals(List.of("withdraw-notice"), progress.compensations());
   }
+  @Test
+  void restore_replaysDecisionsAndKeepsUnfinishedBranchesReady() {
+    var before = graph.start().complete("condition", true)
+        .complete("parallel", null).complete("approval", null);
+
+    var restored = graph.restore(before.checkpoint());
+
+    assertEquals(List.of("timer"), restored.ready());
+    assertEquals(before.compensations(), restored.compensations());
+    assertEquals(List.of("join"), restored.complete("timer", null).complete("event", null).ready());
+  }
+
+  @Test
+  void restore_rejectsImpossibleCompletionOrder() {
+    var forged = List.of(new ProcessProgress.Completion("approval", null));
+    assertThrows(IllegalStateException.class, () -> graph.restore(forged));
+  }
 }
