@@ -9,47 +9,40 @@ import com.arkaa.patient.domain.PatientVisibility.Operation;
 import org.junit.jupiter.api.Test;
 
 class PatientVisibilityTest {
-  @Test
-  void permits_restrictedPatient_requiresVerifiedPatientAccess() {
-    var noPatientAccess = new Access(true, true, false, false, false, false);
-    var assigned = new Access(true, true, true, false, false, false);
-    var emergency = new Access(true, true, false, true, false, false);
-
-    for (var operation : new Operation[] {Operation.LIST, Operation.DUPLICATE_CHECK}) {
-      assertFalse(PatientVisibility.permits(Classification.RESTRICTED, operation, noPatientAccess));
-      assertTrue(PatientVisibility.permits(Classification.RESTRICTED, operation, assigned));
-      assertTrue(PatientVisibility.permits(Classification.RESTRICTED, operation, emergency));
-    }
-  }
+  private static final Access ALLOWED = new Access(true, true, true);
 
   @Test
-  void permits_vipPatient_requiresDoctorAndPatientSpecificAccess() {
-    var assignedNonDoctor = new Access(true, false, true, false, false, false);
-    var assignedDoctor = new Access(true, true, true, false, false, false);
-
-    assertFalse(PatientVisibility.permits(Classification.VIP, Operation.LIST, assignedNonDoctor));
-    assertTrue(PatientVisibility.permits(Classification.VIP, Operation.LIST, assignedDoctor));
-  }
-
-  @Test
-  void permits_export_requiresAuditedExportGrantAndSeparateRestrictedGrant() {
-    var assignment = new Access(true, true, true, false, false, false);
-    var exportOnly = new Access(true, true, true, false, true, false);
-    var restrictedExport = new Access(true, true, true, false, true, true);
-
-    assertFalse(PatientVisibility.permits(Classification.STANDARD, Operation.EXPORT, assignment));
-    assertTrue(PatientVisibility.permits(Classification.STANDARD, Operation.EXPORT, exportOnly));
-    assertFalse(PatientVisibility.permits(Classification.VIP, Operation.EXPORT, exportOnly));
-    assertTrue(PatientVisibility.permits(Classification.VIP, Operation.EXPORT, restrictedExport));
-  }
-
-  @Test
-  void permits_scopeUnconfirmed_deniesEveryOperation() {
-    var accessOutsideScope = new Access(false, true, true, true, true, true);
-
+  void permits_onlyExplicitlyStandardPatientsCanBeDisclosed() {
     for (var operation : Operation.values()) {
-      assertFalse(
-          PatientVisibility.permits(Classification.STANDARD, operation, accessOutsideScope));
+      assertTrue(PatientVisibility.permits(Classification.STANDARD, false, false, false, operation, ALLOWED));
+      assertFalse(PatientVisibility.permits(Classification.UNKNOWN, false, false, false, operation, ALLOWED));
+      assertFalse(PatientVisibility.permits(Classification.RESTRICTED, false, false, false, operation, ALLOWED));
+      assertFalse(PatientVisibility.permits(null, false, false, false, operation, ALLOWED));
     }
+  }
+
+  @Test
+  void permits_protectedAndUnknownFlagsOverrideStandardClassification() {
+    for (var operation : Operation.values()) {
+      assertFalse(PatientVisibility.permits(Classification.STANDARD, true, false, false, operation, ALLOWED));
+      assertFalse(PatientVisibility.permits(Classification.STANDARD, false, true, false, operation, ALLOWED));
+      assertFalse(PatientVisibility.permits(Classification.STANDARD, false, false, true, operation, ALLOWED));
+    }
+  }
+
+  @Test
+  void permits_selectedFacilityAndDisclosurePermissionAreRequired() {
+    for (var operation : Operation.values()) {
+      assertFalse(PatientVisibility.permits(Classification.STANDARD, false, false, false, operation, new Access(false, true, true)));
+      assertFalse(PatientVisibility.permits(Classification.STANDARD, false, false, false, operation, new Access(true, false, true)));
+    }
+  }
+
+  @Test
+  void permits_exportRequiresItsOwnGrant() {
+    var readOnly = new Access(true, true, false);
+
+    assertTrue(PatientVisibility.permits(Classification.STANDARD, false, false, false, Operation.LIST, readOnly));
+    assertFalse(PatientVisibility.permits(Classification.STANDARD, false, false, false, Operation.EXPORT, readOnly));
   }
 }

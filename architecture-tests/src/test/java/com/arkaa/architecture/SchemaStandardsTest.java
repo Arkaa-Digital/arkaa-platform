@@ -342,6 +342,27 @@ class SchemaStandardsTest {
                       assertEquals(1, insert.executeUpdate());
                     }
                     assertEquals(1, visiblePatients(connection));
+                    try (var statement = connection.createStatement();
+                        var rows =
+                            statement.executeQuery(
+                                "SELECT disclosure_classification FROM patient_service.patient_master")) {
+                      assertTrue(rows.next());
+                      assertEquals("UNKNOWN", rows.getString(1));
+                    }
+                    var beforeClassification = connection.setSavepoint();
+                    try (var statement = connection.createStatement()) {
+                      var failure =
+                          assertThrows(
+                              java.sql.SQLException.class,
+                              () ->
+                                  statement.executeUpdate(
+                                      """
+                                      UPDATE patient_service.patient_master
+                                      SET disclosure_classification = 'STANDARD'
+                                      """));
+                      assertEquals("42501", failure.getSQLState());
+                    }
+                    connection.rollback(beforeClassification);
                     settings.setString(1, java.util.UUID.randomUUID().toString());
                     settings.execute();
                     assertEquals(0, visiblePatients(connection));
