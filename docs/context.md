@@ -144,9 +144,11 @@ Assignments are historical records and do not authorize clinical operations.
 CORE-019 in progress: identifier encryption, masking, tenant-scoped lookup keys,
 and duplicate scoring are implemented in isolation. Registration storage has
 five tenant-isolated tables and stores protected identifier material separately
-from search indexes. The disclosure policy covers list, duplicate checks and
-export using verified scope, patient access and export grants. The registration
-API, live access lookup, import and export remain pending.
+from search indexes. New patients default to unknown disclosure classification.
+Registration cannot promote that classification. The policy exposes only
+explicitly standard records in the selected facility with verified grants. VIP,
+medico-legal and unknown flags deny disclosure. The registration API, trusted
+classification workflow, audited export and import remain pending.
 
 Next: see issues labelled `status:ready`.
 

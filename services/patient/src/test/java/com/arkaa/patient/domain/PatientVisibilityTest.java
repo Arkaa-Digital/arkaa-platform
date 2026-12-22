@@ -14,9 +14,15 @@ class PatientVisibilityTest {
   @Test
   void permits_onlyExplicitlyStandardPatientsCanBeDisclosed() {
     for (var operation : Operation.values()) {
-      assertTrue(PatientVisibility.permits(Classification.STANDARD, false, false, false, operation, ALLOWED));
-      assertFalse(PatientVisibility.permits(Classification.UNKNOWN, false, false, false, operation, ALLOWED));
-      assertFalse(PatientVisibility.permits(Classification.RESTRICTED, false, false, false, operation, ALLOWED));
+      assertTrue(
+          PatientVisibility.permits(
+              Classification.STANDARD, false, false, false, operation, ALLOWED));
+      assertFalse(
+          PatientVisibility.permits(
+              Classification.UNKNOWN, false, false, false, operation, ALLOWED));
+      assertFalse(
+          PatientVisibility.permits(
+              Classification.RESTRICTED, false, false, false, operation, ALLOWED));
       assertFalse(PatientVisibility.permits(null, false, false, false, operation, ALLOWED));
     }
   }
@@ -24,17 +30,37 @@ class PatientVisibilityTest {
   @Test
   void permits_protectedAndUnknownFlagsOverrideStandardClassification() {
     for (var operation : Operation.values()) {
-      assertFalse(PatientVisibility.permits(Classification.STANDARD, true, false, false, operation, ALLOWED));
-      assertFalse(PatientVisibility.permits(Classification.STANDARD, false, true, false, operation, ALLOWED));
-      assertFalse(PatientVisibility.permits(Classification.STANDARD, false, false, true, operation, ALLOWED));
+      assertFalse(
+          PatientVisibility.permits(
+              Classification.STANDARD, true, false, false, operation, ALLOWED));
+      assertFalse(
+          PatientVisibility.permits(
+              Classification.STANDARD, false, true, false, operation, ALLOWED));
+      assertFalse(
+          PatientVisibility.permits(
+              Classification.STANDARD, false, false, true, operation, ALLOWED));
     }
   }
 
   @Test
   void permits_selectedFacilityAndDisclosurePermissionAreRequired() {
     for (var operation : Operation.values()) {
-      assertFalse(PatientVisibility.permits(Classification.STANDARD, false, false, false, operation, new Access(false, true, true)));
-      assertFalse(PatientVisibility.permits(Classification.STANDARD, false, false, false, operation, new Access(true, false, true)));
+      assertFalse(
+          PatientVisibility.permits(
+              Classification.STANDARD,
+              false,
+              false,
+              false,
+              operation,
+              new Access(false, true, true)));
+      assertFalse(
+          PatientVisibility.permits(
+              Classification.STANDARD,
+              false,
+              false,
+              false,
+              operation,
+              new Access(true, false, true)));
     }
   }
 
@@ -42,7 +68,11 @@ class PatientVisibilityTest {
   void permits_exportRequiresItsOwnGrant() {
     var readOnly = new Access(true, true, false);
 
-    assertTrue(PatientVisibility.permits(Classification.STANDARD, false, false, false, Operation.LIST, readOnly));
-    assertFalse(PatientVisibility.permits(Classification.STANDARD, false, false, false, Operation.EXPORT, readOnly));
+    assertTrue(
+        PatientVisibility.permits(
+            Classification.STANDARD, false, false, false, Operation.LIST, readOnly));
+    assertFalse(
+        PatientVisibility.permits(
+            Classification.STANDARD, false, false, false, Operation.EXPORT, readOnly));
   }
 }

@@ -1,11 +1,11 @@
 package com.arkaa.patient.domain;
 
-/** Applies a single disclosure policy before selecting patients for a registration operation. */
+/** Applies the registration disclosure policy before scoring, paging or exporting patients. */
 public final class PatientVisibility {
   public enum Classification {
+    UNKNOWN,
     STANDARD,
-    RESTRICTED,
-    VIP
+    RESTRICTED
   }
 
   public enum Operation {
@@ -14,28 +14,27 @@ public final class PatientVisibility {
     EXPORT
   }
 
-  /** Evidence verified by the server for this caller, patient and request scope. */
+  /** Scope and permission evidence verified by the server for this request. */
   public record Access(
-      boolean withinScope,
-      boolean doctor,
-      boolean activeCareAssignment,
-      boolean currentAuditedEmergencyAccess,
-      boolean auditedExportGrant,
-      boolean restrictedExportGrant) {}
+      boolean inSelectedFacility, boolean disclosureGranted, boolean exportGranted) {}
 
   private PatientVisibility() {}
 
-  public static boolean permits(Classification patient, Operation operation, Access access) {
-    if (!access.withinScope() || operation == Operation.EXPORT && !access.auditedExportGrant()) {
-      return false;
-    }
-    if (patient == Classification.STANDARD) {
-      return true;
-    }
-    if (patient == Classification.VIP && !access.doctor()) {
-      return false;
-    }
-    return (access.activeCareAssignment() || access.currentAuditedEmergencyAccess())
-        && (operation != Operation.EXPORT || access.restrictedExportGrant());
+  public static boolean permits(
+      Classification classification,
+      boolean vip,
+      boolean medicoLegal,
+      boolean unknownPatient,
+      Operation operation,
+      Access access) {
+    return classification == Classification.STANDARD
+        && !vip
+        && !medicoLegal
+        && !unknownPatient
+        && access.inSelectedFacility()
+        && access.disclosureGranted()
+        && (operation == Operation.LIST
+            || operation == Operation.DUPLICATE_CHECK
+            || operation == Operation.EXPORT && access.exportGranted());
   }
 }
