@@ -91,6 +91,17 @@ class CompactRuntimeSmokeTest {
         UUID.fromString(tenant),
         UUID.fromString(user),
         UUID.fromString(user));
+    sql.update(
+        """
+        INSERT INTO auth_service.user_master
+          (id, tenant_id, identity_subject, enabled, created_by, updated_by)
+        VALUES (?, ?, ?, true, ?, ?)
+        """,
+        UUID.fromString("0190a000-0000-7000-8000-000000000002"),
+        UUID.fromString(tenant),
+        UUID.fromString(user),
+        UUID.fromString(user),
+        UUID.fromString(user));
     var signingKey = new RSAKeyGenerator(2048).keyID("fixture").generate();
     var issuerServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     String issuer = "http://127.0.0.1:" + issuerServer.getAddress().getPort();
