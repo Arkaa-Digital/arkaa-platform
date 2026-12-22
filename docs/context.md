@@ -164,8 +164,10 @@ approvals. The auth service reads active role grants for the signed facility.
 Timer and correlated event waits are persisted and can resume once. Process
 definitions validate condition branches, parallel successors and compensation
 order. The signed inbox endpoint serves direct assignments and only serves
-role assignments when a trusted directory confirms them. Directory wiring
-and process runtime integration remain pending.
+role assignments when a trusted directory confirms them. Set `arkaa.workflow.identity-address` to the trusted identity service to enable
+facility role lookup. The lookup uses the signed session and facility selection;
+missing configuration or unavailable evidence denies role access. Process
+runtime integration remains pending.
 
 CORE-007 serves production sessions from auth. Route GET /api/v1/me to auth
 and keep compact's synthetic lookup for preview. Its fixed demo menu permissions
