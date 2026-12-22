@@ -100,6 +100,7 @@ class PipelineExecutionTest {
             }),
             connectors,
             (operation, rows) -> RUN,
+            scope -> true,
             Clock.fixed(NOW, ZoneOffset.UTC),
             Duration.ofMinutes(5));
     engine.resume(SCOPE, RUN);
@@ -118,6 +119,53 @@ class PipelineExecutionTest {
     assertEquals(List.of(), connectors.names);
   }
 
+  @Test
+  void resume_revokedActorCannotClaimOrInvokeConnectors() {
+    var store = new FixtureStore();
+    var connectors = new FixtureConnectors();
+    var engine =
+        new PipelineExecution(
+            store,
+            new PipelineDefinition((tenant, name, kind) -> true),
+            connectors,
+            (operation, rows) -> RUN,
+            scope -> false,
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            Duration.ofMinutes(5));
+
+    engine.resume(SCOPE, RUN);
+
+    assertEquals(Status.PENDING, store.status);
+    assertEquals(List.of(), connectors.names);
+  }
+
+  @Test
+  void resume_accessRevokedDuringExecutionDoesNotWriteOrExport() {
+    var store = new FixtureStore();
+    var connectors = new FixtureConnectors();
+    var checked = new ArrayList<Scope>();
+    var engine =
+        new PipelineExecution(
+            store,
+            new PipelineDefinition((tenant, name, kind) -> true),
+            connectors,
+            (operation, rows) -> RUN,
+            scope -> {
+              checked.add(scope);
+              return store.step < 6;
+            },
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            Duration.ofMinutes(5));
+
+    engine.resume(SCOPE, RUN);
+
+    assertEquals(Status.PENDING, store.status);
+    assertEquals(6, store.step);
+    assertEquals(List.of("input", "catalogue"), connectors.names);
+    assertFalse(checked.isEmpty());
+    assertEquals(List.of(SCOPE), checked.stream().distinct().toList());
+  }
+
   private static PipelineExecution engine(
       FixtureStore store, FixtureConnectors connectors, TenantFileExport exports) {
     return new PipelineExecution(
@@ -125,6 +173,7 @@ class PipelineExecutionTest {
         new PipelineDefinition((tenant, name, kind) -> tenant.equals(SCOPE.tenantId())),
         connectors,
         exports,
+        scope -> true,
         Clock.fixed(NOW, ZoneOffset.UTC),
         Duration.ofMinutes(5));
   }

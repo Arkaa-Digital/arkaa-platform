@@ -211,6 +211,7 @@ class JdbcPipelineRunsTest {
         (call, rows) -> {
           throw new AssertionError("Unexpected export");
         },
+        scope -> true,
         Clock.fixed(NOW, ZoneOffset.UTC),
         Duration.ofSeconds(30));
   }
