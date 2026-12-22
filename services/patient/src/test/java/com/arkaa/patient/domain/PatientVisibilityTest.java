@@ -48,7 +48,8 @@ class PatientVisibilityTest {
     var accessOutsideScope = new Access(false, true, true, true, true, true);
 
     for (var operation : Operation.values()) {
-      assertFalse(PatientVisibility.permits(Classification.STANDARD, operation, accessOutsideScope));
+      assertFalse(
+          PatientVisibility.permits(Classification.STANDARD, operation, accessOutsideScope));
     }
   }
 }
