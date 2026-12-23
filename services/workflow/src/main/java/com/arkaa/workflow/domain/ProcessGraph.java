@@ -84,6 +84,10 @@ public final class ProcessGraph {
     return progress;
   }
 
+  Kind kind(String id) {
+    return step(id).kind();
+  }
+
   boolean precedes(String from, String target) {
     var pending = new ArrayDeque<>(step(from).next());
     var visited = new HashSet<String>();

@@ -18,28 +18,35 @@ import org.junit.jupiter.api.Test;
 class ProcessDispatchTest {
   @Test
   void advance_pendingTaskDoesNotBlockIndependentBranch() {
-    var graph = new ProcessGraph("parallel", Map.of(
-        "parallel", new Step(PARALLEL, List.of("task", "notice"), null),
-        "task", new Step(HUMAN_TASK, List.of("end"), null),
-        "notice", new Step(NOTIFY, List.of("end"), null),
-        "end", new Step(END, List.of(), null)));
+    var graph =
+        new ProcessGraph(
+            "parallel",
+            Map.of(
+                "parallel", new Step(PARALLEL, List.of("task", "notice"), null),
+                "task", new Step(HUMAN_TASK, List.of("end"), null),
+                "notice", new Step(NOTIFY, List.of("end"), null),
+                "end", new Step(END, List.of(), null)));
     var progress = graph.start().complete("parallel", null);
     var requests = new ArrayList<ProcessDispatch.Request>();
     var run = UUID.randomUUID();
     var scope = new ProcessDispatch.Scope(UUID.randomUUID(), UUID.randomUUID(), run);
-    var dispatch = new ProcessDispatch(request -> {
-      requests.add(request);
-      return request.kind() == HUMAN_TASK
-          ? Optional.empty()
-          : Optional.of(new ProcessDispatch.Completed(null));
-    });
+    var dispatch =
+        new ProcessDispatch(request -> {
+          requests.add(request);
+          return request.kind() == HUMAN_TASK
+              ? Optional.empty()
+              : Optional.of(new ProcessDispatch.Completed(null));
+        });
 
-    var advanced = dispatch.advance(graph, scope, progress);
+    var advanced = dispatch.advance(scope, progress);
     assertEquals(List.of("task"), advanced.ready());
-    assertEquals(List.of(new ProcessDispatch.Request(scope, "task", HUMAN_TASK),
-        new ProcessDispatch.Request(scope, "notice", NOTIFY)), requests);
+    assertEquals(
+        List.of(
+            new ProcessDispatch.Request(scope, "task", HUMAN_TASK),
+            new ProcessDispatch.Request(scope, "notice", NOTIFY)),
+        requests);
     var replayed = graph.restore(advanced.checkpoint());
-    assertEquals(advanced.checkpoint(), dispatch.advance(graph, scope, replayed).checkpoint());
+    assertEquals(advanced.checkpoint(), dispatch.advance(scope, replayed).checkpoint());
     assertEquals(requests.getFirst(), requests.getLast());
   }
 }

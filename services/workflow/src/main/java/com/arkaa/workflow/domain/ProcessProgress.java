@@ -25,6 +25,10 @@ public final class ProcessProgress {
         .toList();
   }
 
+  public ProcessGraph.Kind kind(String step) {
+    return graph.kind(step);
+  }
+
   public ProcessProgress complete(String step, Boolean conditionResult) {
     if (!ready().contains(step)) {
       throw new IllegalStateException("Process step is not ready");
