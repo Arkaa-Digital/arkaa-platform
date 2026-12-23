@@ -5,7 +5,8 @@ info:
   description: >
     Start, retry and read runs of published pipeline versions (HUB-S03 Run Monitor).
     Every operation needs HUB.PIPELINE.RUN at tenant scope and is limited to the caller's
-    tenant and facility. A run of another tenant or facility is answered as not found.
+    tenant and facility, and to runs the caller started; any other run is answered as not
+    found. Reading other users' runs needs its own decision and permission.
     Payload rows are never returned; steps expose only a sanitised failure code.
 paths:
   /api/workflow/v1/pipelines/{code}/versions/{version}/runs:
@@ -46,7 +47,7 @@ paths:
   /api/workflow/v1/pipeline-runs:
     get:
       operationId: listPipelineRuns
-      summary: List runs in the caller's tenant and facility, newest first
+      summary: List the caller's own runs in the current tenant and facility, newest first
       security:
         - bearerAuth: []
       parameters:

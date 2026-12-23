@@ -671,6 +671,7 @@ class PipelinePersistenceTest {
       assertEquals(200, found.statusCode(), found.body());
       assertEquals(run.path("id").asString(), JSON.readTree(found.body()).path("id").asString());
       assertEquals(403, exchange(client, read, "GET", "foreign", "", key).statusCode());
+      assertEquals(404, exchange(client, read, "GET", "foreign-runner", "", key).statusCode());
       assertEquals(
           404,
           exchange(client, root + "/pipeline-runs/" + UUID.randomUUID(), "GET", "runner", "", key)
@@ -701,7 +702,7 @@ class PipelinePersistenceTest {
   private static HttpResponse<String> exchange(
       HttpClient client, String url, String method, String token, String body, String key)
       throws Exception {
-    UUID tenant = token.equals("foreign") ? HTTP_FOREIGN : HTTP_TENANT;
+    UUID tenant = token.startsWith("foreign") ? HTTP_FOREIGN : HTTP_TENANT;
     var request =
         HttpRequest.newBuilder(URI.create(url))
             .header("X-Tenant-Id", tenant.toString())
@@ -730,7 +731,7 @@ class PipelinePersistenceTest {
           Jwt.withTokenValue(value)
               .header("alg", "RS256")
               .subject(ACTOR.toString())
-              .claim("tenant_id", (value.equals("foreign") ? HTTP_FOREIGN : HTTP_TENANT).toString())
+              .claim("tenant_id", (value.startsWith("foreign") ? HTTP_FOREIGN : HTTP_TENANT).toString())
               .claim("facility_id", ACTOR.toString())
               .claim(
                   "realm_access",
@@ -741,7 +742,7 @@ class PipelinePersistenceTest {
                     case "viewer", "role-only" -> Map.of();
                     case "admin" ->
                         Map.of("HUB.EDITOR.EDIT", "TENANT", "HUB.PIPELINE.PUBLISH", "TENANT");
-                    case "runner" ->
+                    case "runner", "foreign-runner" ->
                         Map.of("HUB.EDITOR.EDIT", "TENANT", "HUB.PIPELINE.RUN", "TENANT");
                     case "facility" ->
                         Map.of("HUB.EDITOR.EDIT", "TENANT", "HUB.PIPELINE.PUBLISH", "FACILITY");
