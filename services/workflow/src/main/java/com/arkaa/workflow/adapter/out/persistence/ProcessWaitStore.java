@@ -90,6 +90,21 @@ public class ProcessWaitStore {
   }
 
   @Transactional(readOnly = true)
+  public boolean hasResumed(Scope scope, UUID run, UUID step) {
+    return Boolean.TRUE.equals(
+        jdbc.queryForObject(
+            """
+            SELECT EXISTS (
+              SELECT 1 FROM workflow_service.process_wait
+              WHERE tenant_id = :tenant AND facility_id = :facility AND run_id = :run AND id = :step
+                AND resumed_at IS NOT NULL AND deleted_at IS NULL
+            )
+            """,
+            parameters(scope, run, step),
+            Boolean.class));
+  }
+
+  @Transactional(readOnly = true)
   public List<Wait> dueTimers(Scope scope, Instant now, int limit) {
     return find(
         " AND due_at <= :now ORDER BY due_at, id LIMIT :limit",

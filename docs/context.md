@@ -161,7 +161,8 @@ CORE-017 creates facility-scoped human tasks once per identifier and lists open
 user or role assignments with a stable due-time cursor. A task decision is
 recorded once by an eligible assignee; requesters cannot decide their own
 approvals. The auth service reads active role grants for the signed facility.
-Timer and correlated event waits are persisted and can resume once. Process
+Timer and correlated event waits are persisted and can resume once. A resumed
+wait can be read by tenant, facility, run and step after a restart. Process
 definitions validate condition branches, parallel successors and compensation
 order. The signed inbox endpoint serves direct assignments and only serves
 role assignments when a trusted directory confirms them. Set `arkaa.workflow.identity-address` to the trusted identity service to enable

@@ -192,6 +192,7 @@ class PipelinePersistenceTest {
       assertEquals(
           0,
           jdbc.queryForObject("SELECT count(*) FROM workflow_service.process_wait", Integer.class));
+      assertFalse(waits.hasResumed(scope, run, event));
       connection.rollback();
     }
   }
