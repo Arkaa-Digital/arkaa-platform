@@ -1,6 +1,8 @@
 package com.arkaa.workflow.adapter.out.persistence;
 
 import com.arkaa.workflow.adapter.out.persistence.ProcessWaitStore.Scope;
+import com.arkaa.workflow.application.ProcessRunWorker;
+import com.arkaa.workflow.application.ProcessRunWorker.Checkpoint;
 import com.arkaa.workflow.domain.ProcessProgress.Completion;
 import java.util.List;
 import java.util.Optional;
@@ -11,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
-public class ProcessCheckpointStore {
+public class ProcessCheckpointStore implements ProcessRunWorker.Checkpoints {
   private static final JsonMapper JSON = new JsonMapper();
   private static final TypeReference<List<Completion>> COMPLETIONS = new TypeReference<>() {};
   private final NamedParameterJdbcOperations jdbc;
@@ -20,10 +22,22 @@ public class ProcessCheckpointStore {
     this.jdbc = jdbc;
   }
 
-  public record Checkpoint(UUID definitionVersion, long version, List<Completion> completions) {
-    public Checkpoint {
-      completions = List.copyOf(completions);
-    }
+  @Override
+  @Transactional(readOnly = true)
+  public Optional<Checkpoint> find(ProcessRunWorker.Run run) {
+    var scope = run.scope();
+    return find(new Scope(scope.tenant(), scope.facility(), run.actor()), scope.run());
+  }
+
+  @Override
+  @Transactional
+  public boolean save(ProcessRunWorker.Run run, long version, List<Completion> completions) {
+    var scope = run.scope();
+    return save(
+        new Scope(scope.tenant(), scope.facility(), run.actor()),
+        scope.run(),
+        version,
+        completions);
   }
 
   @Transactional
