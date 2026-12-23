@@ -2,6 +2,7 @@ package com.arkaa.order.domain;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 /** An order placed against an open encounter: one to fifty distinct orderable items. */
@@ -21,7 +22,7 @@ public record OrderInput(
         || orderableItemIds == null
         || orderableItemIds.isEmpty()
         || orderableItemIds.size() > MAX_ITEMS
-        || orderableItemIds.contains(null)
+        || orderableItemIds.stream().anyMatch(Objects::isNull)
         || new HashSet<>(orderableItemIds).size() != orderableItemIds.size()
         || (clinicalNote != null && clinicalNote.length() > 1000)) {
       throw new IllegalArgumentException(
