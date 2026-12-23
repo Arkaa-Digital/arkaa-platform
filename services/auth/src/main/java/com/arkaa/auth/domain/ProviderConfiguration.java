@@ -7,8 +7,8 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * Single sign-on provider settings of a tenant. The client secret is write-only: it is passed on
- * to secure storage and never rendered, logged or audited.
+ * Single sign-on provider settings of a tenant. The client secret is write-only: it is passed on to
+ * secure storage and never rendered, logged or audited.
  */
 public record ProviderConfiguration(
     String displayName,
