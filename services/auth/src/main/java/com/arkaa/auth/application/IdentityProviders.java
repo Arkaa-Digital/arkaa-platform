@@ -88,8 +88,8 @@ public final class IdentityProviders {
     requireActor(actor);
     var before = existing(tenant, id);
     requireSignInAfter(tenant, id, null);
-    store.erase(tenant, id);
-    vault.erase(tenant, id);
+    store.discard(tenant, id);
+    vault.discard(tenant, id);
     audit.record(tenant, actor, "PROVIDER_DELETED", before, null);
   }
 
@@ -150,14 +150,14 @@ public final class IdentityProviders {
 
     void save(UUID tenant, Provider provider);
 
-    void erase(UUID tenant, UUID id);
+    void discard(UUID tenant, UUID id);
   }
 
   /** Encrypted secret storage; it has no read operation for the API. */
   public interface SecretVault {
     void keep(UUID tenant, UUID provider, ClientSecret secret);
 
-    void erase(UUID tenant, UUID provider);
+    void discard(UUID tenant, UUID provider);
   }
 
   @FunctionalInterface
