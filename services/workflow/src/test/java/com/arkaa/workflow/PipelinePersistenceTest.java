@@ -144,6 +144,7 @@ class PipelinePersistenceTest {
 
       assertTrue(waits.registerTimer(scope, run, timer, deadline));
       assertFalse(waits.registerTimer(scope, run, timer, deadline.minusSeconds(60)));
+      assertFalse(waits.hasResumed(scope, run, timer));
       assertFalse(waits.resumeTimer(scope, run, timer, deadline.minusSeconds(1)));
       assertTrue(waits.dueTimers(scope, deadline.minusSeconds(1), 10).isEmpty());
       assertTrue(waits.dueTimers(otherFacility, deadline, 10).isEmpty());
@@ -152,6 +153,10 @@ class PipelinePersistenceTest {
       assertFalse(waits.resumeTimer(otherFacility, run, timer, deadline));
       assertFalse(waits.resumeTimer(scope, UUID.randomUUID(), timer, deadline));
       assertTrue(new ProcessWaitStore(named).resumeTimer(scope, run, timer, deadline));
+      assertTrue(new ProcessWaitStore(named).hasResumed(scope, run, timer));
+      assertFalse(waits.hasResumed(otherFacility, run, timer));
+      assertFalse(waits.hasResumed(scope, UUID.randomUUID(), timer));
+      assertFalse(waits.hasResumed(scope, run, UUID.randomUUID()));
       assertFalse(waits.resumeTimer(scope, run, timer, deadline.plusSeconds(1)));
       assertTrue(waits.dueTimers(scope, deadline.plusSeconds(1), 10).isEmpty());
 
@@ -161,6 +166,7 @@ class PipelinePersistenceTest {
       assertEquals(
           List.of(new ProcessWaitStore.Wait(run, event)),
           waits.matchingEvents(scope, "sample.ready.v1", correlation, 10));
+      assertFalse(waits.hasResumed(scope, run, event));
       assertFalse(waits.resumeTimer(scope, run, event, deadline));
       assertFalse(waits.resumeEvent(scope, run, event, "sample.other.v1", correlation, delivered));
       assertFalse(
@@ -168,6 +174,7 @@ class PipelinePersistenceTest {
       assertFalse(
           waits.resumeEvent(otherFacility, run, event, "sample.ready.v1", correlation, delivered));
       assertTrue(waits.resumeEvent(scope, run, event, "sample.ready.v1", correlation, delivered));
+      assertTrue(new ProcessWaitStore(named).hasResumed(scope, run, event));
       assertFalse(waits.resumeEvent(scope, run, event, "sample.ready.v1", correlation, delivered));
       assertTrue(waits.matchingEvents(scope, "sample.ready.v1", correlation, 10).isEmpty());
       assertThrows(IllegalArgumentException.class, () -> waits.dueTimers(scope, deadline, 0));
