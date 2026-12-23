@@ -41,7 +41,7 @@ public final class IdentityProviders {
     Objects.requireNonNull(secret, "A client secret is required");
     var provider = new Provider(UUID.randomUUID(), withSecretSet(configuration), false, false);
     vault.keep(tenant, provider.id(), secret);
-    store.save(tenant, provider);
+    store.save(tenant, actor, provider);
     audit.record(tenant, actor, "PROVIDER_CREATED", null, provider);
     return provider;
   }
@@ -56,7 +56,7 @@ public final class IdentityProviders {
       working = false;
     }
     var after = new Provider(id, before.configuration(), before.enabled(), working);
-    store.save(tenant, after);
+    store.save(tenant, actor, after);
     var action = working ? "PROVIDER_TESTED" : "PROVIDER_TEST_FAILED";
     audit.record(tenant, actor, action, before, after);
     return working;
@@ -69,7 +69,7 @@ public final class IdentityProviders {
       throw new NotTested();
     }
     var after = new Provider(id, before.configuration(), true, true);
-    store.save(tenant, after);
+    store.save(tenant, actor, after);
     audit.record(tenant, actor, "PROVIDER_ENABLED", before, after);
     return after;
   }
@@ -79,7 +79,7 @@ public final class IdentityProviders {
     var before = existing(tenant, id);
     var after = new Provider(id, before.configuration(), false, before.tested());
     requireSignInAfter(tenant, id, after);
-    store.save(tenant, after);
+    store.save(tenant, actor, after);
     audit.record(tenant, actor, "PROVIDER_DISABLED", before, after);
     return after;
   }
@@ -88,7 +88,7 @@ public final class IdentityProviders {
     requireActor(actor);
     var before = existing(tenant, id);
     requireSignInAfter(tenant, id, null);
-    store.discard(tenant, id);
+    store.discard(tenant, actor, id);
     vault.discard(tenant, id);
     audit.record(tenant, actor, "PROVIDER_DELETED", before, null);
   }
@@ -145,9 +145,9 @@ public final class IdentityProviders {
 
     Optional<Provider> find(UUID tenant, UUID id);
 
-    void save(UUID tenant, Provider provider);
+    void save(UUID tenant, UUID actor, Provider provider);
 
-    void discard(UUID tenant, UUID id);
+    void discard(UUID tenant, UUID actor, UUID id);
   }
 
   /** Encrypted secret storage; it has no read operation for the API. */

@@ -26,7 +26,7 @@ public final class IdentitySettings {
     change.passwordPolicy().requireAtLeastAsStrictAs(PasswordPolicy.defaults());
     SignInOptions.validate(change.signIn(), store.providers(tenant));
     var before = read(tenant);
-    store.save(tenant, change);
+    store.save(tenant, actor, change);
     audit.record(tenant, actor, before, change);
     return change;
   }
@@ -53,7 +53,7 @@ public final class IdentitySettings {
 
     List<SignInOptions.Provider> providers(UUID tenant);
 
-    void save(UUID tenant, Settings settings);
+    void save(UUID tenant, UUID actor, Settings settings);
   }
 
   @FunctionalInterface

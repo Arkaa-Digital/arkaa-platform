@@ -166,12 +166,12 @@ class IdentityProvidersTest {
     }
 
     @Override
-    public void save(UUID tenant, Provider provider) {
+    public void save(UUID tenant, UUID actor, Provider provider) {
       rows.put(tenant + "/" + provider.id(), provider);
     }
 
     @Override
-    public void discard(UUID tenant, UUID id) {
+    public void discard(UUID tenant, UUID actor, UUID id) {
       rows.remove(tenant + "/" + id);
     }
   }

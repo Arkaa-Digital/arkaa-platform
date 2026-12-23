@@ -106,7 +106,7 @@ class IdentitySettingsTest {
     }
 
     @Override
-    public void save(UUID tenant, Settings value) {
+    public void save(UUID tenant, UUID actor, Settings value) {
       settings.put(tenant, value);
     }
   }
