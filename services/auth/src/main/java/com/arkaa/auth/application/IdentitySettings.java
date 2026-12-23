@@ -34,8 +34,9 @@ public final class IdentitySettings {
   public record Settings(
       SignInOptions.Settings signIn, PasswordPolicy passwordPolicy, int sessionIdleTimeoutMinutes) {
     public Settings {
-      Objects.requireNonNull(signIn, "Sign-in options are required");
-      Objects.requireNonNull(passwordPolicy, "A password policy is required");
+      if (signIn == null || passwordPolicy == null) {
+        throw new IllegalArgumentException("Sign-in options and a password policy are required");
+      }
       if (sessionIdleTimeoutMinutes < 5 || sessionIdleTimeoutMinutes > 480) {
         throw new IllegalArgumentException("The session idle timeout must be 5 to 480 minutes");
       }
