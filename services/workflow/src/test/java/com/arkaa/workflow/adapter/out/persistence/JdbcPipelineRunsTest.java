@@ -154,13 +154,15 @@ class JdbcPipelineRunsTest {
             Map.of(),
             Map.of(
                 name,
-                (call, rows) -> {
+                (call, rows, credential) -> {
+                  assertEquals("fixture", credential);
                   calls.add("write");
                   assertEquals(List.of(Map.of("marker", "sample")), rows);
                   if (delivered.add(call.requestKey())) {
                     throw new IllegalStateException("Fixture interrupted after delivery");
                   }
-                }));
+                }),
+            operation -> java.util.Optional.of("fixture"));
 
     UUID run;
     try (var connection = SOURCE.getConnection();

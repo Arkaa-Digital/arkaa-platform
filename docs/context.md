@@ -199,13 +199,13 @@ changes, masks sensitive values in responses and checks the revision before
 each write.
 CORE-028 work in progress runs published workflow versions through tenant-scoped
 connector ports. Run and step records use encrypted checkpoints and stable
-operation keys to support restart and retry. The execution permission and
-the tenant file export contract need owner confirmation before production wiring.
 operation keys to support restart and retry. Execution checks that the original
 actor has execution access before queuing a published run and rechecks access
 before claiming and running each step. The export adapter forwards the run scope
 and retry key to one file-service port. The client sends the tenant and facility
-headers from that same run scope alongside the signed worker credential. Credential issuance and the receiving file
+headers from that same run scope alongside the signed worker credential.
+Every named write requests a fresh worker credential for its operation, including
+retries. A missing credential prevents delivery. Credential issuance and the receiving file
 operation still need production wiring. The receiving use case checks that the
 verified grant matches the run and step and passes the original actor and stable
 key to its audited storage port.
