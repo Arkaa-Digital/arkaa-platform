@@ -9,6 +9,7 @@ paths:
       description: >
         Requires a dedicated worker credential signed for this operation and audience.
         The verified credential identifies the tenant, facility, run, step and original actor.
+        The request context headers must match the signed tenant and facility.
         Derive storage scope and the retry key from those verified values. Repeated identical
         requests return the original file. A different payload for the same operation returns
         a conflict. Persist the export audit before confirming success.
@@ -23,6 +24,14 @@ paths:
           in: path
           required: true
           schema: {type: integer, minimum: 0}
+        - name: X-Tenant-Id
+          in: header
+          required: true
+          schema: {type: string, format: uuid}
+        - name: X-Facility-Id
+          in: header
+          required: true
+          schema: {type: string, format: uuid}
       requestBody:
         required: true
         content:

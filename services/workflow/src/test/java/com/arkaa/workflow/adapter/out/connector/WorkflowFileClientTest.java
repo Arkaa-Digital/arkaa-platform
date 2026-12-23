@@ -34,6 +34,10 @@ class WorkflowFileClientTest {
                     + " "
                     + exchange.getRequestHeaders().getFirst("Authorization")
                     + " "
+                    + exchange.getRequestHeaders().getFirst("X-Tenant-Id")
+                    + " "
+                    + exchange.getRequestHeaders().getFirst("X-Facility-Id")
+                    + " "
                     + new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             var response = ("{\"fileId\":\"" + file + "\"}").getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -54,7 +58,14 @@ class WorkflowFileClientTest {
                 return Optional.of("fixture-worker");
               });
       assertEquals(file, client.store(request));
-      assertEquals("PUT Bearer fixture-worker " + request.payload(), observed.get());
+      assertEquals(
+          "PUT Bearer fixture-worker "
+              + scope.tenantId()
+              + " "
+              + scope.facilityId()
+              + " "
+              + request.payload(),
+          observed.get());
     } finally {
       server.stop(0);
     }
