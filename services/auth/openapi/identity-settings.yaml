@@ -40,6 +40,45 @@ paths:
           description: Tenant-wide management permission is required
         '422':
           description: Configuration would leave the tenant without a working sign-in method
+  /api/v1/identity/providers:
+    get:
+      summary: List single sign-on providers of the authenticated tenant
+      description: Requires tenant-wide ADMIN.IDENTITY.READ. Client secrets are never returned.
+      security:
+        - bearer: []
+      responses:
+        '200':
+          description: Providers without credentials
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Provider'
+        '403':
+          description: Tenant-wide read permission is required
+    post:
+      summary: Add a single sign-on provider, disabled until tested
+      description: Requires tenant-wide ADMIN.IDENTITY.MANAGE. Changes are audited without secrets.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderInput'
+      responses:
+        '201':
+          description: Provider saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Provider'
+        '403':
+          description: Tenant-wide management permission is required
+        '422':
+          description: Provider configuration is invalid
 components:
   securitySchemes:
     bearer:
@@ -57,3 +96,70 @@ components:
         localLoginEnabled:
           type: boolean
           default: true
+    ProviderType:
+      type: string
+      enum: [OIDC, SAML]
+    ProviderInput:
+      type: object
+      additionalProperties: false
+      required: [displayName, type, issuer, clientId, allowedDomains]
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        type:
+          $ref: '#/components/schemas/ProviderType'
+        issuer:
+          type: string
+          format: uri
+          description: OpenID Connect issuer or SAML metadata URL; HTTPS only.
+          maxLength: 500
+        clientId:
+          type: string
+          minLength: 1
+          maxLength: 200
+        clientSecret:
+          type: string
+          writeOnly: true
+          maxLength: 500
+        allowedDomains:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 253
+        autoCreateUsers:
+          type: boolean
+          default: false
+    Provider:
+      type: object
+      additionalProperties: false
+      required: [id, displayName, type, issuer, clientId, clientSecretSet, allowedDomains, autoCreateUsers, enabled, tested]
+      properties:
+        id:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+        type:
+          $ref: '#/components/schemas/ProviderType'
+        issuer:
+          type: string
+          format: uri
+        clientId:
+          type: string
+        clientSecretSet:
+          type: boolean
+          description: True when a client secret is stored. The secret itself is never returned.
+        allowedDomains:
+          type: array
+          items:
+            type: string
+        autoCreateUsers:
+          type: boolean
+        enabled:
+          type: boolean
+        tested:
+          type: boolean
