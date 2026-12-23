@@ -28,10 +28,9 @@ class ProcessDispatchTest {
                 "right", new Step(END, List.of(), null)));
     var scope = new ProcessDispatch.Scope(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
     var dispatch =
-        new ProcessDispatch(
-            request -> {
-              throw new AssertionError("Unexpected external dispatch: " + request.step());
-            });
+        new ProcessDispatch(request -> {
+          throw new AssertionError("Unexpected external dispatch: " + request.step());
+        });
 
     var split = dispatch.advance(scope, graph.start());
     assertEquals(List.of("left", "right"), split.ready());
