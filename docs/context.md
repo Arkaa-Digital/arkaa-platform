@@ -230,7 +230,9 @@ than the platform defaults (minimum length 12, upper and lower case and a digit,
 lockout after 5 failures). Providers start disabled and untested; only a
 successful discovery test allows enabling, client secrets go only to the secret
 vault, and disabling or deleting the last working provider is refused while local
-login is off. Provider persistence, the HTTP adapter and live sign-in integration
+login is off. Settings, providers and encrypted client secrets have tenant-isolated tables
+(row-level security, audit columns); secrets sit in their own table that no read
+path selects. The storage adapters, the HTTP adapter and live sign-in integration
 remain pending.
 
 CORE-028 work in progress runs published workflow versions through tenant-scoped
