@@ -35,12 +35,12 @@ class IdentityProvidersTest {
           new MemoryStore(),
           new IdentityProviders.SecretVault() {
             @Override
-            public void put(UUID tenant, UUID provider, ClientSecret secret) {
+            public void keep(UUID tenant, UUID provider, ClientSecret secret) {
               vault.put(tenant + "/" + provider, secret.reveal());
             }
 
             @Override
-            public void remove(UUID tenant, UUID provider) {
+            public void erase(UUID tenant, UUID provider) {
               vault.remove(tenant + "/" + provider);
             }
           },
@@ -152,7 +152,7 @@ class IdentityProvidersTest {
     }
 
     @Override
-    public void delete(UUID tenant, UUID id) {
+    public void erase(UUID tenant, UUID id) {
       rows.remove(tenant + "/" + id);
     }
   }

@@ -40,7 +40,7 @@ public final class IdentityProviders {
     requireActor(actor);
     Objects.requireNonNull(secret, "A client secret is required");
     var provider = new Provider(UUID.randomUUID(), withSecretSet(configuration), false, false);
-    vault.put(tenant, provider.id(), secret);
+    vault.keep(tenant, provider.id(), secret);
     store.save(tenant, provider);
     audit.record(tenant, actor, "PROVIDER_CREATED", null, provider);
     return provider;
@@ -88,8 +88,8 @@ public final class IdentityProviders {
     requireActor(actor);
     var before = existing(tenant, id);
     requireSignInAfter(tenant, id, null);
-    store.delete(tenant, id);
-    vault.remove(tenant, id);
+    store.erase(tenant, id);
+    vault.erase(tenant, id);
     audit.record(tenant, actor, "PROVIDER_DELETED", before, null);
   }
 
@@ -150,14 +150,14 @@ public final class IdentityProviders {
 
     void save(UUID tenant, Provider provider);
 
-    void delete(UUID tenant, UUID id);
+    void erase(UUID tenant, UUID id);
   }
 
   /** Encrypted secret storage; it has no read operation for the API. */
   public interface SecretVault {
-    void put(UUID tenant, UUID provider, ClientSecret secret);
+    void keep(UUID tenant, UUID provider, ClientSecret secret);
 
-    void remove(UUID tenant, UUID provider);
+    void erase(UUID tenant, UUID provider);
   }
 
   @FunctionalInterface
