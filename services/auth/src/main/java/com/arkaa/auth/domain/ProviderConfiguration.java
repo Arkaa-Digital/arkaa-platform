@@ -35,7 +35,11 @@ public record ProviderConfiguration(
       String clientId,
       boolean clientSecretSet,
       List<String> allowedDomains,
-      boolean autoCreateUsers) {}
+      boolean autoCreateUsers) {
+    public View {
+      allowedDomains = List.copyOf(allowedDomains);
+    }
+  }
 
   public ProviderConfiguration {
     if (displayName == null || displayName.isBlank() || displayName.length() > 80)
@@ -49,10 +53,11 @@ public record ProviderConfiguration(
     if (allowedDomains == null || allowedDomains.isEmpty() || allowedDomains.size() > 20)
       throw new IllegalArgumentException("Between 1 and 20 allowed e-mail domains are required");
     allowedDomains =
-        allowedDomains.stream()
-            .map(domain -> domain == null ? "" : domain.strip().toLowerCase(Locale.ROOT))
-            .distinct()
-            .toList();
+        List.copyOf(
+            allowedDomains.stream()
+                .map(domain -> domain == null ? "" : domain.strip().toLowerCase(Locale.ROOT))
+                .distinct()
+                .toList());
     if (!allowedDomains.stream().allMatch(domain -> DOMAIN.matcher(domain).matches()))
       throw new IllegalArgumentException("Allowed e-mail domains are invalid");
   }
