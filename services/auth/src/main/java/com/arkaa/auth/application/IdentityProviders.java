@@ -40,8 +40,8 @@ public final class IdentityProviders {
     requireActor(actor);
     Objects.requireNonNull(secret, "A client secret is required");
     var provider = new Provider(UUID.randomUUID(), withSecretSet(configuration), false, false);
-    vault.keep(tenant, provider.id(), secret);
     store.save(tenant, actor, provider);
+    vault.keep(tenant, actor, provider.id(), secret);
     audit.record(tenant, actor, "PROVIDER_CREATED", null, provider);
     return provider;
   }
@@ -152,7 +152,7 @@ public final class IdentityProviders {
 
   /** Encrypted secret storage; it has no read operation for the API. */
   public interface SecretVault {
-    void keep(UUID tenant, UUID provider, ClientSecret secret);
+    void keep(UUID tenant, UUID actor, UUID provider, ClientSecret secret);
 
     void discard(UUID tenant, UUID provider);
   }

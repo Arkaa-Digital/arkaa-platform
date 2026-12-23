@@ -35,7 +35,7 @@ class IdentityProvidersTest {
           new MemoryStore(),
           new IdentityProviders.SecretVault() {
             @Override
-            public void keep(UUID tenant, UUID provider, ClientSecret secret) {
+            public void keep(UUID tenant, UUID actor, UUID provider, ClientSecret secret) {
               vault.put(tenant + "/" + provider, secret.reveal());
             }
 

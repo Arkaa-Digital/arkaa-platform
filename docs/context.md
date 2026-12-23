@@ -232,8 +232,9 @@ successful discovery test allows enabling, client secrets go only to the secret
 vault, and disabling or deleting the last working provider is refused while local
 login is off. Settings, providers and encrypted client secrets have tenant-isolated tables
 (row-level security, audit columns); secrets sit in their own table that no read
-path selects. The storage adapters, the HTTP adapter and live sign-in integration
-remain pending.
+path selects. Client secrets are encrypted with AES-GCM bound to tenant and provider; the
+vault has no read operation for the API. The HTTP adapter, user endpoints and
+live sign-in integration remain pending.
 
 CORE-028 work in progress runs published workflow versions through tenant-scoped
 connector ports. Run and step records use encrypted checkpoints and stable

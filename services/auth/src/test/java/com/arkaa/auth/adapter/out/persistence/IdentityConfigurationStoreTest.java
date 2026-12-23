@@ -7,10 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arkaa.auth.application.IdentityProviders.Provider;
 import com.arkaa.auth.application.IdentitySettings;
+import com.arkaa.auth.domain.ClientSecret;
 import com.arkaa.auth.domain.PasswordPolicy;
 import com.arkaa.auth.domain.ProviderConfiguration;
 import com.arkaa.auth.domain.SignInOptions;
 import com.arkaa.platform.persistence.ServiceMigrations;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -30,6 +32,7 @@ class IdentityConfigurationStoreTest {
   private static final UUID ACTOR = UUID.randomUUID();
   private static JdbcTemplate admin;
   private static IdentityConfigurationStore store;
+  private static EncryptedProviderSecrets secrets;
 
   @BeforeAll
   static void migrate() {
@@ -44,13 +47,16 @@ class IdentityConfigurationStoreTest {
     admin.execute(
         "grant select, insert, update on auth_service.identity_setting,"
             + " auth_service.identity_provider to identity_runtime");
-    admin.execute("grant select on auth_service.identity_provider_secret to identity_runtime");
+    admin.execute(
+        "grant select, insert, update, delete on auth_service.identity_provider_secret"
+            + " to identity_runtime");
 
     var runtime = new PGSimpleDataSource();
     runtime.setURL(DATABASE.getJdbcUrl());
     runtime.setUser("identity_runtime");
     runtime.setPassword("synthetic");
     store = new IdentityConfigurationStore(runtime);
+    secrets = new EncryptedProviderSecrets(runtime, new byte[32], "test-key-1");
   }
 
   @Test
@@ -111,6 +117,32 @@ class IdentityConfigurationStoreTest {
     store.discard(tenant, ACTOR, created.id());
     assertEquals(Optional.empty(), store.find(tenant, created.id()));
     assertEquals(List.of(), store.list(tenant));
+  }
+
+  @Test
+  void secrets_areStoredEncryptedBoundToTenantAndProviderAndRemovedOnDiscard() {
+    var tenant = UUID.randomUUID();
+    var provider = new Provider(UUID.randomUUID(), configuration("Federated staff"), false, false);
+    store.save(tenant, ACTOR, provider);
+    var plain = "synthetic-client-secret-value";
+
+    secrets.keep(tenant, ACTOR, provider.id(), ClientSecret.of(plain));
+    assertTrue(store.find(tenant, provider.id()).orElseThrow().configuration().clientSecretSet());
+    var stored =
+        admin.queryForObject(
+            "select secret_ciphertext from auth_service.identity_provider_secret"
+                + " where tenant_id = ? and provider_id = ?",
+            byte[].class,
+            tenant,
+            provider.id());
+    assertFalse(new String(stored, StandardCharsets.UTF_8).contains(plain));
+    assertEquals(plain, secrets.decrypt(tenant, provider.id(), stored));
+    assertThrows(
+        IllegalStateException.class,
+        () -> secrets.decrypt(UUID.randomUUID(), provider.id(), stored));
+
+    secrets.discard(tenant, provider.id());
+    assertFalse(store.find(tenant, provider.id()).orElseThrow().configuration().clientSecretSet());
   }
 
   private static ProviderConfiguration configuration(String name) {
