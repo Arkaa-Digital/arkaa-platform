@@ -169,7 +169,8 @@ facility role lookup. The lookup uses the signed session and facility selection;
 missing configuration or unavailable evidence denies role access. Process
 progress now waits at joins for active upstream branches and tracks completion
 order for compensation. Completion checkpoints can be replayed against the same
-process definition. Database persistence and step dispatch remain pending.
+process definition. Checkpoints have scoped storage and optimistic version checks. Step dispatch
+remains pending.
 
 CORE-007 serves production sessions from auth. Route GET /api/v1/me to auth
 and keep compact's synthetic lookup for preview. Its fixed demo menu permissions

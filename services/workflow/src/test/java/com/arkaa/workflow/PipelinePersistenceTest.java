@@ -12,9 +12,8 @@ import com.arkaa.platform.persistence.ServiceMigrations;
 import com.arkaa.workflow.adapter.in.web.PipelineController;
 import com.arkaa.workflow.adapter.out.persistence.ConnectorAllowList;
 import com.arkaa.workflow.adapter.out.persistence.PipelineStore;
-import com.arkaa.workflow.adapter.out.persistence.ProcessWaitStore;
 import com.arkaa.workflow.adapter.out.persistence.ProcessCheckpointStore;
-import com.arkaa.workflow.domain.ProcessProgress.Completion;
+import com.arkaa.workflow.adapter.out.persistence.ProcessWaitStore;
 import com.arkaa.workflow.adapter.out.persistence.TaskCreationStore;
 import com.arkaa.workflow.adapter.out.persistence.TaskDecisionStore;
 import com.arkaa.workflow.adapter.out.persistence.TaskInboxStore;
@@ -23,6 +22,7 @@ import com.arkaa.workflow.application.PipelineAdministration;
 import com.arkaa.workflow.application.PipelineDefinition;
 import com.arkaa.workflow.application.PipelineRepository;
 import com.arkaa.workflow.application.TaskInbox;
+import com.arkaa.workflow.domain.ProcessProgress.Completion;
 import com.arkaa.workflow.domain.TaskAssignment;
 import com.arkaa.workflow.domain.TaskOutcome;
 import java.net.URI;
@@ -84,8 +84,9 @@ class PipelinePersistenceTest {
 
   @Test
   void savesProcessProgressWithScopeAndOptimisticVersion() throws Exception {
-    new JdbcTemplate(SOURCE).execute(
-        "grant select, insert, update on workflow_service.process_checkpoint to workflow_runtime");
+    new JdbcTemplate(SOURCE)
+        .execute(
+            "grant select, insert, update on workflow_service.process_checkpoint to workflow_runtime");
     var tenant = UUID.randomUUID();
     var facility = UUID.randomUUID();
     var run = new UuidV7().generate();
@@ -106,7 +107,8 @@ class PipelinePersistenceTest {
       assertEquals(definition, saved.definitionVersion());
       assertEquals(1L, saved.version());
       assertEquals(progress, saved.completions());
-      assertTrue(store.find(new ProcessWaitStore.Scope(tenant, UUID.randomUUID(), ACTOR), run).isEmpty());
+      assertTrue(
+          store.find(new ProcessWaitStore.Scope(tenant, UUID.randomUUID(), ACTOR), run).isEmpty());
       var other = UUID.randomUUID();
       setTenant(jdbc, other);
       assertTrue(store.find(new ProcessWaitStore.Scope(other, facility, ACTOR), run).isEmpty());
