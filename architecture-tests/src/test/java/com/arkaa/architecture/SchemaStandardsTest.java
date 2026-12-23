@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arkaa.auth.adapter.out.persistence.PermissionAccounts;
+import com.arkaa.patient.adapter.out.persistence.RegistrationExportReader;
+import com.arkaa.patient.application.RegistrationExport;
 import com.arkaa.platform.persistence.ServiceMigrations;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -369,6 +371,18 @@ class SchemaStandardsTest {
                       statement.executeUpdate(
                           "UPDATE patient_service.patient_master SET disclosure_classification = 'STANDARD'");
                       statement.execute("SET LOCAL ROLE patient_service_app");
+                      var reader = new RegistrationExportReader(
+                          org.springframework.jdbc.core.simple.JdbcClient.create(
+                              new JdbcTemplate(new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection, true))));
+                      var scope = new RegistrationExport.Scope(tenant, facility, actor);
+                      var projected = reader.read(scope, null, 1);
+                      assertEquals(
+                          List.of(new RegistrationExport.Demographic("Fixture", null, null, null, "OTHER")),
+                          projected.rows());
+                      assertTrue(reader.read(scope, projected.next(), 1).rows().isEmpty());
+                      assertTrue(reader.read(
+                          new RegistrationExport.Scope(java.util.UUID.randomUUID(), facility, actor),
+                          null, 1).rows().isEmpty());
                       try (var page =
                           connection.prepareStatement(
                               "SELECT * FROM patient_service.fn_registration_export_page(?, NULL, NULL, ?)")) {
