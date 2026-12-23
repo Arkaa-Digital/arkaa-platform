@@ -1,6 +1,7 @@
 package com.arkaa.architecture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -387,7 +388,8 @@ class SchemaStandardsTest {
                         try (var rows = page.executeQuery()) {
                           assertFalse(rows.next());
                         }
-                        statement.executeUpdate("UPDATE patient_service.patient_master SET is_vip = true");
+                        statement.executeUpdate(
+                            "UPDATE patient_service.patient_master SET is_vip = true");
                         page.setInt(2, 1);
                         try (var rows = page.executeQuery()) {
                           assertFalse(rows.next());

@@ -150,7 +150,8 @@ explicitly standard records in the selected facility with verified grants. VIP,
 medico-legal and unknown flags deny disclosure. The registration API, trusted
 classification workflow and audited export remain pending. The import policy
 requires verified pipeline, facility, permission and row eligibility evidence;
-the ingestion adapter remains pending.
+the ingestion adapter remains pending. The bounded export query projects only
+demographic fields and internal cursor keys. Its authorised audit path is pending.
 
 Next: see issues labelled `status:ready`.
 
