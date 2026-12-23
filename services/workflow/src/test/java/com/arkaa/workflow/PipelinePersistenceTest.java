@@ -731,7 +731,9 @@ class PipelinePersistenceTest {
           Jwt.withTokenValue(value)
               .header("alg", "RS256")
               .subject(ACTOR.toString())
-              .claim("tenant_id", (value.startsWith("foreign") ? HTTP_FOREIGN : HTTP_TENANT).toString())
+              .claim(
+                  "tenant_id",
+                  (value.startsWith("foreign") ? HTTP_FOREIGN : HTTP_TENANT).toString())
               .claim("facility_id", ACTOR.toString())
               .claim(
                   "realm_access",
