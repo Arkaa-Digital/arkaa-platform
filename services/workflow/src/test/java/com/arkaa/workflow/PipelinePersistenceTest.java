@@ -21,7 +21,10 @@ import com.arkaa.workflow.application.FacilityTaskRoles;
 import com.arkaa.workflow.application.PipelineAdministration;
 import com.arkaa.workflow.application.PipelineDefinition;
 import com.arkaa.workflow.application.PipelineRepository;
+import com.arkaa.workflow.application.ProcessDispatch;
 import com.arkaa.workflow.application.TaskInbox;
+import com.arkaa.workflow.domain.DiscountApprovalTemplate;
+import com.arkaa.workflow.domain.ProcessGraph;
 import com.arkaa.workflow.domain.ProcessProgress.Completion;
 import com.arkaa.workflow.domain.TaskAssignment;
 import com.arkaa.workflow.domain.TaskOutcome;
@@ -219,6 +222,38 @@ class PipelinePersistenceTest {
               .toList());
       var unknownRole = new TaskInbox.Scope(tenant, facility, ACTOR, Set.of());
       assertTrue(inbox.list(unknownRole, TaskInbox.Assignment.ROLE, null, 10).items().isEmpty());
+      connection.rollback();
+    }
+  }
+
+  @Test
+  void discountDecisionBelongsToOneRunAndRequester() throws Exception {
+    new JdbcTemplate(SOURCE)
+        .execute("grant select, insert, update on workflow_service.human_task to workflow_runtime");
+    var tenant = UUID.randomUUID();
+    var facility = UUID.randomUUID();
+    var task = new UuidV7().generate();
+    var scope = new ProcessDispatch.Scope(tenant, facility, UUID.randomUUID());
+    var review = new ProcessDispatch.Request(scope, "review", ProcessGraph.Kind.APPROVAL);
+    var route =
+        new DiscountApprovalTemplate.Route(
+            DiscountApprovalTemplate.Role.BILLING_MANAGER, Instant.EPOCH);
+    try (var connection = SOURCE.getConnection()) {
+      connection.setAutoCommit(false);
+      var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+      setTenant(jdbc, tenant);
+      var named = new NamedParameterJdbcTemplate(jdbc);
+      var store = new TaskCreationStore(named);
+      assertTrue(store.openOrRead(review, task, ACTOR, route).isEmpty());
+      var approver =
+          new TaskInbox.Scope(tenant, facility, UUID.randomUUID(), Set.of("BILLING_MANAGER"));
+      var approval = new TaskOutcome(TaskOutcome.Kind.APPROVAL, TaskOutcome.Decision.APPROVE, null);
+      assertTrue(new TaskDecisionStore(named).decide(approver, task, approval));
+      assertEquals(Optional.of(approval.decision()), store.openOrRead(review, task, ACTOR, route));
+      var foreign = new ProcessDispatch.Scope(tenant, facility, UUID.randomUUID());
+      var other = new ProcessDispatch.Request(foreign, "review", ProcessGraph.Kind.APPROVAL);
+      assertTrue(store.openOrRead(other, task, ACTOR, route).isEmpty());
+      assertTrue(store.openOrRead(review, task, UUID.randomUUID(), route).isEmpty());
       connection.rollback();
     }
   }
@@ -473,6 +508,14 @@ class PipelinePersistenceTest {
       int port = ((ServletWebServerApplicationContext) app).getWebServer().getPort();
       String root = "http://127.0.0.1:" + port + "/api/v1/workflow-tasks";
 
+      var compact =
+          exchange(
+              client,
+              "http://127.0.0.1:" + port + "/api/workflow/v1/tasks?assignment=USER",
+              "GET",
+              "viewer",
+              "");
+      assertEquals(List.of(direct.toString()), taskIds(compact.body()));
       var mine = exchange(client, root + "?assignment=USER", "GET", "viewer", "");
       assertEquals(200, mine.statusCode(), mine.body());
       assertEquals(List.of(direct.toString()), taskIds(mine.body()));

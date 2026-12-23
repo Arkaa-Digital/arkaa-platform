@@ -18,6 +18,26 @@ import org.junit.jupiter.api.Test;
 
 class ProcessDispatchTest {
   @Test
+  void passesCompensationsFromRestoredHistoryInReverseOrder() {
+    var graph =
+        new ProcessGraph(
+            "task",
+            Map.of(
+                "task", new Step(HUMAN_TASK, List.of("notice"), "release"),
+                "notice", new Step(NOTIFY, List.of("undo"), "withdraw"),
+                "undo", new Step(ProcessGraph.Kind.COMPENSATE, List.of("end"), null),
+                "end", new Step(END, List.of(), null)));
+    var done = graph.start().complete("task", null).complete("notice", null);
+    var scope = new ProcessDispatch.Scope(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+    var dispatch =
+        new ProcessDispatch(request -> {
+          assertEquals(List.of("withdraw", "release"), request.compensations());
+          return Optional.of(new ProcessDispatch.Completed(null));
+        });
+    assertEquals(List.of("end"), dispatch.advance(scope, graph.restore(done.checkpoint())).ready());
+  }
+
+  @Test
   void advance_structuralStepsNeedNoExternalHandler() {
     var graph =
         new ProcessGraph(

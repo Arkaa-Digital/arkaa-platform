@@ -26,7 +26,7 @@ final class TaskInboxController {
     this.directory = directory;
   }
 
-  @GetMapping("/api/v1/workflow-tasks")
+  @GetMapping({"/api/v1/workflow-tasks", "/api/workflow/v1/tasks"})
   ResponseEntity<TaskInbox.Page> list(
       @RequestParam(required = false) TaskInbox.Assignment assignment,
       @RequestParam(required = false) String cursor,

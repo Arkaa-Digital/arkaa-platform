@@ -1,14 +1,17 @@
 package com.arkaa.workflow.adapter.out.persistence;
 
+import com.arkaa.workflow.application.TaskDecisions;
 import com.arkaa.workflow.application.TaskInbox;
 import com.arkaa.workflow.domain.TaskOutcome;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcOperations;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-public class TaskDecisionStore {
+@Repository
+public class TaskDecisionStore implements TaskDecisions.Store {
   private final NamedParameterJdbcOperations jdbc;
 
   public TaskDecisionStore(NamedParameterJdbcOperations jdbc) {

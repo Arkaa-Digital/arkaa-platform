@@ -157,7 +157,7 @@ document number, hospital and issue time for an exact opaque code. Clinical fiel
 and the stored file stay behind authenticated access. The gateway limits requests
 to the public route.
 
-CORE-017 work in progress creates facility-scoped human tasks once per identifier and lists open
+CORE-017 creates facility-scoped human tasks once per identifier and lists open
 user or role assignments with a stable due-time cursor. A task decision is
 recorded once by an eligible assignee; requesters cannot decide their own
 approvals. The auth service reads active role grants for the signed facility.
@@ -169,10 +169,14 @@ facility role lookup. The lookup uses the signed session and facility selection;
 missing configuration or unavailable evidence denies role access. Process
 progress now waits at joins for active upstream branches and tracks completion
 order for compensation. Completion checkpoints can be replayed against the same
-process definition. Checkpoints have scoped storage and optimistic version checks. The dispatcher advances ready steps independently; live step handlers and
+process definition. Checkpoints have scoped storage and optimistic version checks. The dispatcher advances ready steps independently. External notification delivery and
 worker scheduling remain pending. A worker pass restores the pinned definition
 version and saves its progress only if the checkpoint version still matches.
 Parallel splits and terminal steps advance without calling an external handler.
+The discount sample binds approvals to a run and requester. Supply a stable task ID
+and an idempotent notification callback keyed by run and step. Task decisions
+refresh facility roles before each write. Grant the runtime role select, insert
+and update on human_task, process_wait and process_checkpoint.
 
 CORE-007 serves production sessions from auth. Route GET /api/v1/me to auth
 and keep compact's synthetic lookup for preview. Its fixed demo menu permissions
@@ -214,6 +218,3 @@ override API derives its scope from the signed session and appends audited
 revisions for writes, clears and rollbacks. It rejects approval-required
 changes, masks sensitive values in responses and checks the revision before
 each write.
-CORE-017 work in progress stores facility-scoped human tasks and lists open
-user or role assignments with a stable due-time cursor. The signed role source
-for the inbox and the process runtime still need integration.

@@ -2,6 +2,7 @@ package com.arkaa.workflow.application;
 
 import com.arkaa.workflow.domain.ProcessGraph;
 import com.arkaa.workflow.domain.ProcessProgress;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,7 +17,16 @@ public final class ProcessDispatch {
     }
   }
 
-  public record Request(Scope scope, String step, ProcessGraph.Kind kind) {}
+  public record Request(
+      Scope scope, String step, ProcessGraph.Kind kind, List<String> compensations) {
+    public Request {
+      compensations = List.copyOf(compensations);
+    }
+
+    public Request(Scope scope, String step, ProcessGraph.Kind kind) {
+      this(scope, step, kind, List.of());
+    }
+  }
 
   public record Completed(Boolean conditionResult) {}
 
@@ -38,6 +48,8 @@ public final class ProcessDispatch {
       var result =
           switch (kind) {
             case PARALLEL, END -> Optional.of(new Completed(null));
+            case COMPENSATE ->
+                handler.dispatch(new Request(scope, step, kind, progress.compensations()));
             default -> handler.dispatch(new Request(scope, step, kind));
           };
       if (result.isPresent()) {
