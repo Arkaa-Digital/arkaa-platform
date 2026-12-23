@@ -203,5 +203,6 @@ operation keys to support restart and retry. The execution permission and
 the tenant file export contract need owner confirmation before production wiring.
 operation keys to support restart and retry. Execution checks that the original
 actor has execution access before queuing a published run and rechecks access
-before claiming and running each step. The worker identity
-and tenant file export adapter still need production wiring.
+before claiming and running each step. The export adapter forwards the run scope
+and retry key to one file-service port. Worker identity and the receiving file
+operation still need production wiring.

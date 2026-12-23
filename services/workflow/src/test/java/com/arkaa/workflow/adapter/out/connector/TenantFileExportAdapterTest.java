@@ -19,14 +19,17 @@ class TenantFileExportAdapterTest {
   @Test
   void store_usesRunScopeAndAnIdenticalRequestKeyOnRetry() {
     var file = UUID.randomUUID();
-    var adapter = new TenantFileExportAdapter(request -> {
-      assertEquals(scope, request.scope());
-      assertEquals(operation.runId(), request.run());
-      assertEquals(operation.step(), request.step());
-      assertEquals(operation.requestKey(), request.requestKey());
-      assertEquals(List.of(Map.of("label", "Example")), request.rows());
-      return file;
-    });
+    var adapter =
+        new TenantFileExportAdapter(
+            "tenant-file",
+            request -> {
+              assertEquals(scope, request.scope());
+              assertEquals(operation.runId(), request.run());
+              assertEquals(operation.step(), request.step());
+              assertEquals(operation.requestKey(), request.requestKey());
+              assertEquals("[{\"label\":\"Example\"}]", request.payload());
+              return file;
+            });
 
     assertEquals(file, adapter.store(operation, List.of(Map.of("label", "Example"))));
     assertEquals(file, adapter.store(operation, List.of(Map.of("label", "Example"))));
@@ -35,10 +38,13 @@ class TenantFileExportAdapterTest {
   @Test
   void store_rejectsOtherDestinationsBeforeCallingFileService() {
     var called = new AtomicBoolean();
-    var adapter = new TenantFileExportAdapter(request -> {
-      called.set(true);
-      return UUID.randomUUID();
-    });
+    var adapter =
+        new TenantFileExportAdapter(
+            "tenant-file",
+            request -> {
+              called.set(true);
+              return UUID.randomUUID();
+            });
 
     var other = new Operation(scope, operation.runId(), 2, "other");
     assertThrows(IllegalArgumentException.class, () -> adapter.store(other, List.of()));
