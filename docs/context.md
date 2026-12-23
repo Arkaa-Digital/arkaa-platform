@@ -222,5 +222,8 @@ each write.
 
 CORE-035 defines the tenant identity settings contract and sign-in policy. The
 default keeps local login enabled and single sign-on off. Turning off local login
-requires an enabled, tested provider. Provider storage, audit and live sign-in
-integration remain pending.
+requires an enabled, tested provider. Settings changes are tenant-scoped and
+audited with before and after values; the password policy may only be stricter
+than the platform defaults (minimum length 12, upper and lower case and a digit,
+lockout after 5 failures). Provider storage and live sign-in integration remain
+pending.
