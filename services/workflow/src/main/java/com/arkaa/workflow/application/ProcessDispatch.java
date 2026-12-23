@@ -34,7 +34,12 @@ public final class ProcessDispatch {
 
   public ProcessProgress advance(Scope scope, ProcessProgress progress) {
     for (String step : progress.ready()) {
-      var result = handler.dispatch(new Request(scope, step, progress.kind(step)));
+      var kind = progress.kind(step);
+      var result =
+          switch (kind) {
+            case PARALLEL, END -> Optional.of(new Completed(null));
+            default -> handler.dispatch(new Request(scope, step, kind));
+          };
       if (result.isPresent()) {
         return progress.complete(step, result.orElseThrow().conditionResult());
       }

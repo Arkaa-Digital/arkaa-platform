@@ -172,6 +172,7 @@ order for compensation. Completion checkpoints can be replayed against the same
 process definition. Checkpoints have scoped storage and optimistic version checks. The dispatcher advances ready steps independently; live step handlers and
 worker scheduling remain pending. A worker pass restores the pinned definition
 version and saves its progress only if the checkpoint version still matches.
+Parallel splits and terminal steps advance without calling an external handler.
 
 CORE-007 serves production sessions from auth. Route GET /api/v1/me to auth
 and keep compact's synthetic lookup for preview. Its fixed demo menu permissions
