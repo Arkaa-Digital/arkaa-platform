@@ -617,8 +617,72 @@ class PipelinePersistenceTest {
     }
   }
 
-  private static org.springframework.context.ConfigurableApplicationContext startWorkflow() {
+  @Test
+  void servesPipelineRunsOnlyToCallersWithTheRunPermission() throws Exception {
+    var db = new JdbcTemplate(SOURCE);
+    db.execute(
+        "grant select, insert, update on workflow_service.pipeline_run to workflow_runtime");
+    db.execute(
+        "grant select, insert, update on workflow_service.pipeline_run_step to workflow_runtime");
+    db.update(
+        """
+        insert into workflow_service.connector_allowlist
+          (id, tenant_id, connector_code, step_kind, created_by, updated_by)
+        values (?, ?, 'runnable', 'source', ?, ?)
+        """,
+        new UuidV7().generate(),
+        HTTP_TENANT,
+        ACTOR,
+        ACTOR);
+    try (var client = HttpClient.newHttpClient();
+        var app = startWorkflow("arkaa.workflow.run-checkpoint-key=" + "A".repeat(43) + "=")) {
+      int port = ((ServletWebServerApplicationContext) app).getWebServer().getPort();
+      String root = "http://127.0.0.1:" + port + "/api/workflow/v1";
+      String definition =
+          """
+          {"schemaVersion":1,"code":"runnable","steps":[{"kind":"source","connector":"runnable"}]}
+          """;
+      String upload = UUID.randomUUID().toString();
+      var created = exchange(client, root + "/pipelines", "POST", "admin", definition, upload);
+      assertEquals(201, created.statusCode(), created.body());
+      String version = root + "/pipelines/runnable/versions/1";
+      String rows = "{\"rows\":[{\"item\":\"runnable\"}]}";
+      String publish = UUID.randomUUID().toString();
+      var published = exchange(client, version + ":publish", "POST", "admin", rows, publish);
+      assertEquals(204, published.statusCode(), published.body());
+
+      String key = UUID.randomUUID().toString();
+      assertEquals(403, exchange(client, version + "/runs", "POST", "admin", "", key).statusCode());
+      assertEquals(
+          400, exchange(client, version + "/runs", "POST", "runner", "", "not-a-key").statusCode());
+      assertEquals(
+          404,
+          exchange(client, root + "/pipelines/absent/versions/1/runs", "POST", "runner", "", key)
+              .statusCode());
+      var started = exchange(client, version + "/runs", "POST", "runner", "", key);
+      assertEquals(202, started.statusCode(), started.body());
+      var run = JSON.readTree(started.body());
+      assertEquals("PENDING", run.path("status").asString());
+      assertEquals("runnable", run.path("pipelineCode").asString());
+      var repeated = exchange(client, version + "/runs", "POST", "runner", "", key);
+      assertEquals(run.path("id").asString(), JSON.readTree(repeated.body()).path("id").asString());
+
+      String read = root + "/pipeline-runs/" + run.path("id").asString();
+      var found = exchange(client, read, "GET", "runner", "", key);
+      assertEquals(200, found.statusCode(), found.body());
+      assertEquals(run.path("id").asString(), JSON.readTree(found.body()).path("id").asString());
+      assertEquals(403, exchange(client, read, "GET", "foreign", "", key).statusCode());
+      assertEquals(
+          404,
+          exchange(client, root + "/pipeline-runs/" + UUID.randomUUID(), "GET", "runner", "", key)
+              .statusCode());
+    }
+  }
+
+  private static org.springframework.context.ConfigurableApplicationContext startWorkflow(
+      String... extra) {
     return new SpringApplicationBuilder(WorkflowApplication.class, TestTokens.class)
+        .properties(extra)
         .properties(
             "server.port=0",
             "spring.datasource.url=" + DATABASE.getJdbcUrl(),
@@ -632,13 +696,19 @@ class PipelinePersistenceTest {
 
   private static HttpResponse<String> exchange(
       HttpClient client, String url, String method, String token, String body) throws Exception {
+    return exchange(client, url, method, token, body, "sample-operation");
+  }
+
+  private static HttpResponse<String> exchange(
+      HttpClient client, String url, String method, String token, String body, String key)
+      throws Exception {
     UUID tenant = token.equals("foreign") ? HTTP_FOREIGN : HTTP_TENANT;
     var request =
         HttpRequest.newBuilder(URI.create(url))
             .header("X-Tenant-Id", tenant.toString())
             .header("X-Facility-Id", ACTOR.toString())
             .header("Authorization", "Bearer " + token)
-            .header("Idempotency-Key", "sample-operation")
+            .header("Idempotency-Key", key)
             .header("Content-Type", "application/json")
             .method(method, HttpRequest.BodyPublishers.ofString(body))
             .build();
@@ -672,6 +742,8 @@ class PipelinePersistenceTest {
                     case "viewer", "role-only" -> Map.of();
                     case "admin" ->
                         Map.of("HUB.EDITOR.EDIT", "TENANT", "HUB.PIPELINE.PUBLISH", "TENANT");
+                    case "runner" ->
+                        Map.of("HUB.EDITOR.EDIT", "TENANT", "HUB.PIPELINE.RUN", "TENANT");
                     case "facility" ->
                         Map.of("HUB.EDITOR.EDIT", "TENANT", "HUB.PIPELINE.PUBLISH", "FACILITY");
                     default -> Map.of("HUB.EDITOR.EDIT", "TENANT");
