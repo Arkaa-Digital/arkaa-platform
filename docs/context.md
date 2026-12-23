@@ -231,3 +231,8 @@ retries. A missing credential prevents delivery. Credential issuance and the rec
 operation still need production wiring. The receiving use case checks that the
 verified grant matches the run and step and passes the original actor and stable
 key to its audited storage port.
+Pipeline runs are started and read over HTTP (contract
+services/workflow/contracts/pipeline-runs.yaml) only with HUB.PIPELINE.RUN at
+tenant scope, and only for the caller's own runs in the current facility; other
+runs answer 404 and responses carry no payload rows. The run endpoints are
+served only when arkaa.workflow.run-checkpoint-key (base64, 256-bit) is set.
