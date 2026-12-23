@@ -1,0 +1,59 @@
+openapi: 3.1.0
+info:
+  title: Tenant identity settings
+  version: 1.0.0
+paths:
+  /api/v1/identity/settings:
+    get:
+      summary: Read settings for the authenticated tenant
+      description: Requires tenant-wide ADMIN.IDENTITY.READ.
+      security:
+        - bearer: []
+      responses:
+        '200':
+          description: Effective settings with no credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+        '403':
+          description: Tenant-wide read permission is required
+    put:
+      summary: Update settings for the authenticated tenant
+      description: Requires tenant-wide ADMIN.IDENTITY.MANAGE. Changes are audited.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Settings'
+      responses:
+        '200':
+          description: Settings saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+        '403':
+          description: Tenant-wide management permission is required
+        '422':
+          description: Configuration would leave the tenant without a working sign-in method
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+  schemas:
+    Settings:
+      type: object
+      additionalProperties: false
+      required: [ssoEnabled, localLoginEnabled]
+      properties:
+        ssoEnabled:
+          type: boolean
+          default: false
+        localLoginEnabled:
+          type: boolean
+          default: true
