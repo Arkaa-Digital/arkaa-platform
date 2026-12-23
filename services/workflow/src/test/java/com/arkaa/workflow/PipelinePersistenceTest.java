@@ -13,6 +13,8 @@ import com.arkaa.workflow.adapter.in.web.PipelineController;
 import com.arkaa.workflow.adapter.out.persistence.ConnectorAllowList;
 import com.arkaa.workflow.adapter.out.persistence.PipelineStore;
 import com.arkaa.workflow.adapter.out.persistence.ProcessWaitStore;
+import com.arkaa.workflow.adapter.out.persistence.ProcessCheckpointStore;
+import com.arkaa.workflow.domain.ProcessProgress.Completion;
 import com.arkaa.workflow.adapter.out.persistence.TaskCreationStore;
 import com.arkaa.workflow.adapter.out.persistence.TaskDecisionStore;
 import com.arkaa.workflow.adapter.out.persistence.TaskInboxStore;
@@ -78,6 +80,38 @@ class PipelinePersistenceTest {
     admin.execute(
         "grant select, insert, update on workflow_service.workflow_definition to workflow_runtime");
     admin.execute("grant select, insert on workflow_service.workflow_version to workflow_runtime");
+  }
+
+  @Test
+  void savesProcessProgressWithScopeAndOptimisticVersion() throws Exception {
+    new JdbcTemplate(SOURCE).execute(
+        "grant select, insert, update on workflow_service.process_checkpoint to workflow_runtime");
+    var tenant = UUID.randomUUID();
+    var facility = UUID.randomUUID();
+    var run = new UuidV7().generate();
+    var definition = new UuidV7().generate();
+    var progress = List.of(new Completion("condition", true));
+
+    try (var connection = SOURCE.getConnection()) {
+      connection.setAutoCommit(false);
+      var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+      setTenant(jdbc, tenant);
+      var store = new ProcessCheckpointStore(new NamedParameterJdbcTemplate(jdbc));
+      var scope = new ProcessWaitStore.Scope(tenant, facility, ACTOR);
+      assertTrue(store.create(scope, run, definition));
+      assertFalse(store.create(scope, run, definition));
+      assertTrue(store.save(scope, run, 0, progress));
+      assertFalse(store.save(scope, run, 0, List.of()));
+      var saved = store.find(scope, run).orElseThrow();
+      assertEquals(definition, saved.definitionVersion());
+      assertEquals(1L, saved.version());
+      assertEquals(progress, saved.completions());
+      assertTrue(store.find(new ProcessWaitStore.Scope(tenant, UUID.randomUUID(), ACTOR), run).isEmpty());
+      var other = UUID.randomUUID();
+      setTenant(jdbc, other);
+      assertTrue(store.find(new ProcessWaitStore.Scope(other, facility, ACTOR), run).isEmpty());
+      connection.rollback();
+    }
   }
 
   @Test
