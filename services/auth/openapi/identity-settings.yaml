@@ -8,7 +8,7 @@ paths:
       summary: Read settings for the authenticated tenant
       description: Requires tenant-wide ADMIN.IDENTITY.READ.
       security:
-        - bearer: []
+      - bearer: []
       responses:
         '200':
           description: Effective settings with no credentials
@@ -22,7 +22,7 @@ paths:
       summary: Update settings for the authenticated tenant
       description: Requires tenant-wide ADMIN.IDENTITY.MANAGE. Changes are audited.
       security:
-        - bearer: []
+      - bearer: []
       requestBody:
         required: true
         content:
@@ -45,7 +45,7 @@ paths:
       summary: List single sign-on providers of the authenticated tenant
       description: Requires tenant-wide ADMIN.IDENTITY.READ. Client secrets are never returned.
       security:
-        - bearer: []
+      - bearer: []
       responses:
         '200':
           description: Providers without credentials
@@ -61,7 +61,7 @@ paths:
       summary: Add a single sign-on provider, disabled until tested
       description: Requires tenant-wide ADMIN.IDENTITY.MANAGE. Changes are audited without secrets.
       security:
-        - bearer: []
+      - bearer: []
       requestBody:
         required: true
         content:
@@ -79,6 +79,211 @@ paths:
           description: Tenant-wide management permission is required
         '422':
           description: Provider configuration is invalid
+  /api/v1/identity/providers/{id}:
+    parameters:
+    - &id002
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    put:
+      summary: Update a provider; a changed issuer, client or secret clears its test result
+      description: Requires tenant-wide ADMIN.IDENTITY.MANAGE. Audited without secrets.
+      security: &id001
+      - bearer: []
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema: &id003
+                $ref: '#/components/schemas/Provider'
+        '403':
+          description: Tenant-wide permission is required
+        '404':
+          description: Not found in the authenticated tenant
+        '422':
+          description: Provider configuration is invalid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderInput'
+    delete:
+      summary: Delete a provider
+      description: Requires tenant-wide ADMIN.IDENTITY.MANAGE. Audited without secrets. Refused while
+        it is the only sign-in method.
+      security: *id001
+      responses:
+        '204':
+          description: Done
+        '403':
+          description: Tenant-wide permission is required
+        '404':
+          description: Not found in the authenticated tenant
+        '422':
+          description: Would leave the tenant without a working sign-in method
+  /api/v1/identity/providers/{id}/test:
+    parameters:
+    - *id002
+    post:
+      summary: Test the provider discovery document or metadata
+      description: Requires tenant-wide ADMIN.IDENTITY.MANAGE. Audited without secrets. Fetches only public
+        HTTPS addresses; private, loopback, link-local and internal hosts are refused.
+      security: *id001
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema: *id003
+        '403':
+          description: Tenant-wide permission is required
+        '404':
+          description: Not found in the authenticated tenant
+        '422':
+          description: Test failed; the reason is returned without secrets
+  /api/v1/identity/providers/{id}/enable:
+    parameters:
+    - *id002
+    post:
+      summary: Enable a provider that passed its test
+      description: Requires tenant-wide ADMIN.IDENTITY.MANAGE. Audited without secrets.
+      security: *id001
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema: *id003
+        '403':
+          description: Tenant-wide permission is required
+        '404':
+          description: Not found in the authenticated tenant
+        '422':
+          description: Enabling an untested or failed provider is refused
+  /api/v1/identity/providers/{id}/disable:
+    parameters:
+    - *id002
+    post:
+      summary: Disable a provider
+      description: Requires tenant-wide ADMIN.IDENTITY.MANAGE. Audited without secrets.
+      security: *id001
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema: *id003
+        '403':
+          description: Tenant-wide permission is required
+        '404':
+          description: Not found in the authenticated tenant
+        '422':
+          description: Would leave the tenant without a working sign-in method
+  /api/v1/identity/users:
+    post:
+      summary: Create a user with a one-time temporary password flow
+      description: Requires tenant-wide ADMIN.IDENTITY.MANAGE. Audited without secrets. No password is
+        returned or logged; the user must change it at first sign-in.
+      security: *id001
+      responses:
+        '201':
+          description: Done
+          content:
+            application/json:
+              schema: &id004
+                $ref: '#/components/schemas/User'
+        '403':
+          description: Tenant-wide permission is required
+        '404':
+          description: Not found in the authenticated tenant
+        '409':
+          description: Username or e-mail already exists
+        '422':
+          description: User details are invalid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserInput'
+  /api/v1/identity/users/{id}:
+    parameters:
+    - *id002
+    get:
+      summary: Read a user
+      description: Requires tenant-wide ADMIN.IDENTITY.READ.
+      security: *id001
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema: *id004
+        '403':
+          description: Tenant-wide permission is required
+        '404':
+          description: Not found in the authenticated tenant
+  /api/v1/identity/users/{id}/password-reset:
+    parameters:
+    - *id002
+    post:
+      summary: Send the branded password reset e-mail
+      description: Requires tenant-wide ADMIN.IDENTITY.MANAGE. Audited without secrets.
+      security: *id001
+      responses:
+        '204':
+          description: Done
+        '403':
+          description: Tenant-wide permission is required
+        '404':
+          description: Not found in the authenticated tenant
+  /api/v1/identity/users/{id}/enable:
+    parameters:
+    - *id002
+    post:
+      summary: Enable a user
+      description: Requires tenant-wide ADMIN.IDENTITY.MANAGE. Audited without secrets.
+      security: *id001
+      responses:
+        '204':
+          description: Done
+        '403':
+          description: Tenant-wide permission is required
+        '404':
+          description: Not found in the authenticated tenant
+  /api/v1/identity/users/{id}/disable:
+    parameters:
+    - *id002
+    post:
+      summary: Disable a user
+      description: Requires tenant-wide ADMIN.IDENTITY.MANAGE. Audited without secrets.
+      security: *id001
+      responses:
+        '204':
+          description: Done
+        '403':
+          description: Tenant-wide permission is required
+        '404':
+          description: Not found in the authenticated tenant
+  /api/v1/identity/users/{id}/unlock:
+    parameters:
+    - *id002
+    post:
+      summary: Unlock a user locked by failed sign-ins
+      description: Requires tenant-wide ADMIN.IDENTITY.MANAGE. Audited without secrets.
+      security: *id001
+      responses:
+        '204':
+          description: Done
+        '403':
+          description: Tenant-wide permission is required
+        '404':
+          description: Not found in the authenticated tenant
 components:
   securitySchemes:
     bearer:
@@ -88,7 +293,9 @@ components:
     Settings:
       type: object
       additionalProperties: false
-      required: [ssoEnabled, localLoginEnabled]
+      required:
+      - ssoEnabled
+      - localLoginEnabled
       properties:
         ssoEnabled:
           type: boolean
@@ -96,13 +303,27 @@ components:
         localLoginEnabled:
           type: boolean
           default: true
+        passwordPolicy:
+          $ref: '#/components/schemas/PasswordPolicy'
+        sessionIdleTimeoutMinutes:
+          type: integer
+          minimum: 5
+          maximum: 480
+          default: 30
     ProviderType:
       type: string
-      enum: [OIDC, SAML]
+      enum:
+      - OIDC
+      - SAML
     ProviderInput:
       type: object
       additionalProperties: false
-      required: [displayName, type, issuer, clientId, allowedDomains]
+      required:
+      - displayName
+      - type
+      - issuer
+      - clientId
+      - allowedDomains
       properties:
         displayName:
           type: string
@@ -133,10 +354,27 @@ components:
         autoCreateUsers:
           type: boolean
           default: false
+        defaultRole: &id005
+          type:
+          - string
+          - 'null'
+          pattern: ^[A-Z][A-Z0-9_.]{1,63}$
+          description: Suggested role code. First sign-in grants no facility or role access until an administrator
+            assigns it.
     Provider:
       type: object
       additionalProperties: false
-      required: [id, displayName, type, issuer, clientId, clientSecretSet, allowedDomains, autoCreateUsers, enabled, tested]
+      required:
+      - id
+      - displayName
+      - type
+      - issuer
+      - clientId
+      - clientSecretSet
+      - allowedDomains
+      - autoCreateUsers
+      - enabled
+      - tested
       properties:
         id:
           type: string
@@ -152,7 +390,8 @@ components:
           type: string
         clientSecretSet:
           type: boolean
-          description: True when a client secret is stored. The secret itself is never returned.
+          description: True when a client secret is stored. The secret itself is never returned, logged
+            or audited.
         allowedDomains:
           type: array
           items:
@@ -163,3 +402,109 @@ components:
           type: boolean
         tested:
           type: boolean
+        defaultRole: *id005
+    PasswordPolicy:
+      type: object
+      additionalProperties: false
+      description: Changes may only be stricter than the platform defaults; a weaker value is refused
+        with 422.
+      properties:
+        minLength:
+          type: integer
+          minimum: 12
+          maximum: 128
+        requireUppercase:
+          type: boolean
+        requireLowercase:
+          type: boolean
+        requireDigit:
+          type: boolean
+        requireSpecial:
+          type: boolean
+        historyCount:
+          type: integer
+          minimum: 0
+          maximum: 24
+        maxAgeDays:
+          type: integer
+          minimum: 0
+          maximum: 365
+        lockoutThreshold:
+          type: integer
+          minimum: 3
+          maximum: 10
+    UserInput:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - username
+      - email
+      - facilityIds
+      - roles
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 150
+        username:
+          type: string
+          pattern: ^[a-z0-9._-]{3,64}$
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        mobile:
+          type: string
+          pattern: ^[6-9][0-9]{9}$
+        facilityIds:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+        roles:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            pattern: ^[A-Z][A-Z0-9_.]{1,63}$
+    User:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - name
+      - username
+      - email
+      - enabled
+      - locked
+      - facilityIds
+      - roles
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        username:
+          type: string
+        email:
+          type: string
+        mobile:
+          type:
+          - string
+          - 'null'
+        enabled:
+          type: boolean
+        locked:
+          type: boolean
+        facilityIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        roles:
+          type: array
+          items:
+            type: string

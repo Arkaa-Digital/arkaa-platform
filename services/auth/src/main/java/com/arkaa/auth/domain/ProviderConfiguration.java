@@ -7,17 +7,19 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * Single sign-on provider settings of a tenant. The client secret is write-only: it is passed on to
- * secure storage and never rendered, logged or audited.
+ * Single sign-on provider settings of a tenant. The client secret is not part of this type: it is
+ * held as a {@link ClientSecret} and passed to secure storage separately, so this record can be
+ * returned, logged and audited.
  */
 public record ProviderConfiguration(
     String displayName,
     Type type,
     String issuer,
     String clientId,
-    String clientSecret,
+    boolean clientSecretSet,
     List<String> allowedDomains,
-    boolean autoCreateUsers) {
+    boolean autoCreateUsers,
+    String defaultRole) {
 
   public enum Type {
     OIDC,
@@ -26,20 +28,7 @@ public record ProviderConfiguration(
 
   private static final Pattern DOMAIN =
       Pattern.compile("^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$");
-
-  /** Audit and response view without the secret. */
-  public record View(
-      String displayName,
-      Type type,
-      String issuer,
-      String clientId,
-      boolean clientSecretSet,
-      List<String> allowedDomains,
-      boolean autoCreateUsers) {
-    public View {
-      allowedDomains = List.copyOf(allowedDomains);
-    }
-  }
+  private static final Pattern ROLE = Pattern.compile("^[A-Z][A-Z0-9_.]{1,63}$");
 
   public ProviderConfiguration {
     if (displayName == null || displayName.isBlank() || displayName.length() > 80)
@@ -47,8 +36,8 @@ public record ProviderConfiguration(
     if (type == null) throw new IllegalArgumentException("A provider type is required");
     if (clientId == null || clientId.isBlank() || clientId.length() > 200)
       throw new IllegalArgumentException("A client ID is required");
-    if (clientSecret != null && (clientSecret.isBlank() || clientSecret.length() > 500))
-      throw new IllegalArgumentException("The client secret is invalid");
+    if (defaultRole != null && !ROLE.matcher(defaultRole).matches())
+      throw new IllegalArgumentException("The default role is invalid");
     requireHttps(issuer);
     if (allowedDomains == null || allowedDomains.isEmpty() || allowedDomains.size() > 20)
       throw new IllegalArgumentException("Between 1 and 20 allowed e-mail domains are required");
@@ -70,19 +59,5 @@ public record ProviderConfiguration(
     } catch (URISyntaxException invalid) {
       throw new IllegalArgumentException("The issuer or metadata URL must use HTTPS");
     }
-  }
-
-  public boolean clientSecretSet() {
-    return clientSecret != null;
-  }
-
-  public View auditView() {
-    return new View(
-        displayName, type, issuer, clientId, clientSecretSet(), allowedDomains, autoCreateUsers);
-  }
-
-  @Override
-  public String toString() {
-    return auditView().toString();
   }
 }
