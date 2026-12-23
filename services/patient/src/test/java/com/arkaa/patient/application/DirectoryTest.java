@@ -14,6 +14,24 @@ import org.junit.jupiter.api.Test;
 
 class DirectoryTest {
   @Test
+  void pageKeepsAnImmutableSnapshot() {
+    var rows = new java.util.ArrayList<Row>();
+    var page = new Directory.Page(rows, null);
+    rows.add(
+        new Row(
+            UUID.randomUUID(),
+            "Fixture",
+            null,
+            "OTHER",
+            null,
+            "ACTIVE",
+            java.time.Instant.EPOCH,
+            false));
+    assertTrue(page.items().isEmpty());
+    assertThrows(UnsupportedOperationException.class, () -> page.items().add(rows.getFirst()));
+  }
+
+  @Test
   void matchingMobileNameAndBirthScoresOnlyVisibleCandidates() {
     var row =
         new Row(

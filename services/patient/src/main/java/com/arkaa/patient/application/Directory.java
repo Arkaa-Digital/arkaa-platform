@@ -53,7 +53,7 @@ public interface Directory {
           || (from != null && to != null && !from.isBefore(to))
           || (selected != null && (selected.isEmpty() || selected.size() > 100)))
         throw new IllegalArgumentException();
-      if (selected != null) selected = List.copyOf(selected);
+      selected = List.copyOf(selected == null ? List.of() : selected);
       if (cursor != null) Cursor.parse(cursor);
     }
 
@@ -123,6 +123,10 @@ public interface Directory {
   record Result(Row patient, DuplicatePatientPolicy.Match match) {}
 
   record Page(List<Row> items, String nextCursor) {
+    public Page {
+      items = List.copyOf(items);
+    }
+
     public static Page of(List<Row> rows, int limit) {
       if (rows.size() <= limit) return new Page(List.copyOf(rows), null);
       Row last = rows.get(limit - 1);

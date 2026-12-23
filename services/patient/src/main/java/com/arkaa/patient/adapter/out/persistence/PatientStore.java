@@ -78,7 +78,7 @@ public final class PatientStore implements Directory {
             + (f.emergency() == null ? "" : " AND is_emergency=:emergency")
             + (f.from() == null ? "" : " AND created_at>=:start")
             + (f.to() == null ? "" : " AND created_at<:end")
-            + (f.selected() == null ? "" : " AND id IN (:selected)")
+            + (f.selected().isEmpty() ? "" : " AND id IN (:selected)")
             + (f.cursor() == null ? "" : " AND (created_at,id)<(:time,:id)")
             + " ORDER BY created_at DESC,id DESC LIMIT :size";
     var q = bind(c, sql).param("size", f.limit() + 1);
@@ -88,7 +88,7 @@ public final class PatientStore implements Directory {
     if (f.emergency() != null) q.param("emergency", f.emergency());
     if (f.from() != null) q.param("start", Timestamp.from(f.from()));
     if (f.to() != null) q.param("end", Timestamp.from(f.to()));
-    if (f.selected() != null) q.param("selected", f.selected());
+    if (!f.selected().isEmpty()) q.param("selected", f.selected());
     if (f.cursor() != null) {
       var cursor = Cursor.parse(f.cursor());
       q.param("time", Timestamp.from(cursor.time())).param("id", cursor.id());
