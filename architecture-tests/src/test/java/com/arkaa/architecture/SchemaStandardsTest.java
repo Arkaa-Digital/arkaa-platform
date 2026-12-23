@@ -8,6 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.arkaa.auth.adapter.out.persistence.PermissionAccounts;
 import com.arkaa.patient.adapter.out.persistence.RegistrationExportReader;
 import com.arkaa.patient.application.RegistrationExport;
+import com.arkaa.patient.application.Directory;
+import com.arkaa.patient.adapter.out.persistence.PatientStore;
+import com.arkaa.patient.adapter.out.privacy.IdentifierProtector;
 import com.arkaa.platform.persistence.ServiceMigrations;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -378,7 +381,18 @@ class SchemaStandardsTest {
                                       new org.springframework.jdbc.datasource
                                           .SingleConnectionDataSource(connection, true))));
                       var scope = new RegistrationExport.Scope(tenant, facility, actor);
-                      var projected = reader.read(scope, null, 1);
+                      var secondKey=new byte[32];
+secondKey[0]=1;
+var store=new PatientStore(org.springframework.jdbc.core.simple.JdbcClient.create(new JdbcTemplate(new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection,true))),new IdentifierProtector("test",new byte[32],secondKey));
+var context=new Directory.Context(tenant,facility,actor,java.util.UUID.randomUUID());
+var all=new Directory.Filter("ALL",null,null,null,null,null,null,null,10,null);
+var duplicate=new Directory.Duplicate(null,"fixture",null);
+var listed=store.search(context,all);
+assertEquals(1,listed.size());
+assertEquals(30,store.candidates(context,duplicate).getFirst().scored().score());
+store.audit(context,"EXPORT",List.of(listed.getFirst().id()));
+assertTrue(store.search(new Directory.Context(tenant,java.util.UUID.randomUUID(),actor,context.key()),all).isEmpty());
+var projected = reader.read(scope, null, 1);
                       assertEquals(
                           List.of(
                               new RegistrationExport.Demographic(
@@ -415,6 +429,8 @@ class SchemaStandardsTest {
                         }
                         statement.executeUpdate(
                             "UPDATE patient_service.patient_master SET is_vip = true");
+assertTrue(store.search(context,all).isEmpty());
+assertTrue(store.candidates(context,duplicate).isEmpty());
                         page.setInt(2, 1);
                         try (var rows = page.executeQuery()) {
                           assertFalse(rows.next());
