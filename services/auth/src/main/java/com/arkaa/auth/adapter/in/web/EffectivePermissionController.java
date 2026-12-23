@@ -2,6 +2,7 @@ package com.arkaa.auth.adapter.in.web;
 
 import com.arkaa.auth.application.EffectivePermissions;
 import com.arkaa.auth.application.FacilityAssignments;
+import com.arkaa.auth.application.FacilityRoleGrants;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -23,12 +24,17 @@ import org.springframework.web.bind.annotation.RestController;
 final class EffectivePermissionController {
   private final EffectivePermissions permissions;
   private final FacilityAssignments assignments;
+  private final FacilityRoleGrants grants;
   private final FacilityTokens tokens;
 
   EffectivePermissionController(
-      EffectivePermissions permissions, FacilityAssignments assignments, FacilityTokens tokens) {
+      EffectivePermissions permissions,
+      FacilityAssignments assignments,
+      FacilityRoleGrants grants,
+      FacilityTokens tokens) {
     this.permissions = permissions;
     this.assignments = assignments;
+    this.grants = grants;
     this.tokens = tokens;
   }
 
@@ -86,6 +92,19 @@ final class EffectivePermissionController {
             tenant, facility, UUID.fromString(Objects.requireNonNull(jwt.getSubject())));
     if (result.isEmpty()) return denied();
     return ok(result.orElseThrow().stream().sorted().toList());
+  }
+
+  @GetMapping("/api/auth/v1/me/roles")
+  ResponseEntity<?> roles(
+      @AuthenticationPrincipal Jwt jwt,
+      @RequestHeader("X-Tenant-Id") UUID tenant,
+      @RequestHeader("X-Facility-Id") UUID facility,
+      @RequestHeader(value = "X-Facility-Token", required = false) String token) {
+    if (!tenant(jwt).equals(tenant) || !tokens.matches(token, jwt, facility)) return denied();
+    var user = UUID.fromString(Objects.requireNonNull(jwt.getSubject()));
+    if (!permissions.identityEnabled(tenant, user)) return denied();
+    var roles = grants.activeRoles(tenant, facility, user);
+    return roles.isEmpty() ? denied() : ok(roles);
   }
 
   private static UUID tenant(Jwt jwt) {

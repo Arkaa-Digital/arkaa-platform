@@ -157,6 +157,28 @@ document number, hospital and issue time for an exact opaque code. Clinical fiel
 and the stored file stay behind authenticated access. The gateway limits requests
 to the public route.
 
+CORE-017 creates facility-scoped human tasks once per identifier and lists open
+user or role assignments with a stable due-time cursor. A task decision is
+recorded once by an eligible assignee; requesters cannot decide their own
+approvals. The auth service reads active role grants for the signed facility.
+Timer and correlated event waits are persisted and can resume once. A resumed
+wait can be read by tenant, facility, run and step after a restart. Process
+definitions validate condition branches, parallel successors and compensation
+order. The signed inbox endpoint serves direct assignments and only serves
+role assignments when a trusted directory confirms them. Set `arkaa.workflow.identity-address` to the trusted identity service to enable
+facility role lookup. The lookup uses the signed session and facility selection;
+missing configuration or unavailable evidence denies role access. Process
+progress now waits at joins for active upstream branches and tracks completion
+order for compensation. Completion checkpoints can be replayed against the same
+process definition. Checkpoints have scoped storage and optimistic version checks. The dispatcher advances ready steps independently. External notification delivery and
+worker scheduling remain pending. A worker pass restores the pinned definition
+version and saves its progress only if the checkpoint version still matches.
+Parallel splits and terminal steps advance without calling an external handler.
+The discount sample binds approvals to a run and requester. Supply a stable task ID
+and an idempotent notification callback keyed by run and step. Task decisions
+refresh facility roles before each write. Grant the runtime role select, insert
+and update on human_task, process_wait and process_checkpoint.
+
 CORE-007 serves production sessions from auth. Route GET /api/v1/me to auth
 and keep compact's synthetic lookup for preview. Its fixed demo menu permissions
 remain until the shell supports selection. Use the configured issuer
