@@ -93,7 +93,9 @@ class IdentityProvidersTest {
     var stored = providers.list(TENANT).getFirst();
     assertTrue(stored.enabled());
     assertFalse(stored.tested());
-    assertEquals(List.of("Staff account"), SignInOptions.providerNames(signIn, List.of(stored.signInOption())));
+    assertEquals(
+        List.of("Staff account"),
+        SignInOptions.providerNames(signIn, List.of(stored.signInOption())));
     assertTrue(audit.getLast().startsWith("PROVIDER_TEST_FAILED|"));
   }
 

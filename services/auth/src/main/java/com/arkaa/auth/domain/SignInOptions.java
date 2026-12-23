@@ -17,9 +17,6 @@ public final class SignInOptions {
       if (displayName == null || displayName.isBlank()) {
         throw new IllegalArgumentException("A provider display name is required");
       }
-      if (enabled && !tested) {
-        throw new IllegalArgumentException("Test this provider successfully before enabling it");
-      }
     }
   }
 

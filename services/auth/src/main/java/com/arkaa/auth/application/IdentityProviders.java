@@ -55,7 +55,7 @@ public final class IdentityProviders {
     } catch (RuntimeException unavailable) {
       working = false;
     }
-    var after = new Provider(id, before.configuration(), before.enabled() && working, working);
+    var after = new Provider(id, before.configuration(), before.enabled(), working);
     store.save(tenant, after);
     var action = working ? "PROVIDER_TESTED" : "PROVIDER_TEST_FAILED";
     audit.record(tenant, actor, action, before, after);
@@ -132,9 +132,6 @@ public final class IdentityProviders {
     public Provider {
       Objects.requireNonNull(id);
       Objects.requireNonNull(configuration);
-      if (enabled && !tested) {
-        throw new NotTested();
-      }
     }
 
     SignInOptions.Provider signInOption() {
