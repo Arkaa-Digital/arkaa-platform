@@ -32,14 +32,14 @@ class SignInOptionsTest {
   @Test
   void provider_enabledWithoutPassingTestIsRejected() {
     assertThrows(
-        IllegalArgumentException.class,
-        () -> new SignInOptions.Provider("Untested", true, false));
+        IllegalArgumentException.class, () -> new SignInOptions.Provider("Untested", true, false));
   }
 
   @Test
   void validate_localLoginCanBeDisabledOnlyWithWorkingSingleSignOn() {
     var federatedOnly = new SignInOptions.Settings(true, false);
-    assertThrows(IllegalArgumentException.class, () -> SignInOptions.validate(federatedOnly, List.of()));
+    assertThrows(
+        IllegalArgumentException.class, () -> SignInOptions.validate(federatedOnly, List.of()));
     assertThrows(
         IllegalArgumentException.class,
         () -> SignInOptions.validate(new SignInOptions.Settings(false, false), List.of(WORKING)));

@@ -197,3 +197,8 @@ override API derives its scope from the signed session and appends audited
 revisions for writes, clears and rollbacks. It rejects approval-required
 changes, masks sensitive values in responses and checks the revision before
 each write.
+
+CORE-035 defines the tenant identity settings contract and sign-in policy. The
+default keeps local login enabled and single sign-on off. Turning off local login
+requires an enabled, tested provider. Provider storage, audit and live sign-in
+integration remain pending.
