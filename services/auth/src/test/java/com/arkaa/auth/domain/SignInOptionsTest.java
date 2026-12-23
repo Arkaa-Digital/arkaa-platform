@@ -30,9 +30,12 @@ class SignInOptionsTest {
   }
 
   @Test
-  void provider_enabledWithoutPassingTestIsRejected() {
-    assertThrows(
-        IllegalArgumentException.class, () -> new SignInOptions.Provider("Untested", true, false));
+  void providerNames_keepsAnEnabledProviderAfterAFailedRetest() {
+    assertEquals(
+        List.of("Staff account"),
+        SignInOptions.providerNames(
+            new SignInOptions.Settings(true, false),
+            List.of(new SignInOptions.Provider("Staff account", true, false))));
   }
 
   @Test

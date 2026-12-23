@@ -81,6 +81,23 @@ class IdentityProvidersTest {
   }
 
   @Test
+  void failedRetest_preservesTheEnabledProviderAndRecordsFailure() {
+    var created = providers.create(TENANT, ACTOR, config(), ClientSecret.of(SECRET));
+    assertTrue(providers.test(TENANT, ACTOR, created.id()));
+    providers.enable(TENANT, ACTOR, created.id());
+    signIn = new SignInOptions.Settings(true, false);
+    discoveryWorks = false;
+
+    assertFalse(providers.test(TENANT, ACTOR, created.id()));
+
+    var stored = providers.list(TENANT).getFirst();
+    assertTrue(stored.enabled());
+    assertFalse(stored.tested());
+    assertEquals(List.of("Staff account"), SignInOptions.providerNames(signIn, List.of(stored.signInOption())));
+    assertTrue(audit.getLast().startsWith("PROVIDER_TEST_FAILED|"));
+  }
+
+  @Test
   void anotherTenantCannotSeeOrChangeTheProvider() {
     var created = providers.create(TENANT, ACTOR, config(), ClientSecret.of(SECRET));
 
