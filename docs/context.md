@@ -151,7 +151,8 @@ medico-legal and unknown flags deny disclosure. The registration API, trusted
 classification workflow and audited export remain pending. The import policy
 requires verified pipeline, facility, permission and row eligibility evidence;
 the ingestion adapter remains pending. The bounded export query projects only
-demographic fields and internal cursor keys. Its authorised audit path is pending.
+demographic fields and internal cursor keys. Its use case checks permissions
+and requires a durable audit before returning rows. Live adapters remain pending.
 
 Next: see issues labelled `status:ready`.
 
