@@ -155,8 +155,8 @@ class EncounterTest {
 
   private static String input(UUID patient, String type, String episode) {
     return """
-        {"patientId":"%s","encounterType":"%s","departmentId":"%s","payerClass":"CASH"%s}
-        """
+    {"patientId":"%s","encounterType":"%s","departmentId":"%s","payerClass":"CASH"%s}
+    """
         .formatted(
             patient,
             type,

@@ -30,13 +30,13 @@ public final class EncounterStore implements EncounterRepository {
   @Override
   public boolean activePatient(UUID tenant, UUID patient) {
     return jdbc.sql(
-            """
-            SELECT count(*) FROM encounter_service.patient_reference
-            WHERE tenant_id = ? AND id = ? AND status = 'ACTIVE' AND deleted_at IS NULL
-            """)
-        .params(tenant, patient)
-        .query(Integer.class)
-        .single()
+                """
+                SELECT count(*) FROM encounter_service.patient_reference
+                WHERE tenant_id = ? AND id = ? AND status = 'ACTIVE' AND deleted_at IS NULL
+                """)
+            .params(tenant, patient)
+            .query(Integer.class)
+            .single()
         == 1;
   }
 
