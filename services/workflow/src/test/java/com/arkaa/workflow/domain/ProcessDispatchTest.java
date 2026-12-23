@@ -1,0 +1,45 @@
+package com.arkaa.workflow.domain;
+
+import static com.arkaa.workflow.domain.ProcessGraph.Kind.END;
+import static com.arkaa.workflow.domain.ProcessGraph.Kind.HUMAN_TASK;
+import static com.arkaa.workflow.domain.ProcessGraph.Kind.NOTIFY;
+import static com.arkaa.workflow.domain.ProcessGraph.Kind.PARALLEL;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.arkaa.workflow.application.ProcessDispatch;
+import com.arkaa.workflow.domain.ProcessGraph.Step;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class ProcessDispatchTest {
+  @Test
+  void advance_pendingTaskDoesNotBlockIndependentBranch() {
+    var graph = new ProcessGraph("parallel", Map.of(
+        "parallel", new Step(PARALLEL, List.of("task", "notice"), null),
+        "task", new Step(HUMAN_TASK, List.of("end"), null),
+        "notice", new Step(NOTIFY, List.of("end"), null),
+        "end", new Step(END, List.of(), null)));
+    var progress = graph.start().complete("parallel", null);
+    var requests = new ArrayList<ProcessDispatch.Request>();
+    var run = UUID.randomUUID();
+    var scope = new ProcessDispatch.Scope(UUID.randomUUID(), UUID.randomUUID(), run);
+    var dispatch = new ProcessDispatch(request -> {
+      requests.add(request);
+      return request.kind() == HUMAN_TASK
+          ? Optional.empty()
+          : Optional.of(new ProcessDispatch.Completed(null));
+    });
+
+    var advanced = dispatch.advance(graph, scope, progress);
+    assertEquals(List.of("task"), advanced.ready());
+    assertEquals(List.of(new ProcessDispatch.Request(scope, "task", HUMAN_TASK),
+        new ProcessDispatch.Request(scope, "notice", NOTIFY)), requests);
+    var replayed = graph.restore(advanced.checkpoint());
+    assertEquals(advanced.checkpoint(), dispatch.advance(graph, scope, replayed).checkpoint());
+    assertEquals(requests.getFirst(), requests.getLast());
+  }
+}
