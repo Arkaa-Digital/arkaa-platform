@@ -1,0 +1,200 @@
+openapi: 3.1.0
+info:
+  title: Orderable items and service orders
+  version: 0.1.0
+  description: >-
+    Order envelope shared by every fulfilling module (CORE-020). ORD.ITEM.MANAGE (tenant scope)
+    maintains the catalogue; ORD.ORDER.PLACE and ORD.ORDER.VIEW (facility scope) place and read
+    orders against open encounters known from encounter events. Events ord.order.placed.v1 and
+    ord.order.cancelled.v1 are in contracts/asyncapi.yaml and carry identifiers only.
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/orderable-items:
+    post:
+      operationId: addOrderableItem
+      summary: Add an orderable item to the tenant catalogue
+      parameters:
+        - $ref: '#/components/parameters/TenantContext'
+        - $ref: '#/components/parameters/FacilityContext'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrderableItemInput'}
+      responses:
+        '201':
+          description: Item added
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrderableItem'}
+        '400': {description: Invalid item}
+        '403': {description: Catalogue permission required}
+        '409': {description: The code is already used}
+  /api/v1/orderable-items/{id}:
+    get:
+      operationId: getOrderableItem
+      summary: Read an orderable item
+      parameters:
+        - $ref: '#/components/parameters/TenantContext'
+        - $ref: '#/components/parameters/FacilityContext'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Item
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrderableItem'}
+        '403': {description: Order permission required}
+        '404': {description: No such item}
+  /api/v1/service-orders:
+    post:
+      operationId: placeServiceOrder
+      summary: Place an order against an open encounter of the current facility
+      parameters:
+        - $ref: '#/components/parameters/TenantContext'
+        - $ref: '#/components/parameters/FacilityContext'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrderInput'}
+      responses:
+        '201':
+          description: Order placed (or the earlier result for the same request key)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ServiceOrder'}
+        '400': {description: Invalid order}
+        '403': {description: Order permission required}
+        '409': {description: The request key belongs to another order}
+        '422': {$ref: '#/components/responses/Refused'}
+  /api/v1/service-orders/{id}:
+    get:
+      operationId: getServiceOrder
+      summary: Read an order of the current facility
+      parameters:
+        - $ref: '#/components/parameters/TenantContext'
+        - $ref: '#/components/parameters/FacilityContext'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Order
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ServiceOrder'}
+        '403': {description: Order permission required}
+        '404': {description: No such order in this facility}
+  /api/v1/service-orders/{id}/cancel:
+    post:
+      operationId: cancelServiceOrder
+      summary: Cancel a placed order with a reason; its items are cancelled too
+      parameters:
+        - $ref: '#/components/parameters/TenantContext'
+        - $ref: '#/components/parameters/FacilityContext'
+        - $ref: '#/components/parameters/Id'
+        - name: If-Match
+          in: header
+          required: true
+          schema: {type: string, pattern: '^"[0-9]{1,18}"$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, maxLength: 300}
+      responses:
+        '200':
+          description: Order cancelled
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ServiceOrder'}
+        '403': {description: Order permission required}
+        '404': {description: No such order in this facility}
+        '409': {description: The order is no longer placed or changed since read}
+        '422': {$ref: '#/components/responses/Refused'}
+components:
+  parameters:
+    TenantContext:
+      name: X-Tenant-Id
+      in: header
+      required: true
+      schema: {type: string, format: uuid}
+    FacilityContext:
+      name: X-Facility-Id
+      in: header
+      required: true
+      schema: {type: string, format: uuid}
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+  responses:
+    Refused:
+      description: >-
+        The request breaks a rule: ORD-ENCOUNTER-UNKNOWN, ORD-ENCOUNTER-FINISHED,
+        ORD-ITEM-INACTIVE, ORD-REASON-REQUIRED or ORD-VERSION-INVALID
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required: [status, detail, code]
+            properties:
+              status: {type: integer}
+              detail: {type: string}
+              code: {type: string}
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    OrderableItemInput:
+      type: object
+      required: [code, name, category]
+      properties:
+        code: {type: string, pattern: '^[A-Z0-9][A-Z0-9_-]{0,29}$'}
+        name: {type: string, maxLength: 150}
+        category: {type: string, enum: [LAB, RADIOLOGY, PROCEDURE, NURSING, DIET, CONSULT, OTHER]}
+    OrderableItem:
+      allOf:
+        - $ref: '#/components/schemas/OrderableItemInput'
+        - type: object
+          required: [id, active]
+          properties:
+            id: {type: string, format: uuid}
+            active: {type: boolean}
+    OrderInput:
+      type: object
+      required: [encounterId, priority, orderableItemIds]
+      properties:
+        encounterId: {type: string, format: uuid}
+        priority: {type: string, enum: [ROUTINE, URGENT, STAT]}
+        orderableItemIds:
+          type: array
+          minItems: 1
+          maxItems: 50
+          uniqueItems: true
+          items: {type: string, format: uuid}
+        clinicalNote: {type: string, maxLength: 1000}
+    ServiceOrder:
+      allOf:
+        - $ref: '#/components/schemas/OrderInput'
+        - type: object
+          required: [id, patientId, status, placedAt, version]
+          properties:
+            id: {type: string, format: uuid}
+            patientId: {type: string, format: uuid}
+            status:
+              type: string
+              enum: [PLACED, ACCEPTED, IN_PROGRESS, COMPLETED, CANCELLED, DISCONTINUED]
+            placedAt: {type: string, format: date-time}
+            cancelReason: {type: string}
+            version: {type: integer, format: int64}

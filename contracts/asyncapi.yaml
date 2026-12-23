@@ -14,7 +14,15 @@ channels:
     messages:
       encounterStarted: {$ref: '#/components/messages/EncounterStarted'}
       encounterFinished: {$ref: '#/components/messages/EncounterFinished'}
+  orderEvents:
+    address: order.events
+    messages:
+      orderPlaced: {$ref: '#/components/messages/OrderPlaced'}
+      orderCancelled: {$ref: '#/components/messages/OrderCancelled'}
 operations:
+  publishOrderEvent:
+    action: send
+    channel: {$ref: '#/channels/orderEvents'}
   publishEncounterEvent:
     action: send
     channel: {$ref: '#/channels/encounterEvents'}
@@ -60,6 +68,22 @@ components:
           - $ref: '#/components/messages/PlatformEvent/payload'
           - properties:
               type: {const: enc.encounter.finished.v1}
+    OrderPlaced:
+      name: ord.order.placed.v1
+      summary: An order was placed; data carries orderId, encounterId, patientId, priority, orderableItemIds and status.
+      payload:
+        allOf:
+          - $ref: '#/components/messages/PlatformEvent/payload'
+          - properties:
+              type: {const: ord.order.placed.v1}
+    OrderCancelled:
+      name: ord.order.cancelled.v1
+      summary: A placed order was cancelled; same data as ord.order.placed.v1.
+      payload:
+        allOf:
+          - $ref: '#/components/messages/PlatformEvent/payload'
+          - properties:
+              type: {const: ord.order.cancelled.v1}
     PlatformEvent:
       contentType: application/cloudevents+json
       payload:
