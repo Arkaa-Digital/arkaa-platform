@@ -7,6 +7,9 @@
   <artifactId>file</artifactId>
   <dependencies>
     <dependency>
+      <groupId>tools.jackson.core</groupId><artifactId>jackson-databind</artifactId>
+    </dependency>
+    <dependency>
       <groupId>com.arkaa</groupId><artifactId>platform-starter</artifactId><version>${project.version}</version>
     </dependency>
     <dependency>
