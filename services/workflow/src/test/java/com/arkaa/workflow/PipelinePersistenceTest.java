@@ -620,8 +620,7 @@ class PipelinePersistenceTest {
   @Test
   void servesPipelineRunsOnlyToCallersWithTheRunPermission() throws Exception {
     var db = new JdbcTemplate(SOURCE);
-    db.execute(
-        "grant select, insert, update on workflow_service.pipeline_run to workflow_runtime");
+    db.execute("grant select, insert, update on workflow_service.pipeline_run to workflow_runtime");
     db.execute(
         "grant select, insert, update on workflow_service.pipeline_run_step to workflow_runtime");
     db.update(
