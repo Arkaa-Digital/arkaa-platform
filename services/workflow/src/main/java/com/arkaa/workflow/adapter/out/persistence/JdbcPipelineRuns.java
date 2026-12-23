@@ -78,6 +78,7 @@ public class JdbcPipelineRuns implements PipelineRunStore {
         });
   }
 
+  @Override
   @Transactional(readOnly = true)
   public Optional<Run> find(Scope scope, UUID runId) {
     return run(scoped(jdbc.sql(RUN_SELECT + " AND r.id = :id"), scope).param("id", runId));

@@ -45,6 +45,11 @@ public interface PipelineRunStore {
   /** Queue or return the idempotent run request for a published version in this scope. */
   Optional<Run> start(Scope scope, String code, int version, UUID request);
 
+  /** Read a run of this scope; stores that cannot read runs reveal none. */
+  default Optional<Run> find(Scope scope, UUID runId) {
+    return Optional.empty();
+  }
+
   Optional<Claim> claim(Scope scope, UUID runId, Instant now, Instant expires);
 
   /** Commit the checkpoint only while this claimant still holds the lease. */
