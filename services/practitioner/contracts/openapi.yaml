@@ -1,11 +1,42 @@
 openapi: 3.1.0
 info:
   title: Practitioner registry
-  version: 0.1.0
+  version: 0.2.0
 security:
   - bearerAuth: []
 paths:
   /api/v1/practitioners:
+    get:
+      operationId: searchPractitioners
+      summary: Find practitioners assigned to a facility and department in the caller's tenant
+      description: >-
+        Returns only practitioners with an assignment to the given facility (and department, when
+        given) that is valid today. Results carry no mobile number. The caller needs PRC.S01.VIEW
+        or PRC.S01.SEARCH at facility or tenant scope for the requested facility. Every search is
+        recorded in the access audit.
+      parameters:
+        - $ref: '#/components/parameters/TenantContext'
+        - $ref: '#/components/parameters/FacilityContext'
+        - {in: query, name: facilityId, required: true, schema: {type: string, format: uuid}}
+        - {in: query, name: departmentId, required: false, schema: {type: string, format: uuid}}
+        - in: query
+          name: type
+          required: false
+          schema: {$ref: '#/components/schemas/PractitionerType'}
+        - in: query
+          name: status
+          required: false
+          schema: {type: string, enum: [ACTIVE, PENDING_CREDENTIALING, INACTIVE], default: ACTIVE}
+        - {in: query, name: limit, required: false, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {in: query, name: cursor, required: false, schema: {type: string, maxLength: 200}}
+      responses:
+        '200':
+          description: One page of practitioners, ordered by name then id
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PractitionerPage'}
+        '400': {description: Invalid filter or cursor}
+        '403': {description: Search permission required for the requested facility}
     post:
       operationId: registerPractitioner
       summary: Register a practitioner profile pending credentialing
@@ -37,6 +68,60 @@ paths:
           description: Registry permission required
         '409':
           description: Council registration or request conflicts with an existing profile
+  /api/v1/practitioners/me:
+    get:
+      operationId: getMyPractitioner
+      summary: Read the practitioner linked to the signed-in user
+      description: >-
+        Needs no registry permission; answers only for the caller's own link. An inactive
+        practitioner is returned with its status so that callers can refuse clinical actions.
+      parameters:
+        - $ref: '#/components/parameters/TenantContext'
+        - $ref: '#/components/parameters/FacilityContext'
+      responses:
+        '200':
+          description: Linked practitioner with assignments valid today
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PractitionerSummary'}
+        '404': {description: The signed-in user is not linked to a practitioner}
+  /api/v1/practitioners/{id}/user-link:
+    parameters:
+      - $ref: '#/components/parameters/TenantContext'
+      - $ref: '#/components/parameters/FacilityContext'
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+    put:
+      operationId: linkPractitionerUser
+      summary: Link a sign-in user to a practitioner (administrator only, audited)
+      parameters:
+        - {in: header, name: If-Match, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId, reason]
+              properties:
+                userId: {type: string, format: uuid}
+                reason: {type: string, minLength: 5, maxLength: 200}
+      responses:
+        '204': {description: Linked; any previous link of this practitioner is replaced and audited}
+        '403': {description: PRC.S02.EDIT at tenant scope required}
+        '404': {description: Practitioner unavailable in the caller's tenant}
+        '409': {description: The user is already linked to another practitioner}
+        '412': {description: The practitioner changed since it was read}
+    delete:
+      operationId: unlinkPractitionerUser
+      summary: Remove the user link (administrator only, audited)
+      parameters:
+        - {in: header, name: If-Match, required: true, schema: {type: string}}
+        - {in: query, name: reason, required: true, schema: {type: string, minLength: 5, maxLength: 200}}
+      responses:
+        '204': {description: Unlinked}
+        '403': {description: PRC.S02.EDIT at tenant scope required}
+        '404': {description: Practitioner unavailable in the caller's tenant}
+        '412': {description: The practitioner changed since it was read}
   /api/v1/practitioners/{id}:
     get:
       operationId: getPractitioner
@@ -118,6 +203,34 @@ components:
       type: http
       scheme: bearer
   schemas:
+    PractitionerType:
+      type: string
+      enum: [DOCTOR, NURSE, TECHNICIAN, PHARMACIST, DIETITIAN, PHYSIO, COUNSELLOR, OTHER]
+    PractitionerSummary:
+      type: object
+      required: [id, practitionerType, fullName, status, departments]
+      properties:
+        id: {type: string, format: uuid}
+        practitionerType: {$ref: '#/components/schemas/PractitionerType'}
+        fullName: {type: string}
+        council: {type: string}
+        registrationNumber: {type: string}
+        status: {type: string, enum: [PENDING_CREDENTIALING, ACTIVE, INACTIVE]}
+        departments:
+          type: array
+          items:
+            type: object
+            required: [facilityId, departmentId, primary]
+            properties:
+              facilityId: {type: string, format: uuid}
+              departmentId: {type: string, format: uuid}
+              primary: {type: boolean}
+    PractitionerPage:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/PractitionerSummary'}}
+        nextCursor: {type: string}
     Assignment:
       type: object
       required: [facilityId, departmentId, approvalId, validFrom, validTo, primary, canAdmit, canOperate]
