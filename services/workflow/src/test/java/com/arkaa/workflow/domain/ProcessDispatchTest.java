@@ -5,6 +5,7 @@ import static com.arkaa.workflow.domain.ProcessGraph.Kind.HUMAN_TASK;
 import static com.arkaa.workflow.domain.ProcessGraph.Kind.NOTIFY;
 import static com.arkaa.workflow.domain.ProcessGraph.Kind.PARALLEL;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arkaa.workflow.application.ProcessDispatch;
 import com.arkaa.workflow.domain.ProcessGraph.Step;
@@ -16,6 +17,30 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class ProcessDispatchTest {
+  @Test
+  void advance_structuralStepsNeedNoExternalHandler() {
+    var graph =
+        new ProcessGraph(
+            "parallel",
+            Map.of(
+                "parallel", new Step(PARALLEL, List.of("left", "right"), null),
+                "left", new Step(END, List.of(), null),
+                "right", new Step(END, List.of(), null)));
+    var scope = new ProcessDispatch.Scope(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+    var dispatch =
+        new ProcessDispatch(
+            request -> {
+              throw new AssertionError("Unexpected external dispatch: " + request.step());
+            });
+
+    var split = dispatch.advance(scope, graph.start());
+    assertEquals(List.of("left", "right"), split.ready());
+
+    var finished = dispatch.advance(scope, dispatch.advance(scope, split));
+    assertTrue(finished.finished());
+    assertEquals(finished.checkpoint(), graph.restore(finished.checkpoint()).checkpoint());
+  }
+
   @Test
   void advance_pendingTaskDoesNotBlockIndependentBranch() {
     var graph =
