@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.arkaa.patient.application.RegistrationDuplicates.Candidate;
+import com.arkaa.patient.application.RegistrationDuplicates.Scope;
 import com.arkaa.patient.application.RegistrationDuplicates.Search;
 import com.arkaa.patient.domain.DuplicatePatientPolicy.Evidence;
 import com.arkaa.patient.domain.DuplicatePatientPolicy.Match;
@@ -15,8 +16,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class RegistrationDuplicatesTest {
-  private final RegistrationExport.Scope scope =
-      new RegistrationExport.Scope(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+  private final Scope scope = new Scope(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
   private final Search search = new Search("0000000000", "Synthetic", LocalDate.of(2000, 1, 1));
 
   @Test

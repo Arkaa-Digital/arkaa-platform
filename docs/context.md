@@ -154,7 +154,9 @@ the ingestion adapter remains pending. The bounded export query projects only
 demographic fields and internal cursor keys. Its use case checks permissions
 and requires a durable audit before returning rows. The database reader checks
 the bound tenant and uses the selected facility. Live authorisation and audit
-adapters remain pending.
+adapters remain pending. The duplicate-check use case requires verified
+disclosure before reading candidates and filters their scope and classification
+before scoring. The candidate reader and HTTP endpoint remain pending.
 
 Next: see issues labelled `status:ready`.
 
