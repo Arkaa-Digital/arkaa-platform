@@ -80,12 +80,16 @@ final class IdentitySettingsController {
 
   private record Caller(UUID tenant, UUID user) {
     static Caller of(Jwt jwt) {
-      if (jwt == null || jwt.getSubject() == null || jwt.getClaimAsString("tenant_id") == null) {
+      if (jwt == null) {
+        return null;
+      }
+      String tenant = jwt.getClaimAsString("tenant_id");
+      String subject = jwt.getSubject();
+      if (tenant == null || subject == null) {
         return null;
       }
       try {
-        return new Caller(
-            UUID.fromString(jwt.getClaimAsString("tenant_id")), UUID.fromString(jwt.getSubject()));
+        return new Caller(UUID.fromString(tenant), UUID.fromString(subject));
       } catch (IllegalArgumentException malformed) {
         return null;
       }
