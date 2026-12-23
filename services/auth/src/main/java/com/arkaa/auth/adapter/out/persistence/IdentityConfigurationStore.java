@@ -80,12 +80,7 @@ public final class IdentityConfigurationStore
 
   @Override
   public List<SignInOptions.Provider> providers(UUID tenant) {
-    return list(tenant).stream()
-        .map(
-            provider ->
-                new SignInOptions.Provider(
-                    provider.configuration().displayName(), provider.enabled(), provider.tested()))
-        .toList();
+    return list(tenant).stream().map(IdentityConfigurationStore::signInOption).toList();
   }
 
   @Override
@@ -174,44 +169,38 @@ public final class IdentityConfigurationStore
     write.executeWithoutResult(status -> {
       tenantScope(tenant);
       jdbc.update(
-          connection -> {
-            var statement =
-                connection.prepareStatement(
-                    """
-                    INSERT INTO auth_service.identity_provider (
-                      id, tenant_id, created_by, updated_by, display_name, provider_type, issuer,
-                      client_id, allowed_domains, auto_create_users, default_role, enabled, tested)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT (id) DO UPDATE SET
-                      updated_by = EXCLUDED.updated_by,
-                      display_name = EXCLUDED.display_name,
-                      provider_type = EXCLUDED.provider_type,
-                      issuer = EXCLUDED.issuer,
-                      client_id = EXCLUDED.client_id,
-                      allowed_domains = EXCLUDED.allowed_domains,
-                      auto_create_users = EXCLUDED.auto_create_users,
-                      default_role = EXCLUDED.default_role,
-                      enabled = EXCLUDED.enabled,
-                      tested = EXCLUDED.tested
-                    WHERE auth_service.identity_provider.tenant_id = EXCLUDED.tenant_id
-                      AND auth_service.identity_provider.deleted_at IS NULL
-                    """);
-            statement.setObject(1, provider.id());
-            statement.setObject(2, tenant);
-            statement.setObject(3, actor);
-            statement.setObject(4, actor);
-            statement.setString(5, configuration.displayName());
-            statement.setString(6, configuration.type().name());
-            statement.setString(7, configuration.issuer());
-            statement.setString(8, configuration.clientId());
-            statement.setArray(
-                9, connection.createArrayOf("text", configuration.allowedDomains().toArray()));
-            statement.setBoolean(10, configuration.autoCreateUsers());
-            statement.setString(11, configuration.defaultRole());
-            statement.setBoolean(12, provider.enabled());
-            statement.setBoolean(13, provider.tested());
-            return statement;
-          });
+          """
+          INSERT INTO auth_service.identity_provider (
+            id, tenant_id, created_by, updated_by, display_name, provider_type, issuer,
+            client_id, allowed_domains, auto_create_users, default_role, enabled, tested)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, string_to_array(?, ','), ?, ?, ?, ?)
+          ON CONFLICT (id) DO UPDATE SET
+            updated_by = EXCLUDED.updated_by,
+            display_name = EXCLUDED.display_name,
+            provider_type = EXCLUDED.provider_type,
+            issuer = EXCLUDED.issuer,
+            client_id = EXCLUDED.client_id,
+            allowed_domains = EXCLUDED.allowed_domains,
+            auto_create_users = EXCLUDED.auto_create_users,
+            default_role = EXCLUDED.default_role,
+            enabled = EXCLUDED.enabled,
+            tested = EXCLUDED.tested
+          WHERE auth_service.identity_provider.tenant_id = EXCLUDED.tenant_id
+            AND auth_service.identity_provider.deleted_at IS NULL
+          """,
+          provider.id(),
+          tenant,
+          actor,
+          actor,
+          configuration.displayName(),
+          configuration.type().name(),
+          configuration.issuer(),
+          configuration.clientId(),
+          String.join(",", configuration.allowedDomains()),
+          configuration.autoCreateUsers(),
+          configuration.defaultRole(),
+          provider.enabled(),
+          provider.tested());
     });
   }
 
@@ -230,6 +219,11 @@ public final class IdentityConfigurationStore
           tenant,
           id);
     });
+  }
+
+  private static SignInOptions.Provider signInOption(Provider provider) {
+    return new SignInOptions.Provider(
+        provider.configuration().displayName(), provider.enabled(), provider.tested());
   }
 
   private static IdentitySettings.Settings settings(ResultSet row) throws SQLException {
