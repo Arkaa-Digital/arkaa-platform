@@ -148,7 +148,9 @@ from search indexes. New patients default to unknown disclosure classification.
 Registration cannot promote that classification. The policy exposes only
 explicitly standard records in the selected facility with verified grants. VIP,
 medico-legal and unknown flags deny disclosure. The registration API, trusted
-classification workflow, audited export and import remain pending.
+classification workflow and audited export remain pending. The import policy
+requires verified pipeline, facility, permission and row eligibility evidence;
+the ingestion adapter remains pending.
 
 Next: see issues labelled `status:ready`.
 
