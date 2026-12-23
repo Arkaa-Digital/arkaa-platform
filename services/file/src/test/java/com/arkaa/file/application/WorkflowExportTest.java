@@ -21,10 +21,11 @@ class WorkflowExportTest {
   void store_usesVerifiedScopeAndStableOperationKey() {
     var requests = new ArrayList<WorkflowExport.Write>();
     var file = UUID.randomUUID();
-    var useCase = new WorkflowExport(request -> {
-      requests.add(request);
-      return file;
-    });
+    var useCase =
+        new WorkflowExport(request -> {
+          requests.add(request);
+          return file;
+        });
 
     assertEquals(file, useCase.store(grant, run, 2, "[]"));
     assertEquals(file, useCase.store(grant, run, 2, "[]"));
@@ -36,7 +37,10 @@ class WorkflowExportTest {
 
   @Test
   void store_deniesAnOperationOutsideTheVerifiedGrant() {
-    var useCase = new WorkflowExport(request -> { throw new AssertionError("Unexpected write"); });
+    var useCase =
+        new WorkflowExport(request -> {
+          throw new AssertionError("Unexpected write");
+        });
 
     assertThrows(SecurityException.class, () -> useCase.store(grant, UUID.randomUUID(), 2, "[]"));
     assertThrows(SecurityException.class, () -> useCase.store(grant, run, 3, "[]"));
@@ -44,7 +48,10 @@ class WorkflowExportTest {
 
   @Test
   void store_rejectsInvalidJsonAndNonObjectRows() {
-    var useCase = new WorkflowExport(request -> { throw new AssertionError("Unexpected write"); });
+    var useCase =
+        new WorkflowExport(request -> {
+          throw new AssertionError("Unexpected write");
+        });
 
     assertThrows(IllegalArgumentException.class, () -> useCase.store(grant, run, 2, "{"));
     assertThrows(IllegalArgumentException.class, () -> useCase.store(grant, run, 2, "[3]"));

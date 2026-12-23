@@ -206,4 +206,6 @@ actor has execution access before queuing a published run and rechecks access
 before claiming and running each step. The export adapter forwards the run scope
 and retry key to one file-service port. The client requires a signed worker
 credential for the fixed export operation. Credential issuance and the receiving file
-operation still need production wiring.
+operation still need production wiring. The receiving use case checks that the
+verified grant matches the run and step and passes the original actor and stable
+key to its audited storage port.
