@@ -27,10 +27,20 @@ public final class SignInOptions {
     return providers.stream().filter(Provider::enabled).map(Provider::displayName).toList();
   }
 
+  /**
+   * Local login may be off only while single sign-on is on and at least one enabled provider passed
+   * its latest test, so a failing provider can never be the tenant's only way in.
+   */
   public static void validate(Settings settings, List<Provider> providers) {
-    if (!settings.localLoginEnabled() && providerNames(settings, providers).isEmpty()) {
+    if (!settings.localLoginEnabled() && !hasWorkingProvider(settings, providers)) {
       throw new IllegalArgumentException(
-          "Enable a tested single sign-on provider before disabling local login");
+          "Enable a single sign-on provider that passed its latest test before disabling local"
+              + " login");
     }
+  }
+
+  private static boolean hasWorkingProvider(Settings settings, List<Provider> providers) {
+    return settings.ssoEnabled()
+        && providers.stream().anyMatch(provider -> provider.enabled() && provider.tested());
   }
 }

@@ -21,7 +21,7 @@ class SignInOptionsTest {
   }
 
   @Test
-  void providerNames_onlyIncludesEnabledAndTestedProviders() {
+  void providerNames_onlyIncludesEnabledProviders() {
     assertEquals(
         List.of("Staff account"),
         SignInOptions.providerNames(
@@ -47,5 +47,15 @@ class SignInOptionsTest {
         IllegalArgumentException.class,
         () -> SignInOptions.validate(new SignInOptions.Settings(false, false), List.of(WORKING)));
     SignInOptions.validate(federatedOnly, List.of(WORKING));
+  }
+
+  @Test
+  void validate_refusesDisablingLocalLoginWhenTheOnlyEnabledProviderFailedItsRetest() {
+    var failing = new SignInOptions.Provider("Staff account", true, false);
+    var federatedOnly = new SignInOptions.Settings(true, false);
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> SignInOptions.validate(federatedOnly, List.of(failing)));
+    SignInOptions.validate(federatedOnly, List.of(failing, WORKING));
   }
 }
