@@ -363,6 +363,37 @@ class SchemaStandardsTest {
                       assertEquals("42501", failure.getSQLState());
                     }
                     connection.rollback(beforeClassification);
+                    try (var statement = connection.createStatement()) {
+                      statement.execute("SET LOCAL ROLE patient_service_owner");
+                      statement.executeUpdate(
+                          "UPDATE patient_service.patient_master SET disclosure_classification = 'STANDARD'");
+                      statement.execute("SET LOCAL ROLE patient_service_app");
+                      try (var page =
+                          connection.prepareStatement(
+                              "SELECT * FROM patient_service.fn_registration_export_page(?, NULL, NULL, ?)")) {
+                        page.setObject(1, facility);
+                        page.setInt(2, 1);
+                        try (var rows = page.executeQuery()) {
+                          assertTrue(rows.next());
+                          assertEquals("Fixture", rows.getString("first_name"));
+                          assertEquals(7, rows.getMetaData().getColumnCount());
+                        }
+                        page.setObject(1, java.util.UUID.randomUUID());
+                        try (var rows = page.executeQuery()) {
+                          assertFalse(rows.next());
+                        }
+                        page.setObject(1, facility);
+                        page.setInt(2, 101);
+                        try (var rows = page.executeQuery()) {
+                          assertFalse(rows.next());
+                        }
+                        statement.executeUpdate("UPDATE patient_service.patient_master SET is_vip = true");
+                        page.setInt(2, 1);
+                        try (var rows = page.executeQuery()) {
+                          assertFalse(rows.next());
+                        }
+                      }
+                    }
                     settings.setString(1, java.util.UUID.randomUUID().toString());
                     settings.execute();
                     assertEquals(0, visiblePatients(connection));
