@@ -56,6 +56,8 @@ public final class WorkflowFileClient implements TenantFileExportAdapter.FileSer
             .put()
             .uri("/api/file/v1/workflow-exports/{run}/{step}", request.run(), request.step())
             .headers(headers -> headers.setBearerAuth(credential))
+            .header("X-Tenant-Id", request.scope().tenantId().toString())
+            .header("X-Facility-Id", request.scope().facilityId().toString())
             .contentType(MediaType.APPLICATION_JSON)
             .body(request.payload())
             .retrieve()
