@@ -19,6 +19,13 @@ paths:
       responses:
         '200':
           description: Visible demographic rows and next cursor
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/PatientSummary'}}
+                  nextCursor: {type: [string, 'null']}
         '400':
           description: Invalid request
         '403':
@@ -41,6 +48,19 @@ paths:
       responses:
         '200':
           description: Visible candidates with scores
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    patient: {$ref: '#/components/schemas/PatientSummary'}
+                    match:
+                      type: object
+                      properties:
+                        score: {type: integer}
+                        result: {enum: [ALLOW, REVIEW, BLOCK]}
         '400':
           description: Invalid request
         '403':
@@ -63,6 +83,12 @@ paths:
       responses:
         '200':
           description: CSV page without identity numbers. Next cursor in X-Next-Cursor.
+          headers:
+            X-Next-Cursor:
+              schema: {type: string}
+          content:
+            text/csv:
+              schema: {type: string}
         '400':
           description: Invalid request
         '403':
@@ -540,6 +566,18 @@ components:
       bearerFormat: JWT
       description: Keycloak access token signed by the configured issuer for this resource audience.
   schemas:
+    PatientSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid, description: Internal record reference}
+        name: {type: string}
+        age: {type: [integer, 'null']}
+        gender: {type: string}
+        bloodGroup: {type: [string, 'null']}
+        status: {type: string}
+        registered: {type: string, format: date-time}
+        emergency: {type: boolean}
     PatientFilter:
       type: object
       required: [searchType, limit]

@@ -56,7 +56,9 @@ BEGIN
                                service_schema, relation.relname, app_role);
                 IF service_schema = 'practitioner_service' AND relation.relname IN ('department_location', 'credential_approval') THEN
                     EXECUTE format('GRANT SELECT ON TABLE %I.%I TO %I', service_schema, relation.relname, app_role);
-                ELSIF relation.relname = 'audit_log' THEN
+                ELSIF service_schema = 'patient_service' AND relation.relname = 'patient_import_allocation' THEN
+                    GRANT SELECT ON patient_service.patient_import_allocation TO patient_service_app;
+                ELSIF relation.relname IN ('audit_log', 'patient_access') THEN
                     EXECUTE format('GRANT SELECT, INSERT ON TABLE %I.%I TO %I',
                                    service_schema, relation.relname, app_role);
                 ELSIF relation.relname <> 'flyway_schema_history' THEN

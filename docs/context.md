@@ -141,22 +141,25 @@ to revoke). The application has read-only access to these inputs. Missing eviden
 An unverified assignment returns HTTP 422 with problem code PRC-ASSIGNMENT-UNVERIFIED.
 The response omits identifiers and does not disclose which evidence exists.
 Assignments are historical records and do not authorize clinical operations.
-CORE-019 in progress: identifier encryption, masking, tenant-scoped lookup keys,
-and duplicate scoring are implemented in isolation. Registration storage has
-five tenant-isolated tables and stores protected identifier material separately
-from search indexes. New patients default to unknown disclosure classification.
-Registration cannot promote that classification. The policy exposes only
-explicitly standard records in the selected facility with verified grants. VIP,
-medico-legal and unknown flags deny disclosure. The registration API, trusted
-classification workflow and audited export remain pending. The import policy
-requires verified pipeline, facility, permission and row eligibility evidence;
-the ingestion adapter remains pending. The bounded export query projects only
-demographic fields and internal cursor keys. Its use case checks permissions
-and requires a durable audit before returning rows. The database reader checks
-the bound tenant and uses the selected facility. Live authorisation and audit
-adapters remain pending. The duplicate-check use case requires verified
-disclosure before reading candidates and filters their scope and classification
-before scoring. The candidate reader and HTTP endpoint remain pending.
+
+CORE-019 serves search, duplicates, export and imports under `/api/v1/patients`.
+Migrate `patient_service` and reapply runtime grants. Supply `arkaa.patient.key-version`,
+`encryption-key` and `search-key` under the same prefix with distinct 32-byte
+base64 keys. All operations use the signed tenant and selected facility.
+Search and duplicate checks require `PAT.PATIENT.READ`. CSV export also requires
+`PAT.PATIENT.EXPORT`. Use a facility or tenant grant and an Idempotency-Key per
+request. Follow nextCursor or X-Next-Cursor for subsequent pages. The append-only
+patient_access table records the actor, operation and subject keys before release.
+
+Only a trusted administrator can classify a record STANDARD. Unknown, restricted,
+VIP and medico-legal records stay hidden, including active protective flags.
+No patient access exception is enabled. The import endpoint accepts a normalized
+adult row from `arkaa.patient.pipeline-actor` with `PAT.PATIENT.IMPORT` and a
+matching unexpired patient_import_allocation. The trusted number allocator
+provisions that reservation for the facility, pipeline actor and request key.
+Imports remain unclassified and initiate neither billing nor a visit.
+File parsing belongs to the import pipeline. Manual registration is required
+for ambiguous matches and minors.
 
 Next: see issues labelled `status:ready`.
 

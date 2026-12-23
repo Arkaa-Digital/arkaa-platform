@@ -6,11 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arkaa.auth.adapter.out.persistence.PermissionAccounts;
-import com.arkaa.patient.adapter.out.persistence.RegistrationExportReader;
-import com.arkaa.patient.application.RegistrationExport;
-import com.arkaa.patient.application.Directory;
 import com.arkaa.patient.adapter.out.persistence.PatientStore;
+import com.arkaa.patient.adapter.out.persistence.RegistrationExportReader;
 import com.arkaa.patient.adapter.out.privacy.IdentifierProtector;
+import com.arkaa.patient.application.Directory;
+import com.arkaa.patient.application.RegistrationExport;
 import com.arkaa.platform.persistence.ServiceMigrations;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -381,18 +381,35 @@ class SchemaStandardsTest {
                                       new org.springframework.jdbc.datasource
                                           .SingleConnectionDataSource(connection, true))));
                       var scope = new RegistrationExport.Scope(tenant, facility, actor);
-                      var secondKey=new byte[32];
-secondKey[0]=1;
-var store=new PatientStore(org.springframework.jdbc.core.simple.JdbcClient.create(new JdbcTemplate(new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection,true))),new IdentifierProtector("test",new byte[32],secondKey));
-var context=new Directory.Context(tenant,facility,actor,java.util.UUID.randomUUID());
-var all=new Directory.Filter("ALL",null,null,null,null,null,null,null,10,null);
-var duplicate=new Directory.Duplicate(null,"fixture",null);
-var listed=store.search(context,all);
-assertEquals(1,listed.size());
-assertEquals(30,store.candidates(context,duplicate).getFirst().scored().score());
-store.audit(context,"EXPORT",List.of(listed.getFirst().id()));
-assertTrue(store.search(new Directory.Context(tenant,java.util.UUID.randomUUID(),actor,context.key()),all).isEmpty());
-var projected = reader.read(scope, null, 1);
+                      var secondKey = new byte[32];
+                      secondKey[0] = 1;
+                      var store =
+                          new PatientStore(
+                              org.springframework.jdbc.core.simple.JdbcClient.create(
+                                  new JdbcTemplate(
+                                      new org.springframework.jdbc.datasource
+                                          .SingleConnectionDataSource(connection, true))),
+                              new IdentifierProtector("test", new byte[32], secondKey));
+                      var context =
+                          new Directory.Context(
+                              tenant, facility, actor, java.util.UUID.randomUUID());
+                      var all =
+                          new Directory.Filter(
+                              "ALL", null, null, null, null, null, null, null, 10, null);
+                      var duplicate = new Directory.Duplicate(null, "fixture", null);
+                      var listed = store.search(context, all);
+                      assertEquals(1, listed.size());
+                      assertEquals(
+                          30, store.candidates(context, duplicate).getFirst().scored().score());
+                      store.audit(context, "EXPORT", List.of(listed.getFirst().id()));
+                      assertTrue(
+                          store
+                              .search(
+                                  new Directory.Context(
+                                      tenant, java.util.UUID.randomUUID(), actor, context.key()),
+                                  all)
+                              .isEmpty());
+                      var projected = reader.read(scope, null, 1);
                       assertEquals(
                           List.of(
                               new RegistrationExport.Demographic(
@@ -429,12 +446,60 @@ var projected = reader.read(scope, null, 1);
                         }
                         statement.executeUpdate(
                             "UPDATE patient_service.patient_master SET is_vip = true");
-assertTrue(store.search(context,all).isEmpty());
-assertTrue(store.candidates(context,duplicate).isEmpty());
+                        assertTrue(store.search(context, all).isEmpty());
+                        assertTrue(store.candidates(context, duplicate).isEmpty());
                         page.setInt(2, 1);
                         try (var rows = page.executeQuery()) {
                           assertFalse(rows.next());
                         }
+                        var imported =
+                            new com.arkaa.patient.application.ImportRow(
+                                "NEW",
+                                "Synthetic",
+                                "OTHER",
+                                "6000000000",
+                                java.time.LocalDate.of(2000, 1, 1),
+                                null,
+                                "ZZZZZ0042X",
+                                null);
+                        assertFalse(store.allocated(context, imported));
+                        store.ingest(context, imported);
+                        assertTrue(store.search(context, all).isEmpty());
+                        statement.execute("SET LOCAL ROLE patient_service_owner");
+                        statement.executeUpdate(
+                            "UPDATE patient_service.patient_master SET disclosure_classification='STANDARD' WHERE uhid='NEW'");
+                        statement.execute("SET LOCAL ROLE patient_service_app");
+                        var byPan =
+                            new Directory.Filter(
+                                "PAN",
+                                "zzzzz0042x",
+                                "ACTIVE",
+                                null,
+                                null,
+                                "OTHER",
+                                false,
+                                null,
+                                10,
+                                null);
+                        var found = store.search(context, byPan);
+                        assertEquals(1, found.size());
+                        assertFalse(found.getFirst().csv().contains(imported.pan()));
+                        assertTrue(
+                            store
+                                .search(
+                                    context,
+                                    new Directory.Filter(
+                                        "ALL",
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        List.of(listed.getFirst().id()),
+                                        10,
+                                        null))
+                                .isEmpty());
                       }
                     }
                     settings.setString(1, java.util.UUID.randomUUID().toString());
