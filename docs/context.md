@@ -242,6 +242,37 @@ override API derives its scope from the signed session and appends audited
 revisions for writes, clears and rollbacks. It rejects approval-required
 changes, masks sensitive values in responses and checks the revision before
 each write.
+
+CORE-035 defines the tenant identity settings contract and sign-in policy. The
+default keeps local login enabled and single sign-on off. Turning off local login
+requires single sign-on on and an enabled provider that passed its latest test.
+A failed re-test is audited and preserves the provider's enabled state for
+existing sign-in, but no longer counts towards switching local login off. Settings changes are tenant-scoped and
+audited with before and after values in the same transaction as the change, in the
+append-only, tenant-isolated `auth_service.audit_log` (the runtime may only insert and read); provider changes (created, tested, test failed,
+enabled, disabled, deleted) are audited the same way, without secrets; the password policy may only be stricter
+than the platform defaults (minimum length 12, upper and lower case and a digit,
+lockout after 5 failures). Providers start disabled and untested; only a
+successful discovery test allows enabling, client secrets go only to the secret
+vault, and disabling or deleting the last working provider is refused while local
+login is off. Settings, providers and encrypted client secrets have tenant-isolated tables
+(row-level security, audit columns); secrets sit in their own table that no read
+path selects. Client secrets are encrypted with AES-GCM bound to tenant and provider; the
+vault has no read operation for the API. The service serves `/api/v1/identity/settings`
+(GET, PUT) and `/api/v1/identity/providers` (list, create, update, test, enable, disable,
+delete); every route takes tenant and actor only from the signed session and needs tenant-wide
+ADMIN.IDENTITY.READ or ADMIN.IDENTITY.MANAGE. Updating a provider's type, issuer, client or
+secret clears its test result and disables it until it is tested again. The provider test
+fetches the discovery document or metadata only from HTTPS hosts whose every resolved address
+is public. It connects to a validated address with the original hostname for TLS, with no
+redirects, a 10 second limit for the whole exchange and a 256 KiB limit. Set
+`arkaa.auth.identity.provider-secret-key`
+(base64, 256-bit) and `arkaa.auth.identity.provider-secret-key-reference`; without a key,
+adding a provider or a new secret is refused before anything is stored. The secret is written
+after the provider row in a separate transaction; if that fails, the new provider row is removed
+again (audited as PROVIDER_DELETED), so no provider is left without its secret. User endpoints and live sign-in integration remain
+pending.
+
 CORE-028 work in progress runs published workflow versions through tenant-scoped
 connector ports. Run and step records use encrypted checkpoints and stable
 operation keys to support restart and retry. Execution checks that the original
