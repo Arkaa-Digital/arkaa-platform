@@ -1,10 +1,10 @@
 package com.arkaa.auth;
 
 import com.arkaa.auth.adapter.out.catalog.ModulePermissions;
+import com.arkaa.auth.adapter.out.discovery.PublicDiscovery;
 import com.arkaa.auth.adapter.out.identity.DirectoryHttpReader;
 import com.arkaa.auth.adapter.out.identity.IdentityDirectory;
 import com.arkaa.auth.adapter.out.identity.ReconciliationJob;
-import com.arkaa.auth.adapter.out.discovery.PublicDiscovery;
 import com.arkaa.auth.adapter.out.persistence.EncryptedProviderSecrets;
 import com.arkaa.auth.adapter.out.persistence.IdentityConfigurationStore;
 import com.arkaa.auth.adapter.out.persistence.PermissionAccounts;

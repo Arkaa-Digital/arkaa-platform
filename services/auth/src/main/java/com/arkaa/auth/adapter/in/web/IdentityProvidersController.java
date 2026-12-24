@@ -148,8 +148,7 @@ final class IdentityProvidersController {
       return denied();
     }
     return run(
-        HttpStatus.OK,
-        () -> ProviderBody.of(providers.enable(caller.tenant(), caller.user(), id)));
+        HttpStatus.OK, () -> ProviderBody.of(providers.enable(caller.tenant(), caller.user(), id)));
   }
 
   @PostMapping(PATH + "/{id}/disable")

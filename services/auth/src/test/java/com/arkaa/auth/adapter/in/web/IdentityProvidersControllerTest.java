@@ -150,7 +150,8 @@ class IdentityProvidersControllerTest {
 
     signIn(OTHER_TENANT);
     http.perform(get("/api/v1/identity/providers")).andExpect(status().isForbidden());
-    http.perform(post("/api/v1/identity/providers/{id}/test", id)).andExpect(status().isForbidden());
+    http.perform(post("/api/v1/identity/providers/{id}/test", id))
+        .andExpect(status().isForbidden());
 
     signIn(TENANT);
     granted = Set.of(TenantAdministration.READ);
