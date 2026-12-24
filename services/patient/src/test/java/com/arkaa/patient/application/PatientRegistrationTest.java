@@ -130,7 +130,7 @@ class PatientRegistrationTest implements Registrations {
 
     var found = service.details(reader, key, patient);
 
-    assertEquals("XXXXXX3210", found.mobile());
+    assertEquals("98XXXXXX10", found.mobile());
     assertEquals("Asha Rao", found.name());
     assertEquals(List.of("READ:[" + patient + "]"), audits);
     assertEquals("Details[redacted]", found.toString());
@@ -150,7 +150,7 @@ class PatientRegistrationTest implements Registrations {
 
     assertEquals(patient, registered.id());
     assertEquals("OPD00000001", registered.uhid());
-    assertEquals("XXXXXX3210", registered.mobile());
+    assertEquals("98XXXXXX10", registered.mobile());
     assertEquals(List.of(mobileAndName), recorded);
     assertEquals(List.of("REGISTER:[" + patient + "]"), audits);
     var event = events.getFirst();
@@ -169,7 +169,7 @@ class PatientRegistrationTest implements Registrations {
     var tenantWide = user(Map.of("PAT.PATIENT.CREATE", Scope.TENANT));
     var again = service.register(tenantWide, UUID.randomUUID(), input);
 
-    assertEquals("XXXXXX3210", again.mobile());
+    assertEquals("98XXXXXX10", again.mobile());
     assertTrue(events.isEmpty());
     assertTrue(audits.isEmpty());
   }

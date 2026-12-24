@@ -652,6 +652,7 @@ components:
       properties:
         id: {type: string, format: uuid, description: Internal record reference}
         uhid: {type: string}
+        mobile: {type: string, description: 'Masked: first two and last two digits'}
         name: {type: string}
         age: {type: [integer, 'null']}
         gender: {type: string}
@@ -699,7 +700,7 @@ components:
         gender: {enum: [MALE, FEMALE, OTHER]}
         dateOfBirth: {type: [string, 'null'], format: date}
         ageYears: {type: [integer, 'null']}
-        mobile: {type: string, description: Masked, last four digits only}
+        mobile: {type: string, description: 'Masked: first two and last two digits'}
         status: {enum: [ACTIVE, INACTIVE, DECEASED, MERGED]}
         registeredAt: {type: string, format: date-time}
         emergency: {type: boolean}
@@ -709,7 +710,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         uhid: {type: string}
-        mobile: {type: string, description: Masked, last four digits only}
+        mobile: {type: string, description: 'Masked: first two and last two digits'}
     PatientImport:
       type: object
       required: [uhid, firstName, gender, mobile, dateOfBirth]

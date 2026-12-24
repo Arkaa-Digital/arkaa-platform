@@ -21,6 +21,7 @@ class DirectoryTest {
         new Row(
             UUID.randomUUID(),
             "OPD00000001",
+            "98XXXXXX10",
             "Fixture",
             null,
             "OTHER",
@@ -38,6 +39,7 @@ class DirectoryTest {
         new Row(
             UUID.randomUUID(),
             "OPD00000001",
+            "98XXXXXX10",
             "Fixture",
             null,
             "OTHER",
@@ -68,6 +70,7 @@ class DirectoryTest {
         new Row(
             UUID.randomUUID(),
             "OPD00000001",
+            "98XXXXXX10",
             " =1+1",
             null,
             "OTHER",

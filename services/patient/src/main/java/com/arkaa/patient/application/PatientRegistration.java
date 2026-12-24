@@ -136,6 +136,6 @@ public class PatientRegistration {
   }
 
   private static String mask(String mobile) {
-    return "XXXXXX" + mobile.substring(mobile.length() - 4);
+    return mobile.substring(0, 2) + "XXXXXX" + mobile.substring(mobile.length() - 2);
   }
 }

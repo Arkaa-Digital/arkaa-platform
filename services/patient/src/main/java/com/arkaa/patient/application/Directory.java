@@ -80,6 +80,7 @@ public interface Directory {
   record Row(
       UUID id,
       String uhid,
+      String mobile,
       String name,
       Integer age,
       String gender,
