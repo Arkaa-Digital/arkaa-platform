@@ -1,18 +1,22 @@
 package com.arkaa.auth.adapter.out.discovery;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import org.apache.hc.client5.http.classic.methods.HttpGet;
+import org.apache.hc.client5.http.config.ConnectionConfig;
+import org.apache.hc.client5.http.impl.classic.HttpClients;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.core5.http.HttpHost;
+import org.apache.hc.core5.io.CloseMode;
+import org.apache.hc.core5.util.Timeout;
 
 /**
  * Tests a single sign-on provider by fetching its public discovery document (OpenID Connect) or
@@ -37,17 +41,18 @@ public final class PublicDiscovery implements Predicate<String> {
   @FunctionalInterface
   interface Fetcher {
     /** Returns the body when the status is 200 and the body fits the limit, otherwise null. */
-    String fetch(URI address) throws IOException, InterruptedException;
+    String fetch(URI address, InetAddress destination) throws IOException, InterruptedException;
   }
 
   @Override
   public boolean test(String issuer) {
     var address = discoveryAddress(issuer);
-    if (address == null || !publicHost(address.getHost())) {
+    var destination = address == null ? null : publicDestination(address.getHost());
+    if (destination == null) {
       return false;
     }
     try {
-      var body = fetcher.fetch(address);
+      var body = fetcher.fetch(address, destination);
       return body != null && (body.contains("\"issuer\"") || body.contains("EntityDescriptor"));
     } catch (IOException failed) {
       return false;
@@ -86,17 +91,17 @@ public final class PublicDiscovery implements Predicate<String> {
     }
   }
 
-  boolean publicHost(String host) {
+  private InetAddress publicDestination(String host) {
     InetAddress[] addresses = resolver.apply(host);
     if (addresses == null || addresses.length == 0) {
-      return false;
+      return null;
     }
     for (var address : addresses) {
-      if (!isPublic(address)) {
-        return false;
+      if (address == null || !isPublic(address)) {
+        return null;
       }
     }
-    return true;
+    return addresses[0];
   }
 
   static boolean isPublic(InetAddress address) {
@@ -117,23 +122,37 @@ public final class PublicDiscovery implements Predicate<String> {
           && !(first == 198 && (second == 18 || second == 19))
           && first < 224;
     }
-    if (address instanceof Inet6Address) {
+    if (address instanceof Inet6Address ipv6) {
       int first = raw[0] & 0xff;
-      boolean mappedV4 = true;
-      for (int i = 0; i < 10; i++) {
-        mappedV4 &= raw[i] == 0;
+      int second = raw[1] & 0xff;
+      if (ipv6.isIPv4CompatibleAddress()
+          || (Arrays.equals(raw, 0, 10, new byte[10], 0, 10)
+              && raw[10] == (byte) 0xff
+              && raw[11] == (byte) 0xff)) {
+        return embeddedPublic(raw, 12);
       }
-      if (mappedV4 && (raw[10] & 0xff) == 0xff && (raw[11] & 0xff) == 0xff) {
-        try {
-          return isPublic(
-              InetAddress.getByAddress(new byte[] {raw[12], raw[13], raw[14], raw[15]}));
-        } catch (UnknownHostException impossible) {
-          return false;
-        }
+      if (first == 0x20 && second == 0x02) {
+        return embeddedPublic(raw, 2);
       }
-      return (first & 0xfe) != 0xfc;
+      if (first == 0
+          && second == 0x64
+          && raw[2] == (byte) 0xff
+          && raw[3] == (byte) 0x9b
+          && Arrays.equals(raw, 4, 12, new byte[8], 0, 8)) {
+        return embeddedPublic(raw, 12);
+      }
+      return (first & 0xe0) == 0x20
+          && !(first == 0x20 && second == 0x01 && raw[2] == 0x0d && raw[3] == (byte) 0xb8);
     }
     return false;
+  }
+
+  private static boolean embeddedPublic(byte[] raw, int offset) {
+    try {
+      return isPublic(InetAddress.getByAddress(Arrays.copyOfRange(raw, offset, offset + 4)));
+    } catch (UnknownHostException impossible) {
+      return false;
+    }
   }
 
   private static InetAddress[] resolve(String host) {
@@ -145,22 +164,36 @@ public final class PublicDiscovery implements Predicate<String> {
   }
 
   private static Fetcher http() {
-    var client =
-        HttpClient.newBuilder()
-            .followRedirects(HttpClient.Redirect.NEVER)
-            .connectTimeout(Duration.ofSeconds(3))
-            .build();
-    return address -> {
-      var request = HttpRequest.newBuilder(address).timeout(Duration.ofSeconds(5)).GET().build();
-      var response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
-      try (InputStream body = response.body()) {
-        if (response.statusCode() != 200) {
-          return null;
+    return (address, destination) -> {
+      var connection =
+          ConnectionConfig.custom()
+              .setConnectTimeout(Timeout.ofSeconds(3))
+              .setSocketTimeout(Timeout.ofSeconds(5))
+              .build();
+      var manager =
+          PoolingHttpClientConnectionManagerBuilder.create()
+              .setDefaultConnectionConfig(connection)
+              .build();
+      // The route uses the checked address while TLS and HTTP retain the original host name.
+      var target = new HttpHost("https", destination, address.getHost(), address.getPort());
+      try (var client =
+          HttpClients.custom()
+              .setConnectionManager(manager)
+              .disableRedirectHandling()
+              .disableAutomaticRetries()
+              .build()) {
+        var response = client.executeOpen(target, new HttpGet(address), null);
+        try {
+          var entity = response.getEntity();
+          if (response.getCode() != 200 || entity == null) {
+            return null;
+          }
+          byte[] read = entity.getContent().readNBytes(MAX_BYTES + 1);
+          return read.length > MAX_BYTES ? null : new String(read, StandardCharsets.UTF_8);
+        } finally {
+          client.close(CloseMode.IMMEDIATE);
+          response.close();
         }
-        byte[] read = body.readNBytes(MAX_BYTES + 1);
-        return read.length > MAX_BYTES
-            ? null
-            : new String(read, java.nio.charset.StandardCharsets.UTF_8);
       }
     };
   }

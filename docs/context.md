@@ -245,7 +245,8 @@ delete); every route takes tenant and actor only from the signed session and nee
 ADMIN.IDENTITY.READ or ADMIN.IDENTITY.MANAGE. Updating a provider's type, issuer, client or
 secret clears its test result and disables it until it is tested again. The provider test
 fetches the discovery document or metadata only from HTTPS hosts whose every resolved address
-is public, with no redirects and a 256 KiB limit. Set `arkaa.auth.identity.provider-secret-key`
+is public. It connects to a validated address with the original hostname for TLS,
+with no redirects and a 256 KiB limit. Set `arkaa.auth.identity.provider-secret-key`
 (base64, 256-bit) and `arkaa.auth.identity.provider-secret-key-reference`; without a key,
 adding a provider or a new secret is refused before anything is stored. The secret is written
 after the provider row in a separate transaction, so a vault failure can leave a provider with
