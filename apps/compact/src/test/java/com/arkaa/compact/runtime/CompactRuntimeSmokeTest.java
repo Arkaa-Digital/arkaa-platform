@@ -1,6 +1,7 @@
 package com.arkaa.compact.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arkaa.compact.CompactApplication;
@@ -10,6 +11,7 @@ import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.RSASSASigner;
 import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
@@ -25,9 +27,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.Date;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.postgresql.ds.PGSimpleDataSource;
@@ -183,9 +188,197 @@ class CompactRuntimeSmokeTest {
       assertEquals(
           404,
           get(client, root + "/api/workflow/v1/pipelines", session, tenant, facility).statusCode());
+      assertEquals(
+          404, get(client, root + "/api/v1/patients", session, tenant, facility).statusCode());
+      assertEquals(
+          404,
+          get(client, root + "/api/v1/patients/" + UUID.randomUUID(), session, tenant, facility)
+              .statusCode());
     } finally {
       issuerServer.stop(0);
     }
+  }
+
+  @Test
+  void registersAndReadsBackAPatientWithAFrontOfficeToken(@TempDir Path directory)
+      throws Exception {
+    String tenant = "00000000-0000-4000-8000-000000000011";
+    String facility = "0190a000-0000-7000-8000-000000000011";
+    String user = UUID.randomUUID().toString();
+    String patients = patientDatabase(tenant, facility, user);
+    var manifest = directory.resolve("customer.yaml");
+    Files.writeString(
+        manifest,
+        """
+        profile: compact
+        runtimes:
+          - name: compact
+            modules: [PAT]
+        """);
+    var signingKey = new RSAKeyGenerator(2048).keyID("fixture").generate();
+    var issuerServer = issuer(signingKey);
+    String issuer = "http://127.0.0.1:" + issuerServer.getAddress().getPort();
+    var keys = Base64.getEncoder();
+    try (var client = HttpClient.newHttpClient();
+        var app =
+            new SpringApplicationBuilder(CompactApplication.class)
+                .run(
+                    "--server.port=0",
+                    "--arkaa.session.preview-user=" + user,
+                    "--arkaa.compact.manifest=" + manifest,
+                    "--arkaa.compact.services.patient.url=" + patients,
+                    "--arkaa.compact.services.patient.username=compact_patient_fixture",
+                    "--arkaa.compact.services.patient.password=fixture",
+                    "--arkaa.patient.key-version=fixture",
+                    "--arkaa.patient.encryption-key=" + keys.encodeToString(new byte[32]),
+                    "--arkaa.patient.search-key=" + keys.encodeToString(filled(32, (byte) 1)),
+                    "--spring.security.oauth2.resourceserver.jwt.issuer-uri=" + issuer)) {
+      String root =
+          "http://127.0.0.1:" + ((ServletWebServerApplicationContext) app).getWebServer().getPort();
+      String frontOffice =
+          token(
+              signingKey,
+              issuer,
+              user,
+              tenant,
+              facility,
+              Map.of("PAT.PATIENT.CREATE", "FACILITY", "PAT.PATIENT.READ", "FACILITY"));
+      var reader = Map.of("PAT.PATIENT.READ", "FACILITY");
+      String readOnly = token(signingKey, issuer, user, tenant, facility, reader);
+      String registration =
+          """
+          {"firstName":"Asha","lastName":"Rao","gender":"FEMALE","mobile":"9876543210",
+           "dateOfBirth":"1990-05-01"}
+          """;
+
+      var refused =
+          post(client, root + "/api/v1/patients", readOnly, tenant, facility, registration);
+      assertEquals(403, refused.statusCode(), refused.body());
+
+      var created =
+          post(client, root + "/api/v1/patients", frontOffice, tenant, facility, registration);
+      assertEquals(201, created.statusCode(), created.body());
+      assertTrue(created.body().contains("\"uhid\":\"OPD00000001\""), created.body());
+      assertFalse(created.body().contains("9876543210"), "mobile number is masked");
+      var id = Pattern.compile("\"id\":\"([0-9a-f-]{36})\"").matcher(created.body());
+      assertTrue(id.find(), created.body());
+
+      var details =
+          get(client, root + "/api/v1/patients/" + id.group(1), frontOffice, tenant, facility);
+      assertEquals(200, details.statusCode(), details.body());
+      assertTrue(details.body().contains("OPD00000001"), details.body());
+    } finally {
+      issuerServer.stop(0);
+    }
+  }
+
+  /** A separate database provisioned like production: owner migrates, a login in the app role. */
+  private static String patientDatabase(String tenant, String facility, String user)
+      throws Exception {
+    var admin = new PGSimpleDataSource();
+    admin.setURL(DATABASE.getJdbcUrl());
+    admin.setUser(DATABASE.getUsername());
+    admin.setPassword(DATABASE.getPassword());
+    new JdbcTemplate(admin).execute("CREATE DATABASE patient_fixture");
+    String url =
+        DATABASE.getJdbcUrl().replace("/" + DATABASE.getDatabaseName(), "/patient_fixture");
+    var source = new PGSimpleDataSource();
+    source.setURL(url);
+    source.setUser(DATABASE.getUsername());
+    source.setPassword(DATABASE.getPassword());
+    var sql = new JdbcTemplate(source);
+    String provisioning =
+        Files.readString(Path.of("..", "..", "config", "provision-service-schemas.sql"));
+    sql.execute(provisioning);
+    var owner = new PGSimpleDataSource();
+    owner.setURL(url);
+    owner.setUser(DATABASE.getUsername());
+    owner.setPassword(DATABASE.getPassword());
+    owner.setOptions("-c role=patient_service_owner");
+    ServiceMigrations.migrate(owner, "patient_service");
+    sql.execute(provisioning);
+    sql.execute(
+        "CREATE ROLE compact_patient_fixture LOGIN PASSWORD 'fixture' IN ROLE patient_service_app");
+    sql.update(
+        """
+        INSERT INTO patient_service.patient_uhid_series
+          (id, tenant_id, facility_id, prefix, created_by, updated_by)
+        VALUES (gen_random_uuid(), ?, ?, 'OPD', ?, ?)
+        """,
+        UUID.fromString(tenant),
+        UUID.fromString(facility),
+        UUID.fromString(user),
+        UUID.fromString(user));
+    return url;
+  }
+
+  private static byte[] filled(int length, byte value) {
+    var bytes = new byte[length];
+    Arrays.fill(bytes, value);
+    return bytes;
+  }
+
+  private static HttpServer issuer(RSAKey signingKey) throws IOException {
+    var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    String issuer = "http://127.0.0.1:" + server.getAddress().getPort();
+    server.createContext(
+        "/.well-known/openid-configuration",
+        exchange ->
+            json(
+                exchange,
+                """
+                {"issuer":"%s","jwks_uri":"%s/keys","id_token_signing_alg_values_supported":["RS256"]}
+                """
+                    .formatted(issuer, issuer)));
+    server.createContext(
+        "/keys", exchange -> json(exchange, new JWKSet(signingKey.toPublicJWK()).toString()));
+    server.start();
+    return server;
+  }
+
+  private static String token(
+      RSAKey signingKey,
+      String issuer,
+      String user,
+      String tenant,
+      String facility,
+      Map<String, String> permissions)
+      throws Exception {
+    var now = Clock.systemUTC().instant();
+    var jwt =
+        new SignedJWT(
+            new JWSHeader.Builder(JWSAlgorithm.RS256)
+                .type(JOSEObjectType.JWT)
+                .keyID(signingKey.getKeyID())
+                .build(),
+            new JWTClaimsSet.Builder()
+                .issuer(issuer)
+                .subject(user)
+                .audience("arkaa-platform")
+                .issueTime(Date.from(now))
+                .expirationTime(Date.from(now.plusSeconds(120)))
+                .claim("typ", "Bearer")
+                .claim("tenant_id", tenant)
+                .claim("facility_id", facility)
+                .claim("permissions", permissions)
+                .build());
+    jwt.sign(new RSASSASigner(signingKey));
+    return jwt.serialize();
+  }
+
+  private static HttpResponse<String> post(
+      HttpClient client, String uri, String token, String tenant, String facility, String body)
+      throws Exception {
+    return client.send(
+        HttpRequest.newBuilder(URI.create(uri))
+            .header("Authorization", "Bearer " + token)
+            .header("X-Tenant-Id", tenant)
+            .header("X-Facility-Id", facility)
+            .header("Idempotency-Key", UUID.randomUUID().toString())
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(body))
+            .build(),
+        HttpResponse.BodyHandlers.ofString());
   }
 
   private static HttpResponse<String> get(
