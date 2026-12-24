@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 
 class PublicDiscoveryTest {
   private final List<URI> fetched = new ArrayList<>();
+  private final List<InetAddress> destinations = new ArrayList<>();
 
   private PublicDiscovery discovery(String address, String body) {
     return new PublicDiscovery(
@@ -24,20 +25,22 @@ class PublicDiscoveryTest {
             throw new IllegalStateException(impossible);
           }
         },
-        uri -> {
+        (uri, destination) -> {
           fetched.add(uri);
+          destinations.add(destination);
           return body;
         });
   }
 
   @Test
-  void readsTheOpenIdDiscoveryDocumentFromAPublicAddress() {
+  void readsTheOpenIdDiscoveryDocumentFromAPublicAddress() throws IOException {
     var check = discovery("8.8.8.8", "{\"issuer\":\"https://login.example.com/tenant\"}");
 
     assertTrue(check.test("https://login.example.com/tenant/"));
     assertEquals(
         URI.create("https://login.example.com/tenant/.well-known/openid-configuration"),
         fetched.get(0));
+    assertEquals(List.of(InetAddress.getByName("8.8.8.8")), destinations);
   }
 
   @Test
@@ -62,7 +65,11 @@ class PublicDiscoveryTest {
             "::1",
             "fd00::1",
             "fe80::1",
-            "::ffff:10.0.0.1")) {
+            "::ffff:10.0.0.1",
+            "::10.0.0.1",
+            "64:ff9b::10.0.0.1",
+            "2002:a00:1::",
+            "2001:db8::1")) {
       assertFalse(discovery(internal, "{\"issuer\":\"x\"}").test("https://idp.example.com"));
     }
     assertTrue(fetched.isEmpty());
@@ -84,14 +91,14 @@ class PublicDiscoveryTest {
     var failing =
         new PublicDiscovery(
             host -> new InetAddress[] {InetAddress.getLoopbackAddress()},
-            uri -> {
+            (uri, destination) -> {
               throw new IOException("unreachable");
             });
     assertFalse(failing.test("https://idp.example.com"));
     var unresolved =
         new PublicDiscovery(
             host -> new InetAddress[0],
-            uri -> {
+            (uri, destination) -> {
               throw new IOException("unreachable");
             });
     assertFalse(unresolved.test("https://idp.example.com"));
@@ -108,7 +115,7 @@ class PublicDiscoveryTest {
                 throw new IllegalStateException(impossible);
               }
             },
-            uri -> {
+            (uri, destination) -> {
               throw new IOException("timeout");
             });
     assertFalse(check.test("https://idp.example.com"));
