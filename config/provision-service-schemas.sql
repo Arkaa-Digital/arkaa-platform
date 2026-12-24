@@ -82,6 +82,11 @@ BEGIN
             AND to_regprocedure('document_service.verify_document(text)') IS NOT NULL THEN
             GRANT EXECUTE ON FUNCTION document_service.verify_document(text) TO document_service_app;
         END IF;
+
+        IF service_schema = 'organisation_service'
+            AND to_regprocedure('organisation_service.list_tenant_ids()') IS NOT NULL THEN
+            GRANT EXECUTE ON FUNCTION organisation_service.list_tenant_ids() TO organisation_service_app;
+        END IF;
     END LOOP;
 
     -- Event consumers that keep read-only reference tables (CORE-036) write through their own role:

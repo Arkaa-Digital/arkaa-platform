@@ -70,6 +70,9 @@ public final class FacilityLabelStore implements FacilityLabelEvents.Repository,
     if (received == 0) {
       return false;
     }
+    if (!event.labelled()) {
+      return true;
+    }
     jdbc.sql(
             """
             INSERT INTO auth_service.facility_label AS l

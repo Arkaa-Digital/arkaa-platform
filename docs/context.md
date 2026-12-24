@@ -128,7 +128,9 @@ The organisation executable exposes the current tenant profile and facility admi
 Migrate `organisation_service` and grant the runtime tenant-scoped access to profiles,
 facilities and the event outbox. Facility codes are immutable. Deactivation preserves the
 record and its effective date. Tenant onboarding and occupancy-dependent bed changes
-remain separate workflows.
+remain separate workflows. The service relays its outbox per tenant under a fixed system
+actor; it lists tenants through `organisation_service.list_tenant_ids()`, which returns ids
+only and is executable by `organisation_service_app` alone (CORE-044).
 
 CORE-033 in progress: service schemas use the `<name>_service` suffix and migration
 baselines use timestamped names. Tenant policies use table-specific names, and
@@ -231,7 +233,9 @@ account must be re-enabled separately.
 Bootstrap returns active assigned facilities and no menu permissions. Facility
 names come from auth_service.facility_label, kept from organisation facility
 events (CORE-043); a facility without a label shows its ID, and a facility
-whose label is inactive is neither listed nor selectable. The bearer may supply name, tenant_name and
+whose label is inactive is neither listed nor selectable. A facility event
+published before CORE-043 (no code, name or active) is recorded in the inbox
+and changes no label; it is not sent to the dead-letter topic (CORE-044). The bearer may supply name, tenant_name and
 licensed_modules. Clear menus on selection or token change. POST a facilityId
 to /api/auth/v1/me/facility and use the returned facilityToken as
 X-Facility-Token with X-Tenant-Id, X-Facility-Id and the same bearer on
