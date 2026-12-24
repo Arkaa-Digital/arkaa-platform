@@ -23,16 +23,19 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [templateCode, language, entityType, entityId, fields]
+              required: [templateCode, language, entityType, entityId, documentNumber, hospital, fields]
               properties:
                 templateCode: { type: string, pattern: '^[A-Z][A-Z0-9_]{1,63}$' }
                 language: { type: string, pattern: '^[a-z]{2}(-[A-Z]{2})?$' }
                 entityType: { type: string, maxLength: 40 }
                 entityId: { type: string, format: uuid }
                 patientId: { type: [string, 'null'], format: uuid }
+                documentNumber: { type: string, minLength: 1, maxLength: 80 }
+                hospital: { type: string, minLength: 1, maxLength: 200 }
                 fields:
                   type: object
                   maxProperties: 50
+                  propertyNames: { pattern: '^[A-Za-z][A-Za-z0-9_]{0,63}$' }
                   additionalProperties: { type: string, maxLength: 500 }
       responses:
         '201':
@@ -46,8 +49,10 @@ paths:
                 properties:
                   documentId: { type: string, format: uuid }
                   downloadUrl: { type: string, format: uri }
+        '400':
+          description: DOCUMENT_REQUEST_INVALID; nothing is rendered or stored.
         '403':
-          description: The caller may not generate documents.
+          description: The caller lacks DOC.DOCUMENT.GENERATE at facility or tenant scope.
         '422':
           description: DOCUMENT_TEMPLATE_MISSING, no active template for the facility or tenant.
   /api/document/v1/verifications/{code}:

@@ -3,6 +3,7 @@ package com.arkaa.document.adapter;
 import static com.arkaa.document.application.DocumentService.VERIFY_PATH;
 
 import com.arkaa.document.adapter.DocumentStore.Verification;
+import com.arkaa.document.application.DocumentGeneration;
 import com.arkaa.document.application.DocumentService;
 import com.arkaa.document.application.DocumentService.PdfStorage;
 import java.net.URI;
@@ -26,7 +27,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 @Configuration(proxyBeanMethods = false)
-@Import(DocumentConfiguration.VerificationEndpoint.class)
+@Import({DocumentConfiguration.VerificationEndpoint.class, GenerationEndpoint.class})
 public class DocumentConfiguration {
   @Bean
   DocumentService documentService(
@@ -46,6 +47,11 @@ public class DocumentConfiguration {
         origin,
         Clock.systemUTC(),
         new TransactionTemplate(manager));
+  }
+
+  @Bean
+  DocumentGeneration documentGeneration(DocumentService documents) {
+    return new DocumentGeneration(documents);
   }
 
   @Bean
