@@ -113,15 +113,14 @@ public class RegistrationDocuments {
     if (!store.active(c, patient)) {
       throw new PatientNotActive();
     }
-    return transactions.execute(
-        status -> {
-          store.lock(c, patient, type);
-          var issue =
-              PrintedDocumentPolicy.next(store.lastReprint(c, patient, type), reason, reasonText);
-          var rendered = renderer.render(c, patient, type, issue.reprintNo());
-          store.record(c, patient, type, rendered.documentId(), issue);
-          store.audit(c, patient, type, issue);
-          return new Issued(rendered.documentId(), rendered.downloadUrl(), issue.reprintNo());
-        });
+    return transactions.execute(status -> {
+      store.lock(c, patient, type);
+      var issue =
+          PrintedDocumentPolicy.next(store.lastReprint(c, patient, type), reason, reasonText);
+      var rendered = renderer.render(c, patient, type, issue.reprintNo());
+      store.record(c, patient, type, rendered.documentId(), issue);
+      store.audit(c, patient, type, issue);
+      return new Issued(rendered.documentId(), rendered.downloadUrl(), issue.reprintNo());
+    });
   }
 }
