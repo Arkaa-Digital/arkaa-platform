@@ -256,6 +256,9 @@ CORE-040 adds the patient service to the compact runtime: `PAT` in the manifest
 starts it with its own database account (`arkaa.compact.services.patient.*`),
 events schema `patient_service` and topic `patient.events`, and routes
 `/api/v1/patients` and its sub-paths to it. Without `PAT` those paths answer 404.
+Identifier keys (`arkaa.patient.*`) reach only the patient service. The compact
+smoke test registers a patient through the runtime with a front-office token,
+reads it back, and is refused without `PAT.PATIENT.CREATE`.
 
 CORE-031 exposes effective settings and source levels by module or key. The
 override API derives its scope from the signed session and appends audited
