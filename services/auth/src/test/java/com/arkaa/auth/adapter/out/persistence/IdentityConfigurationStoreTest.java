@@ -140,7 +140,7 @@ class IdentityConfigurationStoreTest {
     var tenant = UUID.randomUUID();
     var other = UUID.randomUUID();
     var created = new Provider(UUID.randomUUID(), configuration("Staff account"), false, false);
-    store.save(tenant, ACTOR, created);
+    store.save(tenant, ACTOR, "PROVIDER_CREATED", created);
 
     var stored = store.find(tenant, created.id()).orElseThrow();
     assertEquals(created.configuration().displayName(), stored.configuration().displayName());
@@ -150,12 +150,13 @@ class IdentityConfigurationStoreTest {
     assertEquals(List.of(), store.list(other));
 
     var enabled = new Provider(created.id(), created.configuration(), true, true);
-    store.save(tenant, ACTOR, enabled);
+    store.save(tenant, ACTOR, "PROVIDER_ENABLED", enabled);
     assertEquals(
         List.of(new SignInOptions.Provider("Staff account", true, true)), store.providers(tenant));
 
     var hijack = new Provider(created.id(), configuration("Hijack"), true, true);
-    assertThrows(RuntimeException.class, () -> store.save(other, ACTOR, hijack));
+    assertThrows(
+        RuntimeException.class, () -> store.save(other, ACTOR, "PROVIDER_ENABLED", hijack));
     var unchanged = store.find(tenant, created.id()).orElseThrow();
     assertEquals("Staff account", unchanged.configuration().displayName());
 
@@ -165,13 +166,33 @@ class IdentityConfigurationStoreTest {
     store.discard(tenant, ACTOR, created.id());
     assertEquals(Optional.empty(), store.find(tenant, created.id()));
     assertEquals(List.of(), store.list(tenant));
+
+    assertEquals(
+        List.of("PROVIDER_CREATED", "PROVIDER_ENABLED", "PROVIDER_DELETED"),
+        admin.queryForList(
+            "select action from auth_service.audit_log where tenant_id = ?"
+                + " and entity_id = ? order by created_at, id",
+            String.class,
+            tenant,
+            created.id()));
+    assertEquals(
+        0L,
+        admin.queryForObject(
+            "select count(*) from auth_service.audit_log where tenant_id = ?", Long.class, other));
+    var deleted =
+        admin.queryForMap(
+            "select before_value::text as before, after_value from auth_service.audit_log"
+                + " where tenant_id = ? and action = 'PROVIDER_DELETED'",
+            tenant);
+    assertTrue(deleted.get("before").toString().contains("Staff account"));
+    assertEquals(null, deleted.get("after_value"));
   }
 
   @Test
   void secrets_areStoredEncryptedBoundToTenantAndProviderAndRemovedOnDiscard() {
     var tenant = UUID.randomUUID();
     var provider = new Provider(UUID.randomUUID(), configuration("Federated staff"), false, false);
-    store.save(tenant, ACTOR, provider);
+    store.save(tenant, ACTOR, "PROVIDER_CREATED", provider);
     var plain = "synthetic-client-secret-value";
 
     secrets.keep(tenant, ACTOR, provider.id(), ClientSecret.of(plain));

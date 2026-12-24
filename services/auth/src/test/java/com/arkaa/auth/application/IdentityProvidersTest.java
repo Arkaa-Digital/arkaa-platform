@@ -45,9 +45,7 @@ class IdentityProvidersTest {
             }
           },
           issuer -> discoveryWorks,
-          tenant -> signIn,
-          (tenant, actor, action, before, after) ->
-              audit.add(action + "|" + tenant + "|" + actor + "|" + before + "|" + after));
+          tenant -> signIn);
 
   @Test
   void create_storesTheSecretOnlyInTheVaultAndStartsDisabledAndUntested() {
@@ -166,13 +164,17 @@ class IdentityProvidersTest {
     }
 
     @Override
-    public void save(UUID tenant, UUID actor, Provider provider) {
-      rows.put(tenant + "/" + provider.id(), provider);
+    public void save(UUID tenant, UUID actor, String action, Provider provider) {
+      var before = rows.put(tenant + "/" + provider.id(), provider);
+      audit.add(action + "|" + tenant + "|" + actor + "|" + before + "|" + provider);
     }
 
     @Override
     public void discard(UUID tenant, UUID actor, UUID id) {
-      rows.remove(tenant + "/" + id);
+      var before = rows.remove(tenant + "/" + id);
+      if (before != null) {
+        audit.add("PROVIDER_DELETED|" + tenant + "|" + actor + "|" + before + "|null");
+      }
     }
   }
 }

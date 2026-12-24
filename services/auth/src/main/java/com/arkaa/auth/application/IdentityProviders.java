@@ -10,25 +10,22 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
 
-/** Single sign-on providers of one tenant; secrets go only to the vault, changes are audited. */
+/**
+ * Single sign-on providers of one tenant; secrets go only to the vault, and every change is audited
+ * in the same transaction as the change (see {@link Store#save}).
+ */
 public final class IdentityProviders {
   private final Store store;
   private final SecretVault vault;
   private final Predicate<String> discovery;
   private final SignInSettings settings;
-  private final Audit audit;
 
   public IdentityProviders(
-      Store store,
-      SecretVault vault,
-      Predicate<String> discovery,
-      SignInSettings settings,
-      Audit audit) {
+      Store store, SecretVault vault, Predicate<String> discovery, SignInSettings settings) {
     this.store = Objects.requireNonNull(store);
     this.vault = Objects.requireNonNull(vault);
     this.discovery = Objects.requireNonNull(discovery);
     this.settings = Objects.requireNonNull(settings);
-    this.audit = Objects.requireNonNull(audit);
   }
 
   public List<Provider> list(UUID tenant) {
@@ -40,9 +37,8 @@ public final class IdentityProviders {
     requireActor(actor);
     Objects.requireNonNull(secret, "A client secret is required");
     var provider = new Provider(UUID.randomUUID(), withSecretSet(configuration), false, false);
-    store.save(tenant, actor, provider);
+    store.save(tenant, actor, "PROVIDER_CREATED", provider);
     vault.keep(tenant, actor, provider.id(), secret);
-    audit.record(tenant, actor, "PROVIDER_CREATED", null, provider);
     return provider;
   }
 
@@ -56,9 +52,7 @@ public final class IdentityProviders {
       working = false;
     }
     var after = new Provider(id, before.configuration(), before.enabled(), working);
-    store.save(tenant, actor, after);
-    var action = working ? "PROVIDER_TESTED" : "PROVIDER_TEST_FAILED";
-    audit.record(tenant, actor, action, before, after);
+    store.save(tenant, actor, working ? "PROVIDER_TESTED" : "PROVIDER_TEST_FAILED", after);
     return working;
   }
 
@@ -69,8 +63,7 @@ public final class IdentityProviders {
       throw new NotTested();
     }
     var after = new Provider(id, before.configuration(), true, true);
-    store.save(tenant, actor, after);
-    audit.record(tenant, actor, "PROVIDER_ENABLED", before, after);
+    store.save(tenant, actor, "PROVIDER_ENABLED", after);
     return after;
   }
 
@@ -79,18 +72,16 @@ public final class IdentityProviders {
     var before = existing(tenant, id);
     var after = new Provider(id, before.configuration(), false, before.tested());
     requireSignInAfter(tenant, id, after);
-    store.save(tenant, actor, after);
-    audit.record(tenant, actor, "PROVIDER_DISABLED", before, after);
+    store.save(tenant, actor, "PROVIDER_DISABLED", after);
     return after;
   }
 
   public void delete(UUID tenant, UUID actor, UUID id) {
     requireActor(actor);
-    var before = existing(tenant, id);
+    existing(tenant, id);
     requireSignInAfter(tenant, id, null);
     store.discard(tenant, actor, id);
     vault.discard(tenant, id);
-    audit.record(tenant, actor, "PROVIDER_DELETED", before, null);
   }
 
   private void requireSignInAfter(UUID tenant, UUID id, Provider replacement) {
@@ -145,8 +136,13 @@ public final class IdentityProviders {
 
     Optional<Provider> find(UUID tenant, UUID id);
 
-    void save(UUID tenant, UUID actor, Provider provider);
+    /**
+     * Stores the provider and appends an audit record of the action with the before and after
+     * values in one transaction: either both are written or neither is.
+     */
+    void save(UUID tenant, UUID actor, String action, Provider provider);
 
+    /** Removes the provider and audits PROVIDER_DELETED in one transaction; no-op if absent. */
     void discard(UUID tenant, UUID actor, UUID id);
   }
 
@@ -160,11 +156,6 @@ public final class IdentityProviders {
   @FunctionalInterface
   public interface SignInSettings {
     SignInOptions.Settings read(UUID tenant);
-  }
-
-  @FunctionalInterface
-  public interface Audit {
-    void record(UUID tenant, UUID actor, String action, Provider before, Provider after);
   }
 
   public static final class NotFound extends RuntimeException {

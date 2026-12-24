@@ -219,10 +219,13 @@ public final class IdentityConfigurationStore
   }
 
   @Override
-  public void save(UUID tenant, UUID actor, Provider provider) {
+  public void save(UUID tenant, UUID actor, String action, Provider provider) {
+    Objects.requireNonNull(actor, "An audit actor is required");
+    Objects.requireNonNull(action, "An audit action is required");
     var configuration = provider.configuration();
     write.executeWithoutResult(status -> {
       tenantScope(tenant);
+      var before = providerSnapshot(tenant, provider.id());
       jdbc.update(
           """
           INSERT INTO auth_service.identity_provider (
@@ -256,6 +259,10 @@ public final class IdentityConfigurationStore
           configuration.defaultRole(),
           provider.enabled(),
           provider.tested());
+      var after = providerSnapshot(tenant, provider.id());
+      if (after != null) {
+        auditProvider(tenant, actor, provider.id(), action, before, after);
+      }
     });
   }
 
@@ -263,7 +270,8 @@ public final class IdentityConfigurationStore
   public void discard(UUID tenant, UUID actor, UUID id) {
     write.executeWithoutResult(status -> {
       tenantScope(tenant);
-      jdbc.update(
+      var before = providerSnapshot(tenant, id);
+      var removed = jdbc.update(
           """
           UPDATE auth_service.identity_provider
           SET deleted_at = statement_timestamp(), deleted_by = ?, updated_by = ?, enabled = false
@@ -273,7 +281,46 @@ public final class IdentityConfigurationStore
           actor,
           tenant,
           id);
+      if (removed == 1) {
+        auditProvider(tenant, actor, id, "PROVIDER_DELETED", before, null);
+      }
     });
+  }
+
+  /** The provider row as audit JSON (it holds no secret), locked for the change; null if absent. */
+  private String providerSnapshot(UUID tenant, UUID id) {
+    return jdbc
+        .query(
+            """
+            SELECT (to_jsonb(p) - ARRAY['tenant_id', 'facility_id', 'created_at', 'created_by',
+                    'updated_at', 'updated_by', 'version', 'deleted_at', 'deleted_by'])::text
+            FROM auth_service.identity_provider p
+            WHERE p.tenant_id = ? AND p.id = ? AND p.deleted_at IS NULL
+            FOR UPDATE
+            """,
+            (row, index) -> row.getString(1),
+            tenant,
+            id)
+        .stream()
+        .findFirst()
+        .orElse(null);
+  }
+
+  private void auditProvider(
+      UUID tenant, UUID actor, UUID id, String action, String before, String after) {
+    jdbc.update(
+        """
+        INSERT INTO auth_service.audit_log (
+          id, tenant_id, created_by, entity_type, entity_id, action, before_value, after_value)
+        VALUES (?, ?, ?, 'IDENTITY_PROVIDER', ?, ?, ?::jsonb, ?::jsonb)
+        """,
+        ids.generate(),
+        tenant,
+        actor,
+        id,
+        action,
+        before,
+        after);
   }
 
   private static SignInOptions.Provider signInOption(Provider provider) {
