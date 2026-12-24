@@ -165,6 +165,15 @@ Imports remain unclassified and initiate neither billing nor a visit.
 File parsing belongs to the import pipeline. Manual registration is required
 for ambiguous matches and minors.
 
+CORE-037: `POST /api/v1/patients` registers a patient at the selected facility (facility or
+tenant `PAT.PATIENT.CREATE`, Idempotency-Key per registrar). The UHID is the facility prefix and an
+eight-digit number from `patient_uhid_series`, which an administrator provisions per facility; the
+application role may only read and advance it, and a facility without a series answers 422
+`UHID_SERIES_MISSING`. New patients stay UNKNOWN for disclosure until classified. Possible duplicates
+(same mobile and name, any classification) are kept in `patient_duplicate_candidate` and never
+returned. Registration is audited as REGISTER and publishes `pat.patient.registered.v1` (patient id
+only) through the outbox to `patient.events`; Aadhaar, PAN and passport are not accepted here.
+
 Next: see issues labelled `status:ready`.
 
 CORE-034 exposes `GET /api/v1/me` in the compact runtime. Set
