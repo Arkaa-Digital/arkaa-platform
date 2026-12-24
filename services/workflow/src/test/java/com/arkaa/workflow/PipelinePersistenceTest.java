@@ -89,7 +89,8 @@ class PipelinePersistenceTest {
   void savesProcessProgressWithScopeAndOptimisticVersion() throws Exception {
     new JdbcTemplate(SOURCE)
         .execute(
-            "grant select, insert, update on workflow_service.process_checkpoint to workflow_runtime");
+            "grant select, insert, update on workflow_service.process_checkpoint to"
+                + " workflow_runtime");
     var tenant = UUID.randomUUID();
     var facility = UUID.randomUUID();
     var run = new UuidV7().generate();
@@ -359,7 +360,8 @@ class PipelinePersistenceTest {
       assertFalse(decisions.decide(scope, task, approval));
       var recorded =
           jdbc.queryForMap(
-              "select decision, decided_by, decision_comment, version from workflow_service.human_task where id = ?",
+              "select decision, decided_by, decision_comment, version from"
+                  + " workflow_service.human_task where id = ?",
               task);
       assertEquals("REJECT", recorded.get("decision"));
       assertEquals(approver, recorded.get("decided_by"));
@@ -401,6 +403,7 @@ class PipelinePersistenceTest {
   }
 
   @Test
+  @SuppressWarnings("unchecked")
   void uploadsImmutableVersionsPublishesOnlyAsTenantAdminAndIsolatesTenants() throws Exception {
     UUID tenant = UUID.randomUUID();
     UUID foreign = UUID.randomUUID();
@@ -465,6 +468,18 @@ class PipelinePersistenceTest {
                 jdbc.queryForObject(
                     "select published_version from workflow_service.workflow_definition",
                     Integer.class));
+            var listed = controller.list(null, 50);
+            assertEquals(
+                List.of(Map.of("code", "example", "latestVersion", 2, "publishedVersion", 2)),
+                ((List<Map<String, Object>>) listed.get("items"))
+                    .stream()
+                        .map(
+                            item ->
+                                Map.of(
+                                    "code", item.get("code"),
+                                    "latestVersion", item.get("latestVersion"),
+                                    "publishedVersion", item.get("publishedVersion")))
+                        .toList());
             var invalid =
                 assertThrows(
                     PipelineDefinition.Invalid.class,
@@ -486,6 +501,7 @@ class PipelinePersistenceTest {
           new TenantContext(foreign),
           ACTOR,
           () -> {
+            assertEquals(List.of(), controller.list(null, 50).get("items"));
             var missing =
                 assertThrows(ResponseStatusException.class, () -> controller.get("example", 1));
             assertEquals(HttpStatus.NOT_FOUND, missing.getStatusCode());
@@ -606,6 +622,26 @@ class PipelinePersistenceTest {
           422,
           exchange(client, version + ":publish", "POST", "admin", "{\"rows\":[]}").statusCode());
       assertEquals(204, exchange(client, version + ":publish", "POST", "admin", rows).statusCode());
+      assertEquals(403, exchange(client, root, "GET", "viewer", "").statusCode());
+      assertEquals(400, exchange(client, root + "?limit=0", "GET", "editor", "").statusCode());
+      var listed = exchange(client, root + "?limit=100", "GET", "editor", "");
+      assertEquals(200, listed.statusCode(), listed.body());
+      var sample =
+          JSON.readTree(listed.body())
+              .path("items")
+              .valueStream()
+              .filter(item -> "sample".equals(item.path("code").asString()))
+              .findFirst()
+              .orElseThrow();
+      assertEquals(1, sample.path("publishedVersion").asInt());
+      assertFalse(sample.has("definition"));
+      var foreign = exchange(client, root, "GET", "foreign", "");
+      assertEquals(200, foreign.statusCode());
+      assertTrue(
+          JSON.readTree(foreign.body())
+              .path("items")
+              .valueStream()
+              .noneMatch(item -> "sample".equals(item.path("code").asString())));
       assertEquals(
           1,
           db.queryForObject(
