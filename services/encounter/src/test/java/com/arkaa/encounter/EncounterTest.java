@@ -62,6 +62,7 @@ class EncounterTest {
 
       assertEquals(403, send(client, "POST", encounters, "viewer", op, key()).statusCode());
       assertEquals(403, send(client, "POST", encounters, "own", op, key()).statusCode());
+      assertEquals(403, send(client, "POST", encounters, "reader", op, key()).statusCode());
       var unknown =
           send(client, "POST", encounters, "editor", input(UUID.randomUUID(), "OP", null), key());
       assertEquals(422, unknown.statusCode());
@@ -103,6 +104,8 @@ class EncounterTest {
       String completed = "{\"status\":\"COMPLETED\"}";
       assertEquals(404, send(client, "POST", finish, "other", completed, key()).statusCode());
       assertEquals(404, send(client, "POST", finish, "elsewhere", completed, key()).statusCode());
+      assertEquals(403, send(client, "POST", finish, "reader", completed, key()).statusCode());
+      assertEquals(200, send(client, "GET", opUrl, "reader", "", key()).statusCode());
       assertEquals(
           422,
           send(client, "POST", finish, "editor", "{\"status\":\"IN_PROGRESS\"}", key())
@@ -149,8 +152,17 @@ class EncounterTest {
       assertTrue(afterClose.body().contains("ENC-EPISODE-INVALID"));
 
       assertEquals(4, events(admin, "enc.encounter.%"));
-      // Audit: 1 encounter read, 3 starts, 1 finish, 1 episode read, 1 open and 1 close.
-      assertEquals(8, events(admin, "enc.audit.recorded.v1"));
+      // Audit: 2 encounter reads, 3 starts, 1 finish, 1 episode read, 1 open and 1 close.
+      assertEquals(9, events(admin, "enc.audit.recorded.v1"));
+      assertEquals(
+          0,
+          admin.queryForObject(
+              """
+              select count(*) from encounter_service.outbox_event
+              where payload->>'type' = 'enc.audit.recorded.v1'
+                and coalesce(payload->'data'->>'traceId', '') = ''
+              """,
+              Integer.class));
       assertEquals(
           List.of("CREATE", "UPDATE", "VIEW"),
           admin.queryForList(
@@ -262,6 +274,7 @@ class EncounterTest {
         var permissions =
             switch (token) {
               case "viewer" -> Map.<String, String>of();
+              case "reader" -> Map.of("ENC.ENCOUNTER.VIEW", "FACILITY");
               case "own" -> Map.of("ENC.ENCOUNTER.VIEW", "OWN", "ENC.ENCOUNTER.MANAGE", "OWN");
               default ->
                   Map.of("ENC.ENCOUNTER.VIEW", "FACILITY", "ENC.ENCOUNTER.MANAGE", "FACILITY");
