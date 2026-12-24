@@ -1,0 +1,229 @@
+openapi: 3.1.0
+info:
+  title: Encounters and care episodes
+  version: 0.1.0
+  description: >-
+    Shared encounter key for clinical and billing records (CORE-020). Facility-scoped:
+    ENC.ENCOUNTER.VIEW reads, ENC.ENCOUNTER.MANAGE starts and finishes. Patients must be
+    known to the service from patient events. Events enc.encounter.started.v1 and
+    enc.encounter.finished.v1 are in contracts/asyncapi.yaml.
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/encounters:
+    post:
+      operationId: startEncounter
+      summary: Start an encounter for a known patient in the current facility
+      parameters:
+        - $ref: '#/components/parameters/TenantContext'
+        - $ref: '#/components/parameters/FacilityContext'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EncounterInput'}
+      responses:
+        '201':
+          description: Encounter started (or the earlier result for the same request key)
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Encounter'}
+        '400': {description: Invalid encounter}
+        '403': {description: Encounter permission required}
+        '409': {description: Open admission exists, or the request key belongs to another request}
+        '422': {$ref: '#/components/responses/Refused'}
+  /api/v1/encounters/{id}:
+    get:
+      operationId: getEncounter
+      summary: Read an encounter of the current facility
+      parameters:
+        - $ref: '#/components/parameters/TenantContext'
+        - $ref: '#/components/parameters/FacilityContext'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Encounter
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Encounter'}
+        '403': {description: Encounter permission required}
+        '404': {description: No such encounter in this facility}
+  /api/v1/encounters/{id}/finish:
+    post:
+      operationId: finishEncounter
+      summary: Complete or cancel an open encounter; finished encounters never change
+      parameters:
+        - $ref: '#/components/parameters/TenantContext'
+        - $ref: '#/components/parameters/FacilityContext'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: {type: string, enum: [COMPLETED, CANCELLED]}
+      responses:
+        '200':
+          description: Encounter finished
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Encounter'}
+        '403': {description: Encounter permission required}
+        '404': {description: No such encounter in this facility}
+        '409': {description: Already finished or changed since read}
+        '422': {$ref: '#/components/responses/Refused'}
+  /api/v1/care-episodes:
+    post:
+      operationId: openCareEpisode
+      summary: Open a care episode for a known patient in the current facility
+      parameters:
+        - $ref: '#/components/parameters/TenantContext'
+        - $ref: '#/components/parameters/FacilityContext'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CareEpisodeInput'}
+      responses:
+        '201':
+          description: Care episode opened
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CareEpisode'}
+        '403': {description: Encounter permission required}
+        '409': {description: The request key belongs to another request}
+        '422': {$ref: '#/components/responses/Refused'}
+  /api/v1/care-episodes/{id}:
+    get:
+      operationId: getCareEpisode
+      summary: Read a care episode of the current facility
+      parameters:
+        - $ref: '#/components/parameters/TenantContext'
+        - $ref: '#/components/parameters/FacilityContext'
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Care episode
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CareEpisode'}
+        '403': {description: Encounter permission required}
+        '404': {description: No such care episode in this facility}
+  /api/v1/care-episodes/{id}/close:
+    post:
+      operationId: closeCareEpisode
+      summary: Close an open care episode
+      parameters:
+        - $ref: '#/components/parameters/TenantContext'
+        - $ref: '#/components/parameters/FacilityContext'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: Care episode closed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CareEpisode'}
+        '403': {description: Encounter permission required}
+        '404': {description: No such care episode in this facility}
+        '409': {description: Already closed or changed since read}
+components:
+  parameters:
+    TenantContext:
+      name: X-Tenant-Id
+      in: header
+      required: true
+      schema: {type: string, format: uuid}
+    FacilityContext:
+      name: X-Facility-Id
+      in: header
+      required: true
+      schema: {type: string, format: uuid}
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: {type: string, format: uuid}
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: The quoted version from the ETag
+      schema: {type: string, pattern: '^"[0-9]{1,18}"$'}
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+  headers:
+    ETag:
+      description: Quoted record version
+      schema: {type: string}
+  responses:
+    Refused:
+      description: >-
+        The request breaks a rule: ENC-PATIENT-UNKNOWN, ENC-PARENT-INVALID,
+        ENC-EPISODE-INVALID, ENC-STATUS-INVALID or ENC-VERSION-INVALID
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required: [status, detail, code]
+            properties:
+              status: {type: integer}
+              detail: {type: string}
+              code: {type: string}
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    EncounterInput:
+      type: object
+      required: [patientId, encounterType, departmentId, payerClass]
+      properties:
+        patientId: {type: string, format: uuid}
+        encounterType: {type: string, enum: [OP, IP, ER, DAYCARE, TELE, HOME]}
+        departmentId: {type: string, format: uuid}
+        attendingPractitionerId: {type: string, format: uuid}
+        payerClass: {type: string, enum: [CASH, INSURANCE, CORPORATE, SCHEME]}
+        parentEncounterId: {type: string, format: uuid}
+        careEpisodeId: {type: string, format: uuid}
+    Encounter:
+      allOf:
+        - $ref: '#/components/schemas/EncounterInput'
+        - type: object
+          required: [id, status, startedAt, version]
+          properties:
+            id: {type: string, format: uuid}
+            status: {type: string, enum: [PLANNED, ARRIVED, IN_PROGRESS, COMPLETED, CANCELLED]}
+            startedAt: {type: string, format: date-time}
+            finishedAt: {type: string, format: date-time}
+            version: {type: integer, format: int64}
+    CareEpisodeInput:
+      type: object
+      required: [patientId, episodeType]
+      properties:
+        patientId: {type: string, format: uuid}
+        episodeType: {type: string, enum: [PREGNANCY, DIALYSIS, CHEMOTHERAPY, PHYSIOTHERAPY, OTHER]}
+    CareEpisode:
+      allOf:
+        - $ref: '#/components/schemas/CareEpisodeInput'
+        - type: object
+          required: [id, status, openedAt, version]
+          properties:
+            id: {type: string, format: uuid}
+            status: {type: string, enum: [OPEN, CLOSED]}
+            openedAt: {type: string, format: date-time}
+            closedAt: {type: string, format: date-time}
+            version: {type: integer, format: int64}
