@@ -1,0 +1,217 @@
+openapi: 3.1.0
+info:
+  title: Workflow pipeline runs
+  version: 0.1.0
+  description: >
+    Start, retry and read runs of published pipeline versions (HUB-S03 Run Monitor).
+    Every operation needs HUB.PIPELINE.RUN at tenant scope and is limited to the caller's
+    tenant and facility, and to runs the caller started; any other run is answered as not
+    found. Reading other users' runs needs its own decision and permission.
+    Payload rows are never returned; steps expose only a sanitised failure code.
+paths:
+  /api/workflow/v1/pipelines/{code}/versions/{version}/runs:
+    post:
+      operationId: startPipelineRun
+      summary: Queue a run of a published pipeline version
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/FacilityId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 64
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '202':
+          description: The run is queued, or the run already queued for this request key is returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '400':
+          description: Missing or invalid request key
+        '403':
+          description: The caller lacks HUB.PIPELINE.RUN at tenant scope
+        '404':
+          description: No published version with this code and number in the caller's tenant
+  /api/workflow/v1/pipeline-runs:
+    get:
+      operationId: listPipelineRuns
+      summary: List the caller's own runs in the current tenant and facility, newest first
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/FacilityId'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/RunStatus'
+        - name: cursor
+          in: query
+          schema:
+            type: string
+            maxLength: 512
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+      responses:
+        '200':
+          description: One page of runs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Run'
+                  nextCursor:
+                    type: string
+        '403':
+          description: The caller lacks HUB.PIPELINE.RUN at tenant scope
+  /api/workflow/v1/pipeline-runs/{runId}:
+    get:
+      operationId: getPipelineRun
+      summary: Read one run with its step history
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/FacilityId'
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: The run and its completed or failed steps
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Run'
+                  - type: object
+                    required: [steps]
+                    properties:
+                      steps:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Step'
+        '403':
+          description: The caller lacks HUB.PIPELINE.RUN at tenant scope
+        '404':
+          description: No such run in the caller's tenant and facility
+  /api/workflow/v1/pipeline-runs/{runId}:retry:
+    post:
+      operationId: retryPipelineRun
+      summary: Resume a failed run from its failed step; completed steps are not repeated
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/FacilityId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '202':
+          description: The run is queued again
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '403':
+          description: The caller lacks HUB.PIPELINE.RUN at tenant scope
+        '404':
+          description: No such run in the caller's tenant and facility
+        '409':
+          description: The run is not in FAILED state
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    TenantId:
+      name: X-Tenant-Id
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+    FacilityId:
+      name: X-Facility-Id
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+    RunId:
+      name: runId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    RunStatus:
+      type: string
+      enum: [PENDING, RUNNING, FAILED, COMPLETED]
+    Run:
+      type: object
+      required: [id, pipelineCode, pipelineVersion, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        pipelineCode:
+          type: string
+        pipelineVersion:
+          type: integer
+        status:
+          $ref: '#/components/schemas/RunStatus'
+        nextStep:
+          type: integer
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Step:
+      type: object
+      required: [ordinal, status]
+      properties:
+        ordinal:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum: [COMPLETED, FAILED]
+        failureCode:
+          type: string
+          enum: [step-failed, definition-invalid]
+        fileId:
+          type: string
+          format: uuid
