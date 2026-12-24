@@ -46,6 +46,7 @@ class UserDirectoryControllerTest {
   private final List<String> audited = new ArrayList<>();
   private Set<String> granted = Set.of(TenantAdministration.READ, TenantAdministration.MANAGE);
   private boolean unavailable;
+  private RuntimeException applyFailure;
 
   private final UserDirectoryController api =
       new UserDirectoryController(
@@ -71,6 +72,9 @@ class UserDirectoryControllerTest {
 
                 @Override
                 public void apply(UUID tenant, UUID id, UserDirectory.Action action) {
+                  if (applyFailure != null) {
+                    throw applyFailure;
+                  }
                   applied.add(action + " " + id);
                 }
 
@@ -342,6 +346,20 @@ class UserDirectoryControllerTest {
       assertEquals("CREATE " + request + " REQUESTED", audited.get(i));
       assertEquals("CREATE " + request + " FAILED", audited.get(i + 1));
     }
+  }
+
+  @Test
+  void disableWhoseSessionsCannotBeEndedAnswersADistinctProblem() {
+    applyFailure = new UserDirectory.SessionsNotEnded();
+
+    var response = api.disable(session(TENANT), KAVYA.toString());
+
+    assertEquals(503, response.getStatusCode().value());
+    assertEquals(
+        "IDENTITY-SESSIONS-NOT-ENDED",
+        ((ProblemDetail) response.getBody()).getProperties().get("code"));
+    assertEquals(
+        List.of("DISABLE " + KAVYA + " REQUESTED", "DISABLE " + KAVYA + " FAILED"), audited);
   }
 
   private void failIfUnavailable() {

@@ -182,18 +182,23 @@ public final class DirectoryAccounts implements UserDirectory.Accounts {
               })
           .toBodilessEntity();
       if (action == UserDirectory.Action.DISABLE) {
-        // Sessions already issued end with the account, under the same audit record.
-        client
-            .post()
-            .uri(account + "/logout")
-            .headers(headers -> headers.setBearerAuth(token))
-            .retrieve()
-            .onStatus(
-                HttpStatusCode::isError,
-                (req, response) -> {
-                  throw new IdentityUnavailable();
-                })
-            .toBodilessEntity();
+        // Sessions already issued end with the account, under the same audit record. The account
+        // is already disabled here, so a failure says so instead of "nothing changed".
+        try {
+          client
+              .post()
+              .uri(account + "/logout")
+              .headers(headers -> headers.setBearerAuth(token))
+              .retrieve()
+              .onStatus(
+                  HttpStatusCode::isError,
+                  (req, response) -> {
+                    throw new UserDirectory.SessionsNotEnded();
+                  })
+              .toBodilessEntity();
+        } catch (RestClientException failure) {
+          throw new UserDirectory.SessionsNotEnded();
+        }
       }
     } catch (RestClientException failure) {
       throw new IdentityUnavailable();

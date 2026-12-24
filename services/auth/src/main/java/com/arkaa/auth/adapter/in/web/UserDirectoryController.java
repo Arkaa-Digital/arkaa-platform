@@ -200,6 +200,9 @@ final class UserDirectoryController {
       return notFound();
     } catch (UserDirectory.SelfDisableRefused refused) {
       return problem(HttpStatus.CONFLICT, "IDENTITY-SELF-DISABLE-REFUSED", refused.getMessage());
+    } catch (UserDirectory.SessionsNotEnded notEnded) {
+      return problem(
+          HttpStatus.SERVICE_UNAVAILABLE, "IDENTITY-SESSIONS-NOT-ENDED", notEnded.getMessage());
     } catch (IdentityUnavailable unavailable) {
       return unavailable();
     }

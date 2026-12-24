@@ -332,7 +332,9 @@ paths:
         '404':
           description: Not found in the authenticated tenant
         '503':
-          description: The account directory is unavailable; nothing was changed
+          description: The account directory is unavailable; nothing was changed. Or the account
+            is disabled but its open sessions could not be ended; disable it again
+            (IDENTITY-SESSIONS-NOT-ENDED)
         '409':
           description: An administrator cannot disable their own account
   /api/v1/identity/users/{id}/unlock:

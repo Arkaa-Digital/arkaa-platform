@@ -280,6 +280,10 @@ public final class UserDirectory {
     /** Whether the account is locked out after failed sign-ins. */
     boolean locked(UUID tenant, UUID id);
 
+    /**
+     * Applies the action; a disable also ends the account's sessions and throws {@link
+     * SessionsNotEnded} when the account was disabled but its sessions could not be ended.
+     */
     void apply(UUID tenant, UUID id, Action action);
 
     /**
@@ -315,6 +319,18 @@ public final class UserDirectory {
       super(
           "The account was created but its setup did not finish; it is left disabled. Find it in"
               + " the user list, then enable it and send a password reset.");
+    }
+  }
+
+  /**
+   * The account was disabled but its open sessions could not be ended; disabling it again ends
+   * them. The action is audited as failed, as it did not complete.
+   */
+  public static final class SessionsNotEnded extends RuntimeException {
+    public SessionsNotEnded() {
+      super(
+          "The account is disabled, but its open sessions could not be ended. Disable it again to"
+              + " end them.");
     }
   }
 

@@ -212,6 +212,25 @@ class DirectoryAccountsTest {
   }
 
   @Test
+  void disableWhoseSessionsCannotBeEndedSaysTheAccountIsDisabled() {
+    expectToken();
+    server
+        .expect(requestTo(ACCOUNTS.resolve(KAVYA.toString())))
+        .andExpect(method(HttpMethod.PUT))
+        .andExpect(content().string("{\"enabled\":false}"))
+        .andRespond(withNoContent());
+    server
+        .expect(requestTo(ACCOUNTS + KAVYA.toString() + "/logout"))
+        .andExpect(method(HttpMethod.POST))
+        .andRespond(withServerError());
+
+    assertThrows(
+        UserDirectory.SessionsNotEnded.class,
+        () -> accounts.apply(TENANT, KAVYA, UserDirectory.Action.DISABLE));
+    server.verify();
+  }
+
+  @Test
   void createPostsADisabledAccountOfTheTenantThatMustSetItsPassword() {
     var user = new UserDirectory.NewUser("Ravi Shah", "ravi", "ravi@citycare.example");
     expectToken();
