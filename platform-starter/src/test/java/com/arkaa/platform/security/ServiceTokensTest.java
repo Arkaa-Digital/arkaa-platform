@@ -94,14 +94,15 @@ class ServiceTokensTest {
   @Test
   void theTenantAndFacilityHeadersAreRequiredAndCanonical() {
     var jwt = token(b -> {});
-    for (var headers :
-        new String[][] {
-          {null, FACILITY}, {TENANT, null}, {"00000000-0000-4000-8000-00000000000A", FACILITY}, {"x", FACILITY}
-        }) {
-      assertThrows(
-          AccessDeniedException.class,
-          () -> ServiceTokens.scope(jwt, headers[0], headers[1], ALLOWED));
-    }
+    refused(jwt, null, FACILITY);
+    refused(jwt, TENANT, null);
+    refused(jwt, "00000000-0000-4000-8000-00000000000A", FACILITY);
+    refused(jwt, "x", FACILITY);
+  }
+
+  private static void refused(Jwt jwt, String tenant, String facility) {
+    assertThrows(
+        AccessDeniedException.class, () -> ServiceTokens.scope(jwt, tenant, facility, ALLOWED));
   }
 
   @Test
