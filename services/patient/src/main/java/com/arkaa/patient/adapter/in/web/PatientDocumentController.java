@@ -49,7 +49,11 @@ public class PatientDocumentController {
       Instant issuedAt,
       UUID issuedBy) {}
 
-  public record Page(List<Document> items, String nextCursor) {}
+  public record Page(List<Document> items, String nextCursor) {
+    public Page {
+      items = List.copyOf(items);
+    }
+  }
 
   @PostMapping
   @RequiresPermission("PAT.CARD.PRINT")

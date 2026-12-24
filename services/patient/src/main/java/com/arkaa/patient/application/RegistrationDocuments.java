@@ -30,7 +30,7 @@ import org.springframework.transaction.support.TransactionOperations;
  * patient is printed for, and the reprint number is taken under a per-patient, per-type lock so a
  * rendered document is never refused by a concurrent issue when it is recorded.
  */
-public class RegistrationDocuments {
+public final class RegistrationDocuments {
   static final Set<String> TYPES = Set.of("PATIENT_CARD", "PATIENT_REG_SLIP");
   static final int PAGE = 50;
   static final String ISSUED = "pat.patient.document-issued.v1";
@@ -83,7 +83,11 @@ public class RegistrationDocuments {
       UUID issuedBy) {}
 
   /** One page of printed documents and the opaque cursor of the next page, if any. */
-  public record Page(List<Printed> items, String nextCursor) {}
+  public record Page(List<Printed> items, String nextCursor) {
+    public Page {
+      items = List.copyOf(items);
+    }
+  }
 
   /** Answered as 404 PATIENT_NOT_FOUND, also for another tenant's or a hidden patient. */
   public static final class PatientNotFound extends RuntimeException {
