@@ -231,7 +231,9 @@ account must be re-enabled separately.
 Bootstrap returns active assigned facilities and no menu permissions. Facility
 names come from auth_service.facility_label, kept from organisation facility
 events (CORE-043); a facility without a label shows its ID, and a facility
-whose label is inactive is neither listed nor selectable. The bearer may supply name, tenant_name and
+whose label is inactive is neither listed nor selectable. A facility event
+published before CORE-043 (no code, name or active) is recorded in the inbox
+and changes no label; it is not sent to the dead-letter topic (CORE-044). The bearer may supply name, tenant_name and
 licensed_modules. Clear menus on selection or token change. POST a facilityId
 to /api/auth/v1/me/facility and use the returned facilityToken as
 X-Facility-Token with X-Tenant-Id, X-Facility-Id and the same bearer on

@@ -22,7 +22,8 @@ public final class FacilityLabelEvents {
   }
 
   /**
-   * Applies one event. Other event types are ignored.
+   * Applies one event. Other event types are ignored. An event published before facility events
+   * carried a label (no code, name or active) is recorded in the inbox and changes no label.
    *
    * @return true when the event was recorded now
    * @throws IllegalArgumentException when the event does not carry a valid facility label
@@ -34,6 +35,19 @@ public final class FacilityLabelEvents {
     UUID facility = CloudEvents.dataId(event, "facilityId");
     if (!facility.toString().equals(event.subject())) {
       throw new IllegalArgumentException("Event subject does not match the facility");
+    }
+    var data = event.data();
+    if (!data.containsKey("code") && !data.containsKey("name") && !data.containsKey("active")) {
+      return records.record(
+          new LabelEvent(
+              event.eventId(),
+              event.tenantId(),
+              facility,
+              null,
+              null,
+              false,
+              event.occurredAt(),
+              event.actorId()));
     }
     var code = event.data().get("code");
     var name = event.data().get("name");
@@ -71,7 +85,10 @@ public final class FacilityLabelEvents {
     boolean record(LabelEvent event);
   }
 
-  /** One facility event reduced to what auth keeps. */
+  /**
+   * One facility event reduced to what auth keeps. Code and name are null for an event published
+   * before facility events carried a label; such an event changes no label.
+   */
   public record LabelEvent(
       UUID eventId,
       UUID tenantId,
@@ -80,5 +97,10 @@ public final class FacilityLabelEvents {
       String name,
       boolean active,
       Instant occurredAt,
-      UUID actorId) {}
+      UUID actorId) {
+    /** True when the event carries a label to keep. */
+    public boolean labelled() {
+      return code != null && name != null;
+    }
+  }
 }
