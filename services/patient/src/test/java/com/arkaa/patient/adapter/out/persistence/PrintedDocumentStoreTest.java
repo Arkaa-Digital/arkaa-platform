@@ -13,6 +13,7 @@ import java.util.OptionalInt;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -130,6 +131,30 @@ class PrintedDocumentStoreTest {
             "select count(*) from patient_service.patient_access where operation = ?",
             Integer.class,
             "REPRINT_PATIENT_CARD"));
+  }
+
+  @Test
+  void anIssuedDocumentIsNeverChangedOrRemoved() {
+    var id = patient();
+    store.record(context(TENANT), id, "PATIENT_CARD", UUID.randomUUID(), new Issue(0, null, null));
+    assertThrows(
+        DataAccessException.class,
+        () ->
+            db.update(
+                "update patient_service.patient_printed_document set reprint_no = 5"
+                    + " where patient_id = ?",
+                id));
+    assertThrows(
+        DataAccessException.class,
+        () ->
+            db.update(
+                "delete from patient_service.patient_printed_document where patient_id = ?", id));
+    assertEquals(
+        1,
+        db.queryForObject(
+            "select count(*) from patient_service.patient_printed_document where patient_id = ?",
+            Integer.class,
+            id));
   }
 
   @Test
