@@ -16,6 +16,7 @@ import org.springframework.boot.web.server.servlet.context.ServletWebServerAppli
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.testcontainers.containers.GenericContainer;
@@ -57,7 +58,8 @@ class KeycloakSecurityTest {
                         + "org.springframework.modulith.events.config.EventPublicationAutoConfiguration",
                     "spring.modulith.events.jdbc.schema-initialization.enabled=false",
                     "spring.security.oauth2.resourceserver.jwt.issuer-uri=" + issuer,
-                    "arkaa.security.audience=arkaa-platform")
+                    "arkaa.security.audience=arkaa-platform",
+                    "arkaa.security.service-clients.arkaa-patient-service=DEMO.ITEM.GENERATE")
                 .run()) {
       int port = ((ServletWebServerApplicationContext) app).getWebServer().getPort();
       String reader = token(http, issuer, "test-cli", "reader");
@@ -74,6 +76,18 @@ class KeycloakSecurityTest {
       var allowed = request(http, port, reader, TENANT, FACILITY, OWNER);
       assertEquals(200, allowed.statusCode());
       assertEquals(TENANT + "/" + FACILITY + "/" + OWNER, allowed.body());
+
+      String patientService = serviceToken(http, issuer, "arkaa-patient-service");
+      String otherService = serviceToken(http, issuer, "arkaa-billing-service");
+      String outsideAudience = serviceToken(http, issuer, "arkaa-outside-service");
+      var generated = generate(http, port, patientService, TENANT, FACILITY);
+      assertEquals(200, generated.statusCode());
+      assertEquals(TENANT + "/" + FACILITY + "/arkaa-patient-service", generated.body());
+      assertEquals(403, generate(http, port, otherService, TENANT, FACILITY).statusCode());
+      assertEquals(401, generate(http, port, outsideAudience, TENANT, FACILITY).statusCode());
+      assertEquals(403, generate(http, port, reader, TENANT, FACILITY).statusCode());
+      assertEquals(403, generate(http, port, patientService, null, FACILITY).statusCode());
+      assertEquals(403, request(http, port, patientService, TENANT, FACILITY, OWNER).statusCode());
     }
   }
 
@@ -93,6 +107,35 @@ class KeycloakSecurityTest {
     var response = http.send(request, HttpResponse.BodyHandlers.ofString());
     assertEquals(200, response.statusCode(), "Keycloak token request failed");
     return JsonMapper.builder().build().readTree(response.body()).get("access_token").asText();
+  }
+
+  private static String serviceToken(HttpClient http, String issuer, String client)
+      throws Exception {
+    var request =
+        HttpRequest.newBuilder(URI.create(issuer + "/protocol/openid-connect/token"))
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .POST(
+                HttpRequest.BodyPublishers.ofString(
+                    "grant_type=client_credentials&client_id="
+                        + client
+                        + "&client_secret=synthetic-service-secret"))
+            .build();
+    var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+    assertEquals(200, response.statusCode(), "Keycloak service token request failed");
+    return JsonMapper.builder().build().readTree(response.body()).get("access_token").asText();
+  }
+
+  private static HttpResponse<String> generate(
+      HttpClient http, int port, String token, String tenant, String facility) throws Exception {
+    var request =
+        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/test/generate"))
+            .header("Authorization", "Bearer " + token)
+            .header("X-Facility-Id", facility)
+            .POST(HttpRequest.BodyPublishers.noBody());
+    if (tenant != null) {
+      request.header("X-Tenant-Id", tenant);
+    }
+    return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
   }
 
   private static HttpResponse<String> request(
@@ -128,6 +171,17 @@ class KeycloakSecurityTest {
           + scope.facility().facilityId()
           + "/"
           + persistence.actorId();
+    }
+
+    @PostMapping("/test/generate")
+    @RequiresPermission("DEMO.ITEM.GENERATE")
+    public String generate() {
+      var scope = RequestDataScope.require();
+      return PersistenceContext.require().tenant().tenantId()
+          + "/"
+          + scope.facility().facilityId()
+          + "/"
+          + ServiceCaller.current().orElseThrow();
     }
   }
 }
