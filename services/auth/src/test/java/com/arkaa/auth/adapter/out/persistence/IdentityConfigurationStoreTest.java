@@ -50,6 +50,7 @@ class IdentityConfigurationStoreTest {
     admin.execute(
         "grant select, insert, update, delete on auth_service.identity_provider_secret"
             + " to identity_runtime");
+    admin.execute("grant select, insert on auth_service.audit_log to identity_runtime");
 
     var runtime = new PGSimpleDataSource();
     runtime.setURL(DATABASE.getJdbcUrl());
@@ -85,6 +86,53 @@ class IdentityConfigurationStoreTest {
             "select version from auth_service.identity_setting where tenant_id = ?",
             Long.class,
             tenant));
+  }
+
+  @Test
+  void settings_changeIsAuditedInTheSameTransactionWithBeforeAndAfter() {
+    var tenant = UUID.randomUUID();
+    var first =
+        new IdentitySettings.Settings(
+            new SignInOptions.Settings(true, true), PasswordPolicy.defaults(), 20);
+    store.save(tenant, ACTOR, first);
+    var second = new IdentitySettings.Settings(first.signIn(), first.passwordPolicy(), 15);
+    store.save(tenant, ACTOR, second);
+
+    var rows =
+        admin.queryForList(
+            "select created_by, entity_type, action, before_value::text as before,"
+                + " after_value::text as after from auth_service.audit_log"
+                + " where tenant_id = ? order by created_at, id",
+            tenant);
+    assertEquals(2, rows.size());
+    assertEquals(ACTOR, rows.get(0).get("created_by"));
+    assertEquals("IDENTITY_SETTING", rows.get(0).get("entity_type"));
+    assertEquals("SETTINGS_UPDATED", rows.get(0).get("action"));
+    assertTrue(rows.get(0).get("before").toString().contains("\"ssoEnabled\": false"));
+    assertTrue(rows.get(0).get("after").toString().contains("\"ssoEnabled\": true"));
+    assertTrue(rows.get(1).get("before").toString().contains("\"sessionIdleTimeoutMinutes\": 20"));
+    assertTrue(rows.get(1).get("after").toString().contains("\"sessionIdleTimeoutMinutes\": 15"));
+  }
+
+  @Test
+  void settings_auditIsImmutableAndRejectedChangesLeaveNoAudit() {
+    var tenant = UUID.randomUUID();
+    store.save(tenant, ACTOR, IdentitySettings.Settings.defaults());
+    assertThrows(
+        RuntimeException.class,
+        () ->
+            admin.update(
+                "update auth_service.audit_log set action = 'X' where tenant_id = ?", tenant));
+    assertThrows(
+        RuntimeException.class,
+        () -> admin.update("delete from auth_service.audit_log where tenant_id = ?", tenant));
+    assertThrows(
+        RuntimeException.class,
+        () -> store.save(tenant, null, IdentitySettings.Settings.defaults()));
+    assertEquals(
+        1L,
+        admin.queryForObject(
+            "select count(*) from auth_service.audit_log where tenant_id = ?", Long.class, tenant));
   }
 
   @Test

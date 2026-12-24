@@ -85,9 +85,27 @@ public final class IdentityConfigurationStore
 
   @Override
   public void save(UUID tenant, UUID actor, IdentitySettings.Settings settings) {
+    Objects.requireNonNull(actor, "An audit actor is required");
     var policy = settings.passwordPolicy();
     write.executeWithoutResult(status -> {
       tenantScope(tenant);
+      var before = jdbc
+          .query(
+              """
+              SELECT sso_enabled, local_login_enabled, password_min_length,
+                     password_require_uppercase, password_require_lowercase,
+                     password_require_digit, password_require_special,
+                     password_history_count, password_max_age_days,
+                     password_lockout_threshold, session_idle_timeout_minutes
+              FROM auth_service.identity_setting
+              WHERE tenant_id = ? AND deleted_at IS NULL
+              FOR UPDATE
+              """,
+              (row, index) -> settings(row),
+              tenant)
+          .stream()
+          .findFirst()
+          .orElseGet(IdentitySettings.Settings::defaults);
       jdbc.update(
           """
           INSERT INTO auth_service.identity_setting (
@@ -125,7 +143,44 @@ public final class IdentityConfigurationStore
           policy.maxAgeDays(),
           policy.lockoutThreshold(),
           settings.sessionIdleTimeoutMinutes());
+      jdbc.update(
+          """
+          INSERT INTO auth_service.audit_log (
+            id, tenant_id, created_by, entity_type, entity_id, action, before_value, after_value)
+          SELECT ?, ?, ?, 'IDENTITY_SETTING', id, 'SETTINGS_UPDATED', ?::jsonb, ?::jsonb
+          FROM auth_service.identity_setting
+          WHERE tenant_id = ?
+          """,
+          ids.generate(),
+          tenant,
+          actor,
+          json(before),
+          json(settings),
+          tenant);
     });
+  }
+
+  /** Audit values of the settings: booleans and numbers only, so nothing needs escaping. */
+  static String json(IdentitySettings.Settings settings) {
+    var policy = settings.passwordPolicy();
+    return """
+        {"ssoEnabled":%s,"localLoginEnabled":%s,"passwordMinLength":%d,\
+        "passwordRequireUppercase":%s,"passwordRequireLowercase":%s,\
+        "passwordRequireDigit":%s,"passwordRequireSpecial":%s,"passwordHistoryCount":%d,\
+        "passwordMaxAgeDays":%d,"passwordLockoutThreshold":%d,"sessionIdleTimeoutMinutes":%d}\
+        """
+        .formatted(
+            settings.signIn().ssoEnabled(),
+            settings.signIn().localLoginEnabled(),
+            policy.minLength(),
+            policy.requireUppercase(),
+            policy.requireLowercase(),
+            policy.requireDigit(),
+            policy.requireSpecial(),
+            policy.historyCount(),
+            policy.maxAgeDays(),
+            policy.lockoutThreshold(),
+            settings.sessionIdleTimeoutMinutes());
   }
 
   @Override

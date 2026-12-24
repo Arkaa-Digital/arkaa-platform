@@ -7,14 +7,15 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Reads and changes the sign-in settings of one tenant; every accepted change is audited. */
+/**
+ * Reads and changes the sign-in settings of one tenant; every accepted change is audited with its
+ * before and after values in the same transaction as the change (see {@link Store#save}).
+ */
 public final class IdentitySettings {
   private final Store store;
-  private final Audit audit;
 
-  public IdentitySettings(Store store, Audit audit) {
+  public IdentitySettings(Store store) {
     this.store = Objects.requireNonNull(store);
-    this.audit = Objects.requireNonNull(audit);
   }
 
   public Settings read(UUID tenant) {
@@ -25,9 +26,7 @@ public final class IdentitySettings {
     Objects.requireNonNull(actor, "An audit actor is required");
     change.passwordPolicy().requireAtLeastAsStrictAs(PasswordPolicy.defaults());
     SignInOptions.validate(change.signIn(), store.providers(tenant));
-    var before = read(tenant);
     store.save(tenant, actor, change);
-    audit.record(tenant, actor, before, change);
     return change;
   }
 
@@ -53,11 +52,10 @@ public final class IdentitySettings {
 
     List<SignInOptions.Provider> providers(UUID tenant);
 
+    /**
+     * Stores the settings and appends an audit record (actor, before and after values) in one
+     * transaction: either both are written or neither is.
+     */
     void save(UUID tenant, UUID actor, Settings settings);
-  }
-
-  @FunctionalInterface
-  public interface Audit {
-    void record(UUID tenant, UUID actor, Settings before, Settings after);
   }
 }

@@ -229,7 +229,8 @@ default keeps local login enabled and single sign-on off. Turning off local logi
 requires single sign-on on and an enabled provider that passed its latest test.
 A failed re-test is audited and preserves the provider's enabled state for
 existing sign-in, but no longer counts towards switching local login off. Settings changes are tenant-scoped and
-audited with before and after values; the password policy may only be stricter
+audited with before and after values in the same transaction as the change, in the
+append-only, tenant-isolated `auth_service.audit_log` (the runtime may only insert and read); the password policy may only be stricter
 than the platform defaults (minimum length 12, upper and lower case and a digit,
 lockout after 5 failures). Providers start disabled and untested; only a
 successful discovery test allows enabling, client secrets go only to the secret

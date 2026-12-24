@@ -46,9 +46,9 @@ class IdentitySettingsControllerTest {
                 @Override
                 public void save(UUID tenant, UUID actor, IdentitySettings.Settings settings) {
                   stored.put(tenant, settings);
+                  audited.add(settings);
                 }
-              },
-              (tenant, actor, before, after) -> audited.add(after)),
+              }),
           new TenantAdministration(
               (tenant, user) -> TENANT.equals(tenant) ? List.of(FACILITY) : List.of(),
               new EffectivePermissions(

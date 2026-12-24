@@ -21,12 +21,8 @@ class IdentitySettingsTest {
   private static final UUID ACTOR = UUID.randomUUID();
 
   private final MemoryStore store = new MemoryStore();
-  private final List<String> audit = new ArrayList<>();
-  private final IdentitySettings settings =
-      new IdentitySettings(
-          store,
-          (tenant, actor, before, after) ->
-              audit.add(tenant + "|" + actor + "|" + before + "|" + after));
+  private final List<String> audit = store.audit;
+  private final IdentitySettings settings = new IdentitySettings(store);
 
   @Test
   void read_returnsSafeDefaultsWhenNothingIsStored() {
@@ -94,6 +90,7 @@ class IdentitySettingsTest {
   private static final class MemoryStore implements IdentitySettings.Store {
     private final Map<UUID, Settings> settings = new HashMap<>();
     private final Map<UUID, List<SignInOptions.Provider>> providers = new HashMap<>();
+    private final List<String> audit = new ArrayList<>();
 
     @Override
     public Optional<Settings> find(UUID tenant) {
@@ -107,7 +104,9 @@ class IdentitySettingsTest {
 
     @Override
     public void save(UUID tenant, UUID actor, Settings value) {
+      var before = settings.getOrDefault(tenant, Settings.defaults());
       settings.put(tenant, value);
+      audit.add(tenant + "|" + actor + "|" + before + "|" + value);
     }
   }
 }
