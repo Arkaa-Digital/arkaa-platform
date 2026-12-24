@@ -1,7 +1,12 @@
 package com.arkaa.auth.adapter.in.web;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.arkaa.auth.application.EffectivePermissions;
 import com.arkaa.auth.application.IdentitySettings;
@@ -15,9 +20,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class IdentitySettingsControllerTest {
   private static final UUID TENANT = new UUID(0, 1);
@@ -58,6 +70,45 @@ class IdentitySettingsControllerTest {
                               true,
                               List.of(new EffectivePermissions.Grant(facility, true, granted)))),
                   (tenant, user) -> true)));
+
+  @AfterEach
+  void clearSession() {
+    SecurityContextHolder.clearContext();
+  }
+
+  @Test
+  void settingsRoutesUseTheSignedSessionAndAuditChanges() throws Exception {
+    MockMvc http =
+        MockMvcBuilders.standaloneSetup(api)
+            .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
+            .build();
+    SecurityContextHolder.getContext()
+        .setAuthentication(new JwtAuthenticationToken(session(TENANT)));
+
+    http.perform(get("/api/v1/identity/settings"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("\"localLoginEnabled\":true")))
+        .andExpect(content().string(containsString("\"sessionIdleTimeoutMinutes\":30")));
+
+    http.perform(
+            put("/api/v1/identity/settings")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"ssoEnabled\":true,\"localLoginEnabled\":true}"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("\"ssoEnabled\":true")));
+    assertEquals(1, audited.size());
+
+    http.perform(
+            put("/api/v1/identity/settings")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"ssoEnabled\":true,\"localLoginEnabled\":false}"))
+        .andExpect(status().is(422))
+        .andExpect(content().string(containsString("IDENTITY-SETTINGS-REFUSED")));
+    assertEquals(1, audited.size());
+
+    SecurityContextHolder.clearContext();
+    http.perform(get("/api/v1/identity/settings")).andExpect(status().isForbidden());
+  }
 
   @Test
   void readsDefaultsForTheSessionTenant() {

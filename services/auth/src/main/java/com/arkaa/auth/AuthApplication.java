@@ -4,8 +4,12 @@ import com.arkaa.auth.adapter.out.catalog.ModulePermissions;
 import com.arkaa.auth.adapter.out.identity.DirectoryHttpReader;
 import com.arkaa.auth.adapter.out.identity.IdentityDirectory;
 import com.arkaa.auth.adapter.out.identity.ReconciliationJob;
+import com.arkaa.auth.adapter.out.persistence.IdentityConfigurationStore;
 import com.arkaa.auth.adapter.out.persistence.PermissionAccounts;
 import com.arkaa.auth.application.EffectivePermissions;
+import com.arkaa.auth.application.FacilityAssignments;
+import com.arkaa.auth.application.IdentitySettings;
+import com.arkaa.auth.application.TenantAdministration;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.file.Files;
@@ -48,6 +52,22 @@ public class AuthApplication {
   @Bean
   EffectivePermissions permissions(PermissionAccounts accounts, IdentityDirectory identity) {
     return new EffectivePermissions(accounts, identity);
+  }
+
+  @Bean
+  IdentityConfigurationStore identityConfigurationStore(DataSource source) {
+    return new IdentityConfigurationStore(source);
+  }
+
+  @Bean
+  IdentitySettings identitySettings(IdentityConfigurationStore store) {
+    return new IdentitySettings(store);
+  }
+
+  @Bean
+  TenantAdministration tenantAdministration(
+      FacilityAssignments assignments, EffectivePermissions permissions) {
+    return new TenantAdministration(assignments, permissions);
   }
 
   @Bean

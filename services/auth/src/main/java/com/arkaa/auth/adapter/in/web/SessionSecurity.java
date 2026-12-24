@@ -37,6 +37,10 @@ class SessionSecurity {
                     "/api/auth/v1/me/permissions",
                     "/api/auth/v1/me/roles")
                 .authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/v1/identity/settings")
+                .authenticated()
+                .requestMatchers(HttpMethod.PUT, "/api/v1/identity/settings")
+                .authenticated()
                 .anyRequest()
                 .denyAll())
         .oauth2ResourceServer(resource ->

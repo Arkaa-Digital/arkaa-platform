@@ -11,14 +11,19 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
  * HTTP adapter for the tenant sign-in settings. The tenant and actor come only from the signed
  * session; reading needs tenant-wide ADMIN.IDENTITY.READ and changing needs ADMIN.IDENTITY.MANAGE.
- * It is registered with its routes once the audit adapter is wired, so no route is served before
- * every change can be audited.
+ * Every change is audited in the same transaction by the settings store.
  */
+@RestController
 final class IdentitySettingsController {
   private final IdentitySettings settings;
   private final TenantAdministration administration;
@@ -42,7 +47,8 @@ final class IdentitySettingsController {
     }
   }
 
-  ResponseEntity<?> read(Jwt jwt) {
+  @GetMapping("/api/v1/identity/settings")
+  ResponseEntity<?> read(@AuthenticationPrincipal Jwt jwt) {
     var caller = Caller.of(jwt);
     if (caller == null
         || !administration.holds(caller.tenant, caller.user, TenantAdministration.READ)) {
@@ -51,7 +57,9 @@ final class IdentitySettingsController {
     return ok(SettingsBody.of(settings.read(caller.tenant)));
   }
 
-  ResponseEntity<?> update(Jwt jwt, SettingsBody body) {
+  @PutMapping("/api/v1/identity/settings")
+  ResponseEntity<?> update(
+      @AuthenticationPrincipal Jwt jwt, @RequestBody(required = false) SettingsBody body) {
     var caller = Caller.of(jwt);
     if (caller == null
         || !administration.holds(caller.tenant, caller.user, TenantAdministration.MANAGE)) {
