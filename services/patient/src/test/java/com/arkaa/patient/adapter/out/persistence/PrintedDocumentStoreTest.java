@@ -10,6 +10,7 @@ import com.arkaa.patient.application.Directory.Context;
 import com.arkaa.patient.domain.PrintedDocumentPolicy.Issue;
 import com.arkaa.patient.domain.PrintedDocumentPolicy.Reason;
 import com.arkaa.platform.persistence.ServiceMigrations;
+import java.util.List;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
@@ -179,6 +180,33 @@ class PrintedDocumentStoreTest {
   private static int advisoryLocks() {
     return db.queryForObject(
         "select count(*) from pg_locks where locktype = 'advisory'", Integer.class);
+  }
+
+  @Test
+  void printedDocumentsAreListedNewestFirstForTheTenantOnly() {
+    var id = patient();
+    var c = context(TENANT);
+    store.record(c, id, "PATIENT_CARD", UUID.randomUUID(), new Issue(0, null, null));
+    store.record(c, id, "PATIENT_REG_SLIP", UUID.randomUUID(), new Issue(0, null, null));
+    store.record(c, id, "PATIENT_CARD", UUID.randomUUID(), new Issue(1, Reason.DAMAGED, null));
+    var all = store.printed(c, id, null, 10);
+    assertEquals(
+        List.of("PATIENT_CARD#1", "PATIENT_REG_SLIP#0", "PATIENT_CARD#0"),
+        all.stream().map(p -> p.documentType() + "#" + p.reprintNo()).toList());
+    assertEquals("DAMAGED", all.getFirst().reasonCode());
+    assertEquals(ACTOR, all.getFirst().issuedBy());
+    assertEquals(2, store.printed(c, id, all.getFirst().id(), 10).size());
+    assertEquals(1, store.printed(c, id, null, 1).size());
+    assertTrue(store.printed(context(UUID.randomUUID()), id, null, 10).isEmpty());
+    store.auditRead(c, id);
+    assertEquals(
+        1,
+        db.queryForObject(
+            "select count(*) from patient_service.patient_access where operation = ?"
+                + " and patient_ids = ?::uuid[]",
+            Integer.class,
+            "READ_PRINTED_DOCUMENTS",
+            "{" + id + "}"));
   }
 
   @Test

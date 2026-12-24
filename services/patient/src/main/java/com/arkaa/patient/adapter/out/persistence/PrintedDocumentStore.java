@@ -3,8 +3,11 @@ package com.arkaa.patient.adapter.out.persistence;
 import com.arkaa.kernel.domain.UuidV7;
 import com.arkaa.patient.application.Directory.Context;
 import com.arkaa.patient.application.RegistrationDocuments;
+import com.arkaa.patient.application.RegistrationDocuments.Printed;
 import com.arkaa.patient.domain.PrintedDocumentPolicy.Issue;
 import com.arkaa.patient.domain.RegistrationDocumentFields.Patient;
+import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
@@ -139,6 +142,51 @@ public final class PrintedDocumentStore implements RegistrationDocuments.Store {
         .param("facility", c.facility())
         .param("key", c.key())
         .param("operation", (issue.reprintNo() == 0 ? "ISSUE_" : "REPRINT_") + type)
+        .param("patients", "{" + patient + "}")
+        .param("actor", c.actor())
+        .update();
+  }
+
+  @Override
+  public List<Printed> printed(Context c, UUID patient, UUID before, int limit) {
+    return jdbc.sql(
+            """
+            SELECT id,document_id,document_type,reprint_no,reason_code,created_at,created_by
+            FROM patient_service.patient_printed_document
+            WHERE tenant_id=:tenant AND patient_id=:patient AND deleted_at IS NULL
+              AND (CAST(:before AS uuid) IS NULL OR id < CAST(:before AS uuid))
+            ORDER BY id DESC
+            LIMIT :limit
+            """)
+        .param("tenant", c.tenant())
+        .param("patient", patient)
+        .param("before", before)
+        .param("limit", limit)
+        .query((r, n) ->
+            new Printed(
+                r.getObject("id", UUID.class),
+                r.getObject("document_id", UUID.class),
+                r.getString("document_type"),
+                r.getInt("reprint_no"),
+                r.getString("reason_code"),
+                r.getObject("created_at", OffsetDateTime.class).toInstant(),
+                r.getObject("created_by", UUID.class)))
+        .list();
+  }
+
+  @Override
+  public void auditRead(Context c, UUID patient) {
+    jdbc.sql(
+            """
+            INSERT INTO patient_service.patient_access(id,tenant_id,facility_id,request_id,operation,
+              patient_ids,created_by,updated_by)
+            VALUES(:id,:tenant,:facility,:key,'READ_PRINTED_DOCUMENTS',CAST(:patients AS uuid[]),
+              :actor,:actor)
+            """)
+        .param("id", ids.generate())
+        .param("tenant", c.tenant())
+        .param("facility", c.facility())
+        .param("key", c.key())
         .param("patients", "{" + patient + "}")
         .param("actor", c.actor())
         .update();

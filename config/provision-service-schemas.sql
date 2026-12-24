@@ -66,6 +66,9 @@ BEGIN
                 ELSIF service_schema = 'patient_service' AND relation.relname = 'patient_uhid_series' THEN
                     GRANT SELECT, UPDATE (next_value, updated_by) ON patient_service.patient_uhid_series
                         TO patient_service_app;
+                ELSIF service_schema = 'patient_service' AND relation.relname = 'patient_printed_document' THEN
+                    -- Printed documents are append-only (PAT-101); the application never changes one.
+                    GRANT SELECT, INSERT ON patient_service.patient_printed_document TO patient_service_app;
                 ELSIF service_schema = 'patient_service' AND relation.relname = 'patient_duplicate_candidate' THEN
                     GRANT SELECT, INSERT ON patient_service.patient_duplicate_candidate TO patient_service_app;
                 ELSIF relation.relname IN ('audit_log', 'patient_access') THEN

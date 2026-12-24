@@ -181,6 +181,13 @@ CORE-038: `GET /api/v1/patients/{id}` (`PAT.PATIENT.READ`) answers a patient vis
 or one the caller registered there that is not yet classified (never VIP or medico-legal); anything
 else is 404 `PATIENT_NOT_FOUND`. Reads are audited as READ; the mobile is masked. List and duplicate
 rows carry the UHID and the masked mobile (first two and last two digits, as every response).
+PAT-101: `POST /api/v1/patients/{id}/documents` (`PAT.CARD.PRINT`) issues a registration card
+(CR80) or slip (A5) through the document service; a reprint needs a reason, prints `REPRINT n` and
+is audited; only a rendered document is recorded (append-only `patient_printed_document`) and
+announced as `pat.patient.document-issued.v1` (patient id, type and reprint number only).
+`GET /api/v1/patients/{id}/documents` (`PAT.PATIENT.READ`) lists them newest first, 50 a page, and
+is audited as READ_PRINTED_DOCUMENTS. Without `arkaa.patient.document-service.url` and a service
+credential every print answers 503 `DOCUMENT_SERVICE_UNAVAILABLE` (print later from the details).
 
 Next: see issues labelled `status:ready`.
 

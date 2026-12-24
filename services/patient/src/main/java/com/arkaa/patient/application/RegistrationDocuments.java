@@ -1,11 +1,22 @@
 package com.arkaa.patient.application;
 
+import com.arkaa.kernel.domain.UuidV7;
 import com.arkaa.patient.application.Directory.Context;
 import com.arkaa.patient.domain.PrintedDocumentPolicy;
 import com.arkaa.patient.domain.PrintedDocumentPolicy.Issue;
 import com.arkaa.patient.domain.PrintedDocumentPolicy.Reason;
+import com.arkaa.platform.events.EventEnvelope;
+import com.arkaa.platform.events.EventPublisher;
 import com.arkaa.platform.security.RequestDataScope;
 import com.arkaa.platform.security.RequestDataScope.Scope;
+import java.net.URI;
+import java.nio.ByteBuffer;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
@@ -21,6 +32,8 @@ import org.springframework.transaction.support.TransactionOperations;
  */
 public class RegistrationDocuments {
   static final Set<String> TYPES = Set.of("PATIENT_CARD", "PATIENT_REG_SLIP");
+  static final int PAGE = 50;
+  static final String ISSUED = "pat.patient.document-issued.v1";
 
   /** Printed documents of the patient service. */
   public interface Store {
@@ -42,6 +55,12 @@ public class RegistrationDocuments {
 
     /** Durable audit entry with user, time and reason; never patient identifiers in clear. */
     void audit(Context c, UUID patient, String type, Issue issue);
+
+    /** Printed documents of a visible patient, newest first, older than {@code before}. */
+    List<Printed> printed(Context c, UUID patient, UUID before, int limit);
+
+    /** Durable audit entry for a read of the printed documents. */
+    void auditRead(Context c, UUID patient);
   }
 
   /** Document service (CORE-014): renders the PDF and returns a short-lived download link. */
@@ -52,6 +71,19 @@ public class RegistrationDocuments {
   public record Rendered(UUID documentId, String downloadUrl) {}
 
   public record Issued(UUID documentId, String downloadUrl, int reprintNo) {}
+
+  /** One printed document; {@code id} is the record's own key and only used for paging. */
+  public record Printed(
+      UUID id,
+      UUID documentId,
+      String documentType,
+      int reprintNo,
+      String reasonCode,
+      Instant issuedAt,
+      UUID issuedBy) {}
+
+  /** One page of printed documents and the opaque cursor of the next page, if any. */
+  public record Page(List<Printed> items, String nextCursor) {}
 
   /** Answered as 404 PATIENT_NOT_FOUND, also for another tenant's or a hidden patient. */
   public static final class PatientNotFound extends RuntimeException {
@@ -77,15 +109,25 @@ public class RegistrationDocuments {
   private final Store store;
   private final Renderer renderer;
   private final TransactionOperations transactions;
+  private final EventPublisher events;
+  private final Clock clock;
+  private final UuidV7 ids = new UuidV7();
 
   /**
-   * The lock, the reprint number, the render and the record run in one transaction, so the
-   * transaction-scoped reprint lock is held until the document is recorded.
+   * The lock, the reprint number, the render, the record and the event run in one transaction, so
+   * the transaction-scoped reprint lock is held until the document is recorded and announced.
    */
-  public RegistrationDocuments(Store store, Renderer renderer, TransactionOperations transactions) {
-    this.store = store;
-    this.renderer = renderer;
-    this.transactions = transactions;
+  public RegistrationDocuments(
+      Store store,
+      Renderer renderer,
+      TransactionOperations transactions,
+      EventPublisher events,
+      Clock clock) {
+    this.store = Objects.requireNonNull(store, "store");
+    this.renderer = Objects.requireNonNull(renderer, "renderer");
+    this.transactions = Objects.requireNonNull(transactions, "transactions");
+    this.events = Objects.requireNonNull(events, "events");
+    this.clock = Objects.requireNonNull(clock, "clock");
   }
 
   private static Context context(RequestDataScope user, UUID key, String permission) {
@@ -120,7 +162,56 @@ public class RegistrationDocuments {
       var rendered = renderer.render(c, patient, type, issue.reprintNo());
       store.record(c, patient, type, rendered.documentId(), issue);
       store.audit(c, patient, type, issue);
+      events.publish(issued(c, patient, type, issue.reprintNo()));
       return new Issued(rendered.documentId(), rendered.downloadUrl(), issue.reprintNo());
     });
+  }
+
+  /** Printed documents of a patient visible at the selected facility; every read is audited. */
+  public Page printed(RequestDataScope user, UUID key, UUID patient, String cursor) {
+    var c = context(user, key, "PAT.PATIENT.READ");
+    UUID before = decode(cursor);
+    if (patient == null || !store.visible(c, patient)) {
+      throw new PatientNotFound();
+    }
+    var rows = store.printed(c, patient, before, PAGE + 1);
+    var items = List.copyOf(rows.subList(0, Math.min(PAGE, rows.size())));
+    store.auditRead(c, patient);
+    String next = rows.size() > PAGE ? encode(items.getLast().id()) : null;
+    return new Page(items, next);
+  }
+
+  private EventEnvelope issued(Context c, UUID patient, String type, int reprintNo) {
+    return new EventEnvelope(
+        ids.generate(),
+        URI.create("/patient"),
+        ISSUED,
+        clock.instant(),
+        c.tenant(),
+        c.facility(),
+        c.actor(),
+        ids.generate().toString().replace("-", ""),
+        patient.toString(),
+        Map.of("patientId", patient, "documentType", type, "reprintNo", reprintNo));
+  }
+
+  static String encode(UUID id) {
+    var bytes =
+        ByteBuffer.allocate(16)
+            .putLong(id.getMostSignificantBits())
+            .putLong(id.getLeastSignificantBits())
+            .array();
+    return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+  }
+
+  static UUID decode(String cursor) {
+    if (cursor == null || cursor.isEmpty()) {
+      return null;
+    }
+    if (cursor.length() != 22) {
+      throw new IllegalArgumentException("Invalid cursor");
+    }
+    var buffer = ByteBuffer.wrap(Base64.getUrlDecoder().decode(cursor));
+    return new UUID(buffer.getLong(), buffer.getLong());
   }
 }

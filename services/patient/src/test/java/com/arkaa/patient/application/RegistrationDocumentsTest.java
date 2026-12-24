@@ -1,6 +1,7 @@
 package com.arkaa.patient.application;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -10,12 +11,18 @@ import com.arkaa.patient.application.Directory.Context;
 import com.arkaa.patient.application.RegistrationDocuments.DocumentServiceUnavailable;
 import com.arkaa.patient.application.RegistrationDocuments.PatientNotActive;
 import com.arkaa.patient.application.RegistrationDocuments.PatientNotFound;
+import com.arkaa.patient.application.RegistrationDocuments.Printed;
 import com.arkaa.patient.domain.PrintedDocumentPolicy.Issue;
 import com.arkaa.patient.domain.PrintedDocumentPolicy.Reason;
 import com.arkaa.patient.domain.PrintedDocumentPolicy.Refusal;
 import com.arkaa.patient.domain.PrintedDocumentPolicy.RefusedException;
+import com.arkaa.platform.events.EventEnvelope;
+import com.arkaa.platform.events.EventPublisher;
 import com.arkaa.platform.security.RequestDataScope;
 import com.arkaa.platform.security.RequestDataScope.Scope;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -26,12 +33,21 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.support.TransactionOperations;
 
 class RegistrationDocumentsTest
-    implements RegistrationDocuments.Store, RegistrationDocuments.Renderer {
+    implements RegistrationDocuments.Store, RegistrationDocuments.Renderer, EventPublisher {
   private static final String CARD = "PATIENT_CARD";
   private final UUID tenant = UUID.randomUUID(), actor = UUID.randomUUID();
   private final UUID patient = UUID.randomUUID(), key = UUID.randomUUID();
+  private static final Instant NOW = Instant.parse("2026-12-25T04:00:00Z");
   private final RegistrationDocuments service =
-      new RegistrationDocuments(this, this, TransactionOperations.withoutTransaction());
+      new RegistrationDocuments(
+          this,
+          this,
+          TransactionOperations.withoutTransaction(),
+          this,
+          Clock.fixed(NOW, ZoneOffset.UTC));
+  private final List<EventEnvelope> published = new ArrayList<>();
+  private final List<Printed> issued = new ArrayList<>();
+  private final List<String> reads = new ArrayList<>();
   private final List<String> recorded = new ArrayList<>();
   private final List<String> audited = new ArrayList<>();
   private OptionalInt last = OptionalInt.empty();
@@ -78,6 +94,29 @@ class RegistrationDocumentsTest
   @Override
   public void audit(Context c, UUID id, String type, Issue issue) {
     audited.add(c.actor() + ":" + type + "#" + issue.reprintNo() + ":" + issue.reason());
+  }
+
+  @Override
+  public List<Printed> printed(Context c, UUID id, UUID before, int limit) {
+    reads.add("page:" + before + ":" + limit);
+    return issued.stream()
+        .filter(p -> before == null || p.id().compareTo(before) < 0)
+        .limit(limit)
+        .toList();
+  }
+
+  @Override
+  public void auditRead(Context c, UUID id) {
+    reads.add("audit:" + c.actor());
+  }
+
+  @Override
+  public void publish(EventEnvelope event) {
+    published.add(event);
+  }
+
+  private Printed printedRow(long order) {
+    return new Printed(new UUID(0, order), UUID.randomUUID(), CARD, (int) order, null, NOW, actor);
   }
 
   @Override
@@ -158,5 +197,66 @@ class RegistrationDocumentsTest
   void theReprintNumberIsReadUnderTheLockBeforeRendering() {
     service.issue(printer(), key, patient, CARD, null, null);
     assertEquals(List.of("lock:PATIENT_CARD", "last:PATIENT_CARD", "render:PATIENT_CARD"), calls);
+  }
+
+  @Test
+  void anIssueAnnouncesTheDocumentWithIdentifiersOnly() {
+    service.issue(printer(), key, patient, CARD, null, null);
+    assertEquals(1, published.size());
+    var event = published.getFirst();
+    assertEquals("pat.patient.document-issued.v1", event.type());
+    assertEquals(tenant, event.tenantId());
+    assertEquals(actor, event.actorId());
+    assertEquals(NOW, event.occurredAt());
+    assertEquals(patient.toString(), event.subject());
+    assertEquals(Map.of("patientId", patient, "documentType", CARD, "reprintNo", 0), event.data());
+  }
+
+  @Test
+  void nothingIsAnnouncedWhenTheDocumentIsNotRenderedOrTheReprintIsRefused() {
+    rendererDown = true;
+    assertThrows(
+        DocumentServiceUnavailable.class,
+        () -> service.issue(printer(), key, patient, CARD, null, null));
+    rendererDown = false;
+    last = OptionalInt.of(0);
+    assertThrows(
+        RefusedException.class, () -> service.issue(printer(), key, patient, CARD, null, null));
+    assertTrue(published.isEmpty());
+  }
+
+  @Test
+  void printedDocumentsAreListedNewestFirstInPagesAndTheReadIsAudited() {
+    for (long n = 60; n >= 1; n--) {
+      issued.add(printedRow(n));
+    }
+    var reader = user(Map.of("PAT.PATIENT.READ", Scope.FACILITY));
+    var first = service.printed(reader, key, patient, null);
+    assertEquals(50, first.items().size());
+    assertEquals(60, first.items().getFirst().reprintNo());
+    var second = service.printed(reader, key, patient, first.nextCursor());
+    assertEquals(10, second.items().size());
+    assertEquals(1, second.items().getLast().reprintNo());
+    assertNull(second.nextCursor());
+    var audits = reads.stream().filter(r -> r.startsWith("audit:")).toList();
+    assertEquals(List.of("audit:" + actor, "audit:" + actor), audits);
+  }
+
+  @Test
+  void listingNeedsReadAccessAndAVisiblePatient() {
+    assertThrows(AccessDeniedException.class, () -> service.printed(printer(), key, patient, null));
+    var reader = user(Map.of("PAT.PATIENT.READ", Scope.FACILITY));
+    assertThrows(
+        PatientNotFound.class, () -> service.printed(reader, key, UUID.randomUUID(), null));
+    assertTrue(reads.isEmpty());
+  }
+
+  @Test
+  void aCursorThatIsNotOneOfOursIsRefused() {
+    var reader = user(Map.of("PAT.PATIENT.READ", Scope.FACILITY));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> service.printed(reader, key, patient, "not-a-cursor"));
+    assertTrue(reads.isEmpty());
   }
 }
