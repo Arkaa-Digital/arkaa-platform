@@ -113,6 +113,14 @@ class UserDirectoryTest {
   }
 
   @Test
+  void find_readsOnlyUsersOfTheTenant() {
+    var user = accounts.add(TENANT, account("Kavya Nair", "kavya", true, false));
+
+    assertEquals(Optional.of(user), directory.find(TENANT, user.id()));
+    assertTrue(directory.find(OTHER_TENANT, user.id()).isEmpty());
+  }
+
+  @Test
   void act_keepsTheDirectoryFailureWhenTheFailedAuditCannotBeWritten() {
     var user = accounts.add(TENANT, account("Kavya Nair", "kavya", true, false));
     accounts.unavailable = true;

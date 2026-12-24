@@ -39,6 +39,11 @@ public final class UserDirectory {
         matching.subList((int) from, (int) to), query.page(), query.size(), matching.size());
   }
 
+  /** Reads one user of the tenant; a user of another tenant is never found. */
+  public Optional<Account> find(UUID tenant, UUID user) {
+    return accounts.find(Objects.requireNonNull(tenant), Objects.requireNonNull(user));
+  }
+
   public void act(UUID tenant, UUID actor, UUID user, Action action) {
     Objects.requireNonNull(tenant);
     Objects.requireNonNull(actor);
