@@ -96,24 +96,29 @@ public final class CompactRuntime implements AutoCloseable {
     }
     var builder = new SpringApplicationBuilder(application).registerShutdownHook(false);
     if (service == CompactManifest.Service.AUTH) {
-      builder.environment(authEnvironment(environment));
+      builder.environment(serviceEnvironment(environment, "arkaa.auth."));
+    }
+    if (service == CompactManifest.Service.PATIENT) {
+      // Identifier keys reach only the patient service (CORE-040).
+      builder.environment(serviceEnvironment(environment, "arkaa.patient."));
     }
     return (ServletWebServerApplicationContext) builder.run(options.toArray(String[]::new));
   }
 
-  private static ConfigurableEnvironment authEnvironment(ConfigurableEnvironment parent) {
+  private static ConfigurableEnvironment serviceEnvironment(
+      ConfigurableEnvironment parent, String prefix) {
     var configuration = new LinkedHashMap<String, Object>();
     for (var source : parent.getPropertySources()) {
       if (source instanceof EnumerablePropertySource<?> enumerable) {
         for (String name : enumerable.getPropertyNames()) {
-          if (name.startsWith("arkaa.auth.")) {
+          if (name.startsWith(prefix)) {
             configuration.putIfAbsent(name, parent.getRequiredProperty(name));
           }
         }
       }
     }
     var child = new StandardEnvironment();
-    child.getPropertySources().addFirst(new MapPropertySource("compactAuth", configuration));
+    child.getPropertySources().addFirst(new MapPropertySource("compactService", configuration));
     return child;
   }
 
