@@ -5,6 +5,7 @@ import com.arkaa.patient.application.ImportRow;
 import com.arkaa.patient.application.PatientOperations;
 import com.arkaa.patient.application.PatientRegistration;
 import com.arkaa.patient.application.Registration;
+import com.arkaa.patient.application.Registrations.Details;
 import com.arkaa.patient.application.Registrations.Registered;
 import com.arkaa.platform.security.RequestDataScope;
 import com.arkaa.platform.security.RequiresPermission;
@@ -15,6 +16,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -38,6 +41,15 @@ public class PatientController {
       @RequestHeader("Idempotency-Key") UUID key, @RequestBody Registration input) {
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(registration.register(RequestDataScope.require(), key, input));
+  }
+
+  @GetMapping("/{id}")
+  @RequiresPermission("PAT.PATIENT.READ")
+  public Details details(
+      @PathVariable UUID id,
+      @RequestHeader(value = "X-Request-Id", required = false) UUID request) {
+    return registration.details(
+        RequestDataScope.require(), request == null ? UUID.randomUUID() : request, id);
   }
 
   @PostMapping("/search")
@@ -71,6 +83,20 @@ public class PatientController {
   @RequiresPermission("PAT.PATIENT.IMPORT")
   public void ingest(@RequestHeader("Idempotency-Key") UUID key, @RequestBody ImportRow input) {
     operations.ingest(RequestDataScope.require(), key, input);
+  }
+
+  @ExceptionHandler(PatientRegistration.NotFound.class)
+  ProblemDetail notFound() {
+    var problem = ProblemDetail.forStatus(HttpStatus.NOT_FOUND);
+    problem.setProperty("code", "PATIENT_NOT_FOUND");
+    return problem;
+  }
+
+  @ExceptionHandler(PatientRegistration.DuplicateRefused.class)
+  ProblemDetail duplicate() {
+    var problem = ProblemDetail.forStatus(HttpStatus.CONFLICT);
+    problem.setProperty("code", "PATIENT_DUPLICATE");
+    return problem;
   }
 
   @ExceptionHandler(PatientRegistration.SeriesMissing.class)

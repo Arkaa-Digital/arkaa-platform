@@ -35,6 +35,32 @@ paths:
           description: Conflicting registration
         '422':
           description: The facility has no UHID series (code UHID_SERIES_MISSING)
+  /api/v1/patients/{id}:
+    get:
+      summary: Patient details for the selected facility (CORE-038)
+      description: >-
+        Needs PAT.PATIENT.READ at facility or tenant scope. Found when the record is visible for
+        disclosure at the facility, or when the caller registered it there and it is not yet
+        classified. Every read is audited. The mobile number is masked.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: X-Request-Id
+          in: header
+          required: false
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Patient details
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PatientDetails'}
+        '403':
+          description: Permission missing
+        '404':
+          description: No such patient for the caller (code PATIENT_NOT_FOUND)
   /api/v1/patients/search:
     post:
       summary: Facility patient search
@@ -625,6 +651,8 @@ components:
       additionalProperties: false
       properties:
         id: {type: string, format: uuid, description: Internal record reference}
+        uhid: {type: string}
+        mobile: {type: string, description: 'Masked: first two and last two digits'}
         name: {type: string}
         age: {type: [integer, 'null']}
         gender: {type: string}
@@ -662,13 +690,27 @@ components:
         gender: {enum: [MALE, FEMALE, OTHER]}
         mobile: {type: string, pattern: '^[6-9][0-9]{9}$'}
         dateOfBirth: {type: string, format: date}
+    PatientDetails:
+      type: object
+      required: [id, uhid, name, gender, mobile, status, registeredAt, emergency]
+      properties:
+        id: {type: string, format: uuid}
+        uhid: {type: string}
+        name: {type: string}
+        gender: {enum: [MALE, FEMALE, OTHER]}
+        dateOfBirth: {type: [string, 'null'], format: date}
+        ageYears: {type: [integer, 'null']}
+        mobile: {type: string, description: 'Masked: first two and last two digits'}
+        status: {enum: [ACTIVE, INACTIVE, DECEASED, MERGED]}
+        registeredAt: {type: string, format: date-time}
+        emergency: {type: boolean}
     RegisteredPatient:
       type: object
       required: [id, uhid, mobile]
       properties:
         id: {type: string, format: uuid}
         uhid: {type: string}
-        mobile: {type: string, description: Masked, last four digits only}
+        mobile: {type: string, description: 'Masked: first two and last two digits'}
     PatientImport:
       type: object
       required: [uhid, firstName, gender, mobile, dateOfBirth]

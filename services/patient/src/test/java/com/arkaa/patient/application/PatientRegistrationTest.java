@@ -105,6 +105,43 @@ class PatientRegistrationTest implements Registrations {
     recorded.add(candidate);
   }
 
+  @Override
+  public Optional<Details> details(Context context, UUID id) {
+    return id.equals(patient)
+        ? Optional.of(
+            new Details(
+                patient,
+                "OPD00000001",
+                "Asha Rao",
+                "FEMALE",
+                LocalDate.of(1990, 5, 1),
+                null,
+                "9876543210",
+                "ACTIVE",
+                CLOCK.instant(),
+                false))
+        : Optional.empty();
+  }
+
+  @Test
+  void detailsAreMaskedAuditedAndHiddenWithoutAccess() {
+    var reader = user(Map.of("PAT.PATIENT.READ", Scope.FACILITY));
+    UUID key = UUID.randomUUID();
+
+    var found = service.details(reader, key, patient);
+
+    assertEquals("98XXXXXX10", found.mobile());
+    assertEquals("Asha Rao", found.name());
+    assertEquals(List.of("READ:[" + patient + "]"), audits);
+    assertEquals("Details[redacted]", found.toString());
+    var missing =
+        assertThrows(PatientRegistration.NotFound.class, () -> service.details(reader, key, actor));
+    assertEquals("PATIENT_NOT_FOUND", missing.getMessage());
+    var creator = user(Map.of("PAT.PATIENT.CREATE", Scope.FACILITY));
+    assertThrows(AccessDeniedException.class, () -> service.details(creator, key, patient));
+    assertEquals(1, audits.size());
+  }
+
   @Test
   void registersRecordsSuspectsAuditsAndAnnouncesWithIdentifiersOnly() {
     var front = user(Map.of("PAT.PATIENT.CREATE", Scope.FACILITY));
@@ -113,7 +150,7 @@ class PatientRegistrationTest implements Registrations {
 
     assertEquals(patient, registered.id());
     assertEquals("OPD00000001", registered.uhid());
-    assertEquals("XXXXXX3210", registered.mobile());
+    assertEquals("98XXXXXX10", registered.mobile());
     assertEquals(List.of(mobileAndName), recorded);
     assertEquals(List.of("REGISTER:[" + patient + "]"), audits);
     var event = events.getFirst();
@@ -132,7 +169,7 @@ class PatientRegistrationTest implements Registrations {
     var tenantWide = user(Map.of("PAT.PATIENT.CREATE", Scope.TENANT));
     var again = service.register(tenantWide, UUID.randomUUID(), input);
 
-    assertEquals("XXXXXX3210", again.mobile());
+    assertEquals("98XXXXXX10", again.mobile());
     assertTrue(events.isEmpty());
     assertTrue(audits.isEmpty());
   }

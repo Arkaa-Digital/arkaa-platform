@@ -1,6 +1,8 @@
 package com.arkaa.patient.application;
 
 import com.arkaa.patient.application.Directory.Context;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,6 +22,12 @@ public interface Registrations {
 
   void recordSuspect(Context context, UUID patient, UUID candidate, int score);
 
+  /**
+   * A patient of the facility that is visible for disclosure, or that the caller registered and is
+   * not yet classified; empty otherwise.
+   */
+  Optional<Details> details(Context context, UUID patient);
+
   record Registered(UUID id, String uhid, String mobile) {
     @Override
     public String toString() {
@@ -28,4 +36,21 @@ public interface Registrations {
   }
 
   record Suspect(UUID id, boolean mobile, boolean name, boolean birth) {}
+
+  record Details(
+      UUID id,
+      String uhid,
+      String name,
+      String gender,
+      LocalDate dateOfBirth,
+      Integer ageYears,
+      String mobile,
+      String status,
+      Instant registeredAt,
+      boolean emergency) {
+    @Override
+    public String toString() {
+      return "Details[redacted]";
+    }
+  }
 }
