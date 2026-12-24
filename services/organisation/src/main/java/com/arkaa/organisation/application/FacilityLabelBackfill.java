@@ -10,8 +10,8 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 /**
- * Runs the one-time facility label republish for every tenant at start-up (CORE-044). A tenant
- * that fails is retried at the next start; a tenant already done publishes nothing.
+ * Runs the one-time facility label republish for every tenant at start-up (CORE-044). A tenant that
+ * fails is retried at the next start; a tenant already done publishes nothing.
  */
 @Component
 public class FacilityLabelBackfill {
