@@ -73,8 +73,9 @@ public final class FacilityLabelStore implements FacilityLabelEvents.Repository,
     jdbc.sql(
             """
             INSERT INTO auth_service.facility_label AS l
-              (id, tenant_id, code, name, active, source_event_at, created_by, updated_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+              (id, tenant_id, facility_id, code, name, active, source_event_at, created_by,
+               updated_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (id) DO UPDATE
             SET code = EXCLUDED.code, name = EXCLUDED.name, active = EXCLUDED.active,
                 source_event_at = EXCLUDED.source_event_at, updated_by = EXCLUDED.updated_by
@@ -85,6 +86,7 @@ public final class FacilityLabelStore implements FacilityLabelEvents.Repository,
         .params(
             event.facilityId(),
             event.tenantId(),
+            event.facilityId(),
             event.code(),
             event.name(),
             event.active(),

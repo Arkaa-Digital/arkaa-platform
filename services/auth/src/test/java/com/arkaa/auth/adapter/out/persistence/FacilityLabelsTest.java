@@ -70,11 +70,12 @@ class FacilityLabelsTest {
     jdbc.update(
         """
         insert into auth_service.facility_label
-          (id, tenant_id, code, name, active, source_event_at, created_by, updated_by)
-        values (?, ?, ?, ?, ?, ?, ?, ?)
+          (id, tenant_id, facility_id, code, name, active, source_event_at, created_by, updated_by)
+        values (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         facility,
         tenant,
+        facility,
         code,
         name,
         active,

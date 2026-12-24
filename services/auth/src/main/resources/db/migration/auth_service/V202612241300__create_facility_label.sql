@@ -3,6 +3,7 @@
 CREATE TABLE facility_label (
     id uuid CONSTRAINT pk_facility_label PRIMARY KEY,
     tenant_id uuid NOT NULL,
+    facility_id uuid NOT NULL,
     code varchar(20) NOT NULL,
     name varchar(200) NOT NULL,
     active boolean NOT NULL DEFAULT true,
@@ -15,6 +16,7 @@ CREATE TABLE facility_label (
     deleted_at timestamptz,
     deleted_by uuid,
     CONSTRAINT uk_facility_label__tenant_id_id UNIQUE (tenant_id, id),
+    CONSTRAINT ck_facility_label__facility_id CHECK (facility_id = id),
     CONSTRAINT ck_facility_label__name CHECK (length(btrim(name)) > 0),
     CONSTRAINT ck_facility_label__deleted_consistency CHECK ((deleted_at IS NULL) = (deleted_by IS NULL))
 );
