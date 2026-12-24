@@ -47,6 +47,8 @@ class CloudEventsTest {
     refused(event(EVENT.toString(), "0.3", data));
     refused(event(UUID.randomUUID().toString(), "1.0", data));
     refused(event(EVENT.toString(), "1.0", "[]"));
+    refused("null");
+    refused(event(EVENT.toString(), "1.0", "{\"patientId\":null}"));
     refused("{\"specversion\":\"1.0\",\"id\":\"" + EVENT + "\"}");
     var noPatient = CloudEvents.read(event(EVENT.toString(), "1.0", "{\"patientId\":\"\"}"));
     assertThrows(IllegalArgumentException.class, () -> CloudEvents.dataId(noPatient, "patientId"));

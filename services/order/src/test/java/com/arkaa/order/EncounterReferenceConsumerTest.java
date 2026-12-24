@@ -34,7 +34,8 @@ class EncounterReferenceConsumerTest {
   @Test
   void encounterEvents_keepTheReferenceTableOnceAndInAnyOrder() throws Exception {
     var admin = prepareDatabase();
-    try (var store = new EncounterReferenceStore(source("ord_reference"))) {
+    String url = DATABASE.getJdbcUrl();
+    try (var store = new EncounterReferenceStore(url, "ord_reference", "synthetic")) {
       var references = new EncounterReferences(store);
       var listener = new EncounterEventListener(references);
       UUID open = UUID.randomUUID();

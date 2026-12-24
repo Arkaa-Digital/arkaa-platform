@@ -2,10 +2,8 @@ package com.arkaa.order.adapter.out.persistence;
 
 import com.arkaa.order.application.EncounterReferenceRepository;
 import com.arkaa.order.application.EncounterReferences;
-import com.arkaa.order.domain.EncounterReferenceStatus;
-import java.util.Arrays;
-import java.util.stream.Collectors;
-import javax.sql.DataSource;
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -15,16 +13,19 @@ import org.springframework.transaction.support.TransactionTemplate;
  * the reference and inbox tables; the application role keeps read-only access.
  */
 public final class EncounterReferenceStore implements EncounterReferenceRepository, AutoCloseable {
-  private static final String ORDER =
-      Arrays.stream(EncounterReferenceStatus.values())
-          .map(status -> "'" + status.name() + "'")
-          .collect(Collectors.joining(",", "ARRAY[", "]::text[]"));
-  private final DataSource source;
+  private final HikariDataSource source;
   private final JdbcClient jdbc;
   private final TransactionTemplate transactions;
 
-  public EncounterReferenceStore(DataSource source) {
-    this.source = source;
+  /** Opens the consumer's own small pool with the consumer role's credentials. */
+  public EncounterReferenceStore(String url, String username, String password) {
+    var config = new HikariConfig();
+    config.setPoolName("encounter-reference");
+    config.setJdbcUrl(url);
+    config.setUsername(username);
+    config.setPassword(password);
+    config.setMaximumPoolSize(2);
+    source = new HikariDataSource(config);
     jdbc = JdbcClient.create(source);
     transactions = new TransactionTemplate(new JdbcTransactionManager(source));
   }
@@ -68,9 +69,9 @@ public final class EncounterReferenceStore implements EncounterReferenceReposito
             ON CONFLICT (id) DO UPDATE
             SET status = EXCLUDED.status, updated_by = EXCLUDED.updated_by
             WHERE r.tenant_id = EXCLUDED.tenant_id
-              AND array_position(%1$s, EXCLUDED.status::text) > array_position(%1$s, r.status::text)
-            """
-                .formatted(ORDER))
+              AND array_position(ARRAY['OPEN','FINISHED'], EXCLUDED.status::text)
+                > array_position(ARRAY['OPEN','FINISHED'], r.status::text)
+            """)
         .params(
             event.encounterId(),
             event.tenantId(),
@@ -84,9 +85,7 @@ public final class EncounterReferenceStore implements EncounterReferenceReposito
   }
 
   @Override
-  public void close() throws Exception {
-    if (source instanceof AutoCloseable closeable) {
-      closeable.close();
-    }
+  public void close() {
+    source.close();
   }
 }

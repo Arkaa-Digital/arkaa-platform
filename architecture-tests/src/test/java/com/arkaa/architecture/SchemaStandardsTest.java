@@ -161,9 +161,11 @@ class SchemaStandardsTest {
     for (String[] reference : references) {
       String role = reference[0] + "_reference";
       assertEquals(
-          List.of(true, true, false, false, false),
+          List.of(true, true, true, true, false, false, false),
           List.of(
-              privilege(jdbc, role, reference[0] + "." + reference[1], "INSERT,UPDATE"),
+              privilege(jdbc, role, reference[0] + "." + reference[1], "SELECT"),
+              privilege(jdbc, role, reference[0] + "." + reference[1], "INSERT"),
+              privilege(jdbc, role, reference[0] + "." + reference[1], "UPDATE"),
               privilege(jdbc, role, reference[0] + ".processed_event", "INSERT"),
               privilege(jdbc, role, reference[0] + "." + reference[1], "DELETE,TRUNCATE"),
               privilege(jdbc, role, reference[0] + "." + reference[2], "SELECT,INSERT,UPDATE"),

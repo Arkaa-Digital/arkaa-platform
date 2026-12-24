@@ -3,8 +3,6 @@ package com.arkaa.order;
 import com.arkaa.order.adapter.in.events.EncounterEventListener;
 import com.arkaa.order.adapter.out.persistence.EncounterReferenceStore;
 import com.arkaa.order.application.EncounterReferences;
-import com.zaxxer.hikari.HikariConfig;
-import com.zaxxer.hikari.HikariDataSource;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -29,13 +27,7 @@ public class EncounterReferenceConsumerConfiguration {
       @Value("${arkaa.reference-consumer.datasource.url}") String url,
       @Value("${arkaa.reference-consumer.datasource.username}") String username,
       @Value("${arkaa.reference-consumer.datasource.password}") String password) {
-    var config = new HikariConfig();
-    config.setPoolName("encounter-reference");
-    config.setJdbcUrl(url);
-    config.setUsername(username);
-    config.setPassword(password);
-    config.setMaximumPoolSize(2);
-    return new EncounterReferenceStore(new HikariDataSource(config));
+    return new EncounterReferenceStore(url, username, password);
   }
 
   @Bean
@@ -49,7 +41,7 @@ public class EncounterReferenceConsumerConfiguration {
     backOff.setMaxInterval(60_000);
     backOff.setMaxElapsedTime(600_000);
     var handler = new DefaultErrorHandler(new DeadLetterPublishingRecoverer(kafka), backOff);
-    handler.addNotRetryableExceptions(IllegalArgumentException.class);
+    handler.addNotRetryableExceptions(IllegalArgumentException.class, NullPointerException.class);
     return handler;
   }
 }

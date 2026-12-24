@@ -33,7 +33,8 @@ class PatientReferenceConsumerTest {
   @Test
   void patientEvents_keepTheReferenceTableOnceAndInAnyOrder() throws Exception {
     var admin = prepareDatabase();
-    try (var store = new PatientReferenceStore(source("enc_reference"))) {
+    String url = DATABASE.getJdbcUrl();
+    try (var store = new PatientReferenceStore(url, "enc_reference", "synthetic")) {
       var references = new PatientReferences(store);
       var listener = new PatientEventListener(references);
       UUID registered = UUID.randomUUID();

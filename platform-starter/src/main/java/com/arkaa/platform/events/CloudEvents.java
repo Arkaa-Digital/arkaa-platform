@@ -21,7 +21,7 @@ public final class CloudEvents {
    */
   public static EventEnvelope read(String payload) {
     try {
-      Map<?, ?> root = JSON.readValue(payload, Map.class);
+      Map<?, ?> root = map(JSON.readValue(payload, Map.class));
       Map<?, ?> envelope = map(root.get("data"));
       if (!"1.0".equals(root.get("specversion"))) {
         throw new IllegalArgumentException("Unsupported event specification version");
@@ -32,6 +32,9 @@ public final class CloudEvents {
       }
       @SuppressWarnings("unchecked")
       Map<String, Object> data = (Map<String, Object>) map(envelope.get("data"));
+      if (data.containsKey(null) || data.containsValue(null)) {
+        throw new IllegalArgumentException("Event data holds an empty value");
+      }
       return new EventEnvelope(
           eventId,
           URI.create(text(root.get("source"))),
