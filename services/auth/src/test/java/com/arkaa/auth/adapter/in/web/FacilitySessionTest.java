@@ -3,6 +3,7 @@ package com.arkaa.auth.adapter.in.web;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.arkaa.auth.application.EffectivePermissions;
+import com.arkaa.auth.application.FacilityLabels;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,7 @@ class FacilitySessionTest {
   private final UUID facility = UUID.randomUUID();
   private boolean enabled = true;
   private boolean assigned = true;
+  private Map<UUID, FacilityLabels.Label> labels = Map.of();
   private final EffectivePermissions access =
       new EffectivePermissions(
           (t, f, u) ->
@@ -44,7 +46,8 @@ class FacilitySessionTest {
                       UUID.randomUUID()
                           .toString()
                           .getBytes(java.nio.charset.StandardCharsets.UTF_8)),
-              java.time.Clock.systemUTC()));
+              java.time.Clock.systemUTC()),
+          (t, ids) -> tenant.equals(t) ? labels : Map.of());
 
   @Test
   void signedSelectionExpiresAtFiveMinutes() throws com.nimbusds.jose.JOSEException {
@@ -76,6 +79,22 @@ class FacilitySessionTest {
         .claim("tenant_id", tenant.toString())
         .expiresAt(Instant.now().plusSeconds(600))
         .build();
+  }
+
+  @Test
+  void bootstrapShowsKnownFacilityNamesAndHidesDeactivatedFacilities() {
+    var jwt = bearer();
+    labels = Map.of(facility, new FacilityLabels.Label("Demo Hospital", true));
+    var body = (Map<?, ?>) api.bootstrap(jwt).getBody();
+    assertEquals(List.of(Map.of("id", facility, "name", "Demo Hospital")), body.get("facilities"));
+
+    labels = Map.of(facility, new FacilityLabels.Label("Demo Hospital", false));
+    assertEquals(403, api.bootstrap(jwt).getStatusCode().value());
+    assertEquals(
+        403,
+        api.select(jwt, new EffectivePermissionController.Selection(facility))
+            .getStatusCode()
+            .value());
   }
 
   @Test

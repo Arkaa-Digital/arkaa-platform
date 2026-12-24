@@ -58,7 +58,8 @@ BEGIN
                                service_schema, relation.relname, app_role);
                 IF (service_schema = 'practitioner_service' AND relation.relname IN ('department_location', 'credential_approval'))
                     OR (service_schema = 'encounter_service' AND relation.relname = 'patient_reference')
-                    OR (service_schema = 'order_service' AND relation.relname = 'encounter_reference') THEN
+                    OR (service_schema = 'order_service' AND relation.relname = 'encounter_reference')
+                    OR (service_schema = 'auth_service' AND relation.relname = 'facility_label') THEN
                     EXECUTE format('GRANT SELECT ON TABLE %I.%I TO %I', service_schema, relation.relname, app_role);
                 ELSIF service_schema = 'patient_service' AND relation.relname = 'patient_import_allocation' THEN
                     GRANT SELECT ON patient_service.patient_import_allocation TO patient_service_app;
@@ -85,10 +86,12 @@ BEGIN
 
     -- Event consumers that keep read-only reference tables (CORE-036) write through their own role:
     -- the reference table and the inbox only, never the application tables.
-    FOREACH service_schema IN ARRAY ARRAY['encounter_service', 'order_service'] LOOP
+    FOREACH service_schema IN ARRAY ARRAY['encounter_service', 'order_service', 'auth_service'] LOOP
         reference_role := service_schema || '_reference';
         reference_table := CASE service_schema
-            WHEN 'encounter_service' THEN 'patient_reference' ELSE 'encounter_reference' END;
+            WHEN 'encounter_service' THEN 'patient_reference'
+            WHEN 'auth_service' THEN 'facility_label'
+            ELSE 'encounter_reference' END;
         IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = reference_role) THEN
             EXECUTE format('CREATE ROLE %I NOLOGIN NOBYPASSRLS', reference_role);
         END IF;

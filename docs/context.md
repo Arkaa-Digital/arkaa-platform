@@ -229,7 +229,9 @@ Re-enabling an upstream identity does not restore local access. The local
 account must be re-enabled separately.
 
 Bootstrap returns active assigned facilities and no menu permissions. Facility
-labels currently use IDs. The bearer may supply name, tenant_name and
+names come from auth_service.facility_label, kept from organisation facility
+events (CORE-043); a facility without a label shows its ID, and a facility
+whose label is inactive is neither listed nor selectable. The bearer may supply name, tenant_name and
 licensed_modules. Clear menus on selection or token change. POST a facilityId
 to /api/auth/v1/me/facility and use the returned facilityToken as
 X-Facility-Token with X-Tenant-Id, X-Facility-Id and the same bearer on
