@@ -185,6 +185,53 @@ paths:
         '422':
           description: Would leave the tenant without a working sign-in method
   /api/v1/identity/users:
+    get:
+      summary: List the users of the authenticated tenant
+      description: Requires tenant-wide ADMIN.IDENTITY.READ. Sorted by name. Never returns credentials,
+        temporary passwords or session data. Users of other tenants are never listed.
+      security: *id001
+      parameters:
+      - name: q
+        in: query
+        description: Part of the name, username or e-mail.
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 100
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - enabled
+          - disabled
+          - locked
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+      - name: size
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPage'
+        '403':
+          description: Tenant-wide permission is required
+        '422':
+          description: Query parameters are invalid
+        '503':
+          description: The account directory is unavailable
     post:
       summary: Create a user with a one-time temporary password flow
       description: Requires tenant-wide ADMIN.IDENTITY.MANAGE. Audited without secrets. No password is
@@ -508,3 +555,27 @@ components:
           type: array
           items:
             type: string
+    UserPage:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - page
+      - size
+      - total
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/User'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 50
+        total:
+          type: integer
+          minimum: 0
