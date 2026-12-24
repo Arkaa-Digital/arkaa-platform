@@ -96,7 +96,7 @@ class ServiceTokensTest {
     var jwt = token(b -> {});
     refused(jwt, null, FACILITY);
     refused(jwt, TENANT, null);
-    refused(jwt, "00000000-0000-4000-8000-00000000000A", FACILITY);
+    refused(jwt, "0-0-4000-8000-1", FACILITY);
     refused(jwt, "x", FACILITY);
   }
 
