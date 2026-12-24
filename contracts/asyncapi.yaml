@@ -55,25 +55,55 @@ components:
   messages:
     FacilityCreated:
       name: organisation.facility.created.v1
+      summary: A facility was created; data carries the facility id, code, name and state only, no personal data.
       payload:
         allOf:
           - $ref: '#/components/messages/PlatformEvent/payload'
           - properties:
               type: {const: organisation.facility.created.v1}
+              data:
+                type: object
+                required: [facilityId, code, name, active]
+                additionalProperties: false
+                properties:
+                  facilityId: {type: string, format: uuid}
+                  code: {type: string, pattern: '^[A-Z0-9_-]{1,20}$'}
+                  name: {type: string, minLength: 1, maxLength: 200}
+                  active: {type: boolean}
     FacilityUpdated:
       name: organisation.facility.updated.v1
+      summary: A facility was updated; data carries the facility id, code, name and state only, no personal data.
       payload:
         allOf:
           - $ref: '#/components/messages/PlatformEvent/payload'
           - properties:
               type: {const: organisation.facility.updated.v1}
+              data:
+                type: object
+                required: [facilityId, code, name, active]
+                additionalProperties: false
+                properties:
+                  facilityId: {type: string, format: uuid}
+                  code: {type: string, pattern: '^[A-Z0-9_-]{1,20}$'}
+                  name: {type: string, minLength: 1, maxLength: 200}
+                  active: {type: boolean}
     FacilityDeactivated:
       name: organisation.facility.deactivated.v1
+      summary: A facility was deactivated; data.active is false; data carries the facility id, code, name and state only, no personal data.
       payload:
         allOf:
           - $ref: '#/components/messages/PlatformEvent/payload'
           - properties:
               type: {const: organisation.facility.deactivated.v1}
+              data:
+                type: object
+                required: [facilityId, code, name, active]
+                additionalProperties: false
+                properties:
+                  facilityId: {type: string, format: uuid}
+                  code: {type: string, pattern: '^[A-Z0-9_-]{1,20}$'}
+                  name: {type: string, minLength: 1, maxLength: 200}
+                  active: {type: boolean}
     PatientRegistered:
       name: pat.patient.registered.v1
       summary: A patient was registered; subject and data.patientId are the patient id. Identifiers only.

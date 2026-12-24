@@ -83,6 +83,8 @@ class OrganisationTest {
     admin.execute(
         "grant select, insert, update on all tables in schema organisation_service to org_runtime");
     admin.execute("grant usage on all sequences in schema organisation_service to org_runtime");
+    admin.execute(
+        "grant execute on function organisation_service.list_tenant_ids() to org_runtime");
     for (UUID id : new UUID[] {TENANT, ANOTHER}) {
       admin.update(
           """

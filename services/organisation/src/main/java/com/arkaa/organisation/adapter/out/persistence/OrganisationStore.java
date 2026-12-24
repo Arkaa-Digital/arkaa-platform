@@ -98,6 +98,23 @@ public final class OrganisationStore implements Organisation {
   }
 
   @Override
+  public boolean claimBackfill(String name) {
+    var actor = scope().actorId();
+    return jdbc.update(
+            """
+            INSERT INTO organisation_service.event_backfill
+              (id, tenant_id, name, created_by, updated_by)
+            VALUES (gen_random_uuid(), ?, ?, ?, ?)
+            ON CONFLICT (tenant_id, name) DO NOTHING
+            """,
+            scope().tenant().tenantId(),
+            name,
+            actor,
+            actor)
+        == 1;
+  }
+
+  @Override
   public Facility create(UUID id, FacilityInput input, String requestKey) {
     var tenant = scope().tenant().tenantId();
     var actor = scope().actorId();

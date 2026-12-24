@@ -25,6 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class OrganisationAdministration {
   private static final Set<String> TYPES =
       Set.of("HOSPITAL", "CLINIC", "DAY_CARE", "LAB", "PHARMACY", "DIAGNOSTIC");
+  static final String FACILITY_LABELS = "facility-labels-v1";
+  private static final int SEARCH_PAGE = 201;
   private final Organisation records;
   private final EventPublisher events;
   private final Clock clock;
@@ -72,7 +74,7 @@ public class OrganisationAdministration {
     if (!valid(key, 128)) throw new Invalid("INVALID-REQUEST-KEY", "Request key is invalid");
     var id = ids.generate();
     var result = records.create(id, input, key);
-    if (id.equals(result.id())) publish(id, "organisation.facility.created.v1", trace);
+    if (id.equals(result.id())) publish(result, "organisation.facility.created.v1", trace);
     return result;
   }
 
@@ -92,7 +94,7 @@ public class OrganisationAdministration {
         records
             .update(id, input, version)
             .orElseThrow(() -> new Organisation.Conflict("Facility version changed"));
-    publish(id, "organisation.facility.updated.v1", trace);
+    publish(result, "organisation.facility.updated.v1", trace);
     return Optional.of(result);
   }
 
@@ -108,12 +110,35 @@ public class OrganisationAdministration {
     }
     var result = records.deactivate(id, date);
     if (result.isPresent() && result.get().changed()) {
-      publish(id, "organisation.facility.deactivated.v1", trace);
+      publish(result.get().facility(), "organisation.facility.deactivated.v1", trace);
     }
     return result.map(Organisation.DeactivationResult::facility);
   }
 
-  private void publish(UUID id, String type, String trace) {
+  /**
+   * Republishes every facility of the bound tenant once as organisation.facility.updated.v1 with
+   * its current code, name and state, so consumers that missed earlier events (facilities
+   * deactivated before CORE-043) catch up. Returns the number of events, 0 when already done.
+   */
+  @Transactional
+  public int republishFacilityLabels() {
+    if (!records.claimBackfill(FACILITY_LABELS)) return 0;
+    var count = 0;
+    var cursor = "";
+    while (true) {
+      var page = records.search("", cursor);
+      for (var facility : page) {
+        publish(facility, "organisation.facility.updated.v1", null);
+        count++;
+      }
+      if (page.size() < SEARCH_PAGE) return count;
+      cursor = page.getLast().fields().code();
+    }
+  }
+
+  /** Facility events carry the facility code, name and state only; no personal data. */
+  private void publish(Facility facility, String type, String trace) {
+    var id = facility.id();
     var scope = PersistenceContext.require();
     String traceId =
         trace != null && trace.matches("00-(?!0{32}-)[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}")
@@ -130,7 +155,15 @@ public class OrganisationAdministration {
             scope.actorId(),
             traceId,
             id.toString(),
-            Map.of("facilityId", id)));
+            Map.of(
+                "facilityId",
+                id,
+                "code",
+                facility.fields().code(),
+                "name",
+                facility.fields().name(),
+                "active",
+                "ACTIVE".equals(facility.status()) && !type.endsWith(".deactivated.v1"))));
   }
 
   private static void validate(FacilityInput input) {

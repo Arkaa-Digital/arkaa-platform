@@ -22,6 +22,9 @@ public interface Organisation {
 
   Optional<DeactivationResult> deactivate(UUID id, LocalDate effectiveDate);
 
+  /** Claims a one-time republish run for the bound tenant; false when it was already claimed. */
+  boolean claimBackfill(String name);
+
   record DeactivationResult(Facility facility, boolean changed) {}
 
   record ProfileInput(String legalName, String displayName, Map<String, Object> primaryContact) {
