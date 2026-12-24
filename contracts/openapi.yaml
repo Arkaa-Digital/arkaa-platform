@@ -3,6 +3,38 @@ info:
   title: Arkaa resource server security
   version: 1.0.0
 paths:
+  /api/v1/patients:
+    post:
+      summary: Register a patient at the selected facility (CORE-037)
+      description: >-
+        Needs PAT.PATIENT.CREATE at facility or tenant scope. The UHID comes from the facility's
+        UHID series. A repeated Idempotency-Key from the same registrar returns the same patient.
+        Possible duplicates are recorded for later review and never returned. Publishes
+        pat.patient.registered.v1 with the patient id only.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PatientRegistration'}
+      responses:
+        '201':
+          description: Patient registered
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RegisteredPatient'}
+        '400':
+          description: Invalid request
+        '403':
+          description: Permission missing
+        '409':
+          description: Conflicting registration
+        '422':
+          description: The facility has no UHID series (code UHID_SERIES_MISSING)
   /api/v1/patients/search:
     post:
       summary: Facility patient search
@@ -620,6 +652,23 @@ components:
         mobile: {type: string}
         name: {type: string}
         dateOfBirth: {type: string, format: date}
+    PatientRegistration:
+      type: object
+      additionalProperties: false
+      required: [firstName, gender, mobile, dateOfBirth]
+      properties:
+        firstName: {type: string, maxLength: 100}
+        lastName: {type: string, maxLength: 100}
+        gender: {enum: [MALE, FEMALE, OTHER]}
+        mobile: {type: string, pattern: '^[6-9][0-9]{9}$'}
+        dateOfBirth: {type: string, format: date}
+    RegisteredPatient:
+      type: object
+      required: [id, uhid, mobile]
+      properties:
+        id: {type: string, format: uuid}
+        uhid: {type: string}
+        mobile: {type: string, description: Masked, last four digits only}
     PatientImport:
       type: object
       required: [uhid, firstName, gender, mobile, dateOfBirth]
