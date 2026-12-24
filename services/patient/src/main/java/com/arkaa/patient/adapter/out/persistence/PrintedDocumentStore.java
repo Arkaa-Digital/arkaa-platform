@@ -4,6 +4,8 @@ import com.arkaa.kernel.domain.UuidV7;
 import com.arkaa.patient.application.Directory.Context;
 import com.arkaa.patient.application.RegistrationDocuments;
 import com.arkaa.patient.domain.PrintedDocumentPolicy.Issue;
+import com.arkaa.patient.domain.RegistrationDocumentFields.Patient;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -48,6 +50,34 @@ public final class PrintedDocumentStore implements RegistrationDocuments.Store {
             .query(Long.class)
             .single();
     return count > 0;
+  }
+
+  /**
+   * The printable view of an active patient the caller may see, with identifiers masked by the
+   * database; empty otherwise.
+   */
+  public Optional<Patient> printable(Context c, UUID patient) {
+    return jdbc.sql(
+            """
+            SELECT uhid,full_name,years,age_estimated,gender,masked_mobile,aadhaar_masked,abha_masked
+            FROM patient_service.printable_patient
+            WHERE tenant_id=:tenant AND facility_id=:facility AND id=:patient
+            """)
+        .param("tenant", c.tenant())
+        .param("facility", c.facility())
+        .param("patient", patient)
+        .query(
+            (r, n) ->
+                new Patient(
+                    r.getString("uhid"),
+                    r.getString("full_name"),
+                    r.getObject("years", Integer.class),
+                    r.getBoolean("age_estimated"),
+                    r.getString("gender"),
+                    r.getString("masked_mobile"),
+                    r.getString("aadhaar_masked"),
+                    r.getString("abha_masked")))
+        .optional();
   }
 
   @Override

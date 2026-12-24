@@ -90,6 +90,30 @@ class PrintedDocumentStoreTest {
   }
 
   @Test
+  void thePrintablePatientCarriesOnlyMaskedIdentifiers() {
+    var id = patient();
+    db.update(
+        "update patient_service.patient_master set abha_number='91-1234-5678-9012' where id=?", id);
+    var printable = store.printable(context(TENANT), id).orElseThrow();
+    assertEquals("Synthetic", printable.name());
+    assertEquals(30, printable.age());
+    assertTrue(printable.ageEstimated());
+    assertEquals("OTHER", printable.gender());
+    assertEquals("90XXXXXX00", printable.maskedMobile());
+    assertEquals("XX-XXXX-XXXX-9012", printable.abhaNumber());
+  }
+
+  @Test
+  void aPatientIsPrintableOnlyInItsOwnTenantFacilityAndClassification() {
+    assertTrue(store.printable(context(UUID.randomUUID()), patient()).isEmpty());
+    assertTrue(
+        store
+            .printable(new Context(TENANT, UUID.randomUUID(), ACTOR, UUID.randomUUID()), patient())
+            .isEmpty());
+    assertTrue(store.printable(context(TENANT), patient("RESTRICTED")).isEmpty());
+  }
+
+  @Test
   void aPatientIsVisibleOnlyInItsOwnTenantAndFacility() {
     var id = patient();
     assertTrue(store.visible(context(TENANT), id));
@@ -117,10 +141,11 @@ class PrintedDocumentStoreTest {
   void theIssueLockIsHeldUntilTheTransactionEnds() {
     var id = patient();
     var c = context(TENANT);
-    transactions.executeWithoutResult(status -> {
-      store.lock(c, id, "PATIENT_CARD");
-      assertEquals(1, advisoryLocks());
-    });
+    transactions.executeWithoutResult(
+        status -> {
+          store.lock(c, id, "PATIENT_CARD");
+          assertEquals(1, advisoryLocks());
+        });
     assertEquals(0, advisoryLocks());
   }
 
@@ -132,13 +157,15 @@ class PrintedDocumentStoreTest {
     Callable<Integer> issue =
         () -> {
           start.await();
-          return transactions.execute(status -> {
-            store.lock(c, id, "PATIENT_CARD");
-            var last = store.lastReprint(c, id, "PATIENT_CARD");
-            var next = last.isEmpty() ? new Issue(0, null, null) : new Issue(1, Reason.LOST, null);
-            store.record(c, id, "PATIENT_CARD", UUID.randomUUID(), next);
-            return next.reprintNo();
-          });
+          return transactions.execute(
+              status -> {
+                store.lock(c, id, "PATIENT_CARD");
+                var last = store.lastReprint(c, id, "PATIENT_CARD");
+                var next =
+                    last.isEmpty() ? new Issue(0, null, null) : new Issue(1, Reason.LOST, null);
+                store.record(c, id, "PATIENT_CARD", UUID.randomUUID(), next);
+                return next.reprintNo();
+              });
         };
     var pool = Executors.newFixedThreadPool(2);
     try {

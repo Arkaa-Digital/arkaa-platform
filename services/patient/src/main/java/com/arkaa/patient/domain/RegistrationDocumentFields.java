@@ -13,12 +13,13 @@ public final class RegistrationDocumentFields {
   private static final Pattern MASKED_MOBILE = Pattern.compile("\\d{2}X{6}\\d{2}");
   private static final Pattern MASKED_AADHAAR = Pattern.compile("XXXX XXXX \\d{4}");
   private static final Pattern ABHA = Pattern.compile("(\\d{2})-?(\\d{4})-?(\\d{4})-?(\\d{4})");
+  private static final Pattern MASKED_ABHA = Pattern.compile("XX-XXXX-XXXX-(\\d{4})");
   private static final Map<String, String> SEX =
       Map.of("MALE", "Male", "FEMALE", "Female", "OTHER", "Other");
 
   /**
    * What the patient service knows of the patient: the mobile and Aadhaar already masked by the
-   * store; the ABHA number as stored, masked here.
+   * store; the ABHA number masked here unless already masked.
    */
   public record Patient(
       String uhid,
@@ -62,6 +63,10 @@ public final class RegistrationDocumentFields {
   static String maskAbha(String abha) {
     if (abha == null) {
       return null;
+    }
+    var masked = MASKED_ABHA.matcher(abha.strip());
+    if (masked.matches()) {
+      return "XX-XXXX-XXXX-" + masked.group(1);
     }
     var matcher = ABHA.matcher(abha.strip());
     return matcher.matches() ? "XX-XXXX-XXXX-" + matcher.group(4) : null;

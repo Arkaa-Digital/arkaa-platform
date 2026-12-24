@@ -49,6 +49,14 @@ class RegistrationDocumentFieldsTest {
   }
 
   @Test
+  void anAbhaNumberAlreadyMaskedIsPrintedAsIs() {
+    assertEquals(
+        "XX-XXXX-XXXX-9012",
+        RegistrationDocumentFields.of("PATIENT_REG_SLIP", withAbha("XX-XXXX-XXXX-9012"))
+            .get("abha"));
+  }
+
+  @Test
   void anIdentifierThatIsNotInTheExpectedFormIsLeftOutNotPrinted() {
     var odd =
         new Patient(
