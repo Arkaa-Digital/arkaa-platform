@@ -241,7 +241,15 @@ POST /api/v1/encounters/{id}/finish, and the same for /api/v1/care-episodes, wit
 ENC.ENCOUNTER.VIEW and ENC.ENCOUNTER.MANAGE (no role has them by default). Only patients in the
 read-only patient_reference table can have encounters; patient events from CORE-019 must fill it.
 One open IP encounter per patient; finished encounters and closed episodes never change. Starting and
-finishing publish enc.encounter.started.v1 and enc.encounter.finished.v1 with identifiers only. The
-order envelope (orderable items, service orders) follows in a second pull request.
+finishing publish enc.encounter.started.v1 and enc.encounter.finished.v1 with identifiers only.
 Reads, starts, finishes, opening and closing are recorded in the access and change audit
 (enc.audit.recorded.v1 through the outbox, identifiers and status only).
+
+CORE-020 order service (`order_service`, services/order): POST and GET /api/v1/orderable-items
+(tenant ORD.ITEM.MANAGE to add), POST and GET /api/v1/service-orders and POST
+/api/v1/service-orders/{id}/cancel (facility ORD.ORDER.PLACE and ORD.ORDER.VIEW). Orders need an open
+encounter in the read-only encounter_reference table (filled from encounter events) and active items;
+only a placed order can be cancelled, with a reason. ord.order.placed.v1 and ord.order.cancelled.v1
+carry identifiers only, never the clinical note.
+Until CORE-036 (arkaa-platform#84) adds the event consumers, nothing fills patient_reference or
+encounter_reference outside tests, so encounters and orders are refused in a deployment.
