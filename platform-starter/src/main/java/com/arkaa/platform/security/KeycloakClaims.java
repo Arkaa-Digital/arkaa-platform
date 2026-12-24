@@ -43,16 +43,15 @@ final class KeycloakClaims {
       throw new IllegalArgumentException("Expected a permission map claim");
     }
     var grants = new HashMap<String, RequestDataScope.Scope>();
-    claims.forEach(
-        (key, value) -> {
-          if (!(key instanceof String permission)
-              || !PERMISSION.matcher(permission).matches()
-              || permission.startsWith("SA.")
-              || !(value instanceof String scope)) {
-            throw new IllegalArgumentException("Invalid tenant permission claim");
-          }
-          grants.put(permission, RequestDataScope.Scope.valueOf(scope));
-        });
+    claims.forEach((key, value) -> {
+      if (!(key instanceof String permission)
+          || !PERMISSION.matcher(permission).matches()
+          || permission.startsWith("SA.")
+          || !(value instanceof String scope)) {
+        throw new IllegalArgumentException("Invalid tenant permission claim");
+      }
+      grants.put(permission, RequestDataScope.Scope.valueOf(scope));
+    });
     return grants;
   }
 }
