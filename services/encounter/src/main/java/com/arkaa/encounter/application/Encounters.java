@@ -164,7 +164,7 @@ public class Encounters {
 
   @Transactional
   public CareEpisode openEpisode(
-      UUID tenant, UUID facility, UUID actor, UUID request, CareEpisodeInput input) {
+      UUID tenant, UUID facility, UUID actor, UUID request, CareEpisodeInput input, String trace) {
     var replay = records.findEpisodeByRequest(tenant, request);
     if (replay.isPresent()) return sameEpisode(replay.get(), facility, input);
     if (!records.activePatient(tenant, input.patientId())) {
@@ -175,7 +175,7 @@ public class Encounters {
             tenant, facility, actor, ids.generate(), request, input, clock.instant());
     if (created.isPresent()) {
       var e = created.get();
-      audit.record("CREATE", subject(e, null), Map.of(), Map.of("status", e.status()), "open");
+      audit.record("CREATE", subject(e, trace), Map.of(), Map.of("status", e.status()), "open");
       return e;
     }
     return sameEpisode(
@@ -191,7 +191,7 @@ public class Encounters {
 
   @Transactional
   public Optional<CareEpisode> closeEpisode(
-      UUID tenant, UUID facility, UUID actor, UUID id, long version) {
+      UUID tenant, UUID facility, UUID actor, UUID id, long version, String trace) {
     var current = findEpisode(tenant, facility, id);
     if (current.isEmpty()) return Optional.empty();
     if (!"OPEN".equals(current.get().status())) {
@@ -203,7 +203,7 @@ public class Encounters {
             .orElseThrow(() -> new Conflict("The care episode changed; reload it"));
     audit.record(
         "UPDATE",
-        subject(closed, null),
+        subject(closed, trace),
         Map.of("status", "OPEN"),
         Map.of("status", closed.status()),
         "close");
