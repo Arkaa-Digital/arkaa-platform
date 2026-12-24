@@ -1,9 +1,12 @@
 package com.arkaa.organisation.adapter.out.persistence;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arkaa.kernel.domain.TenantContext;
+import com.arkaa.platform.persistence.PersistenceContext;
 import com.arkaa.platform.persistence.ServiceMigrations;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -45,6 +48,7 @@ class OrganisationTenantsTest {
     }
     admin.execute(
         "grant execute on function organisation_service.list_tenant_ids() to org_runtime");
+    admin.execute("grant insert on organisation_service.event_backfill to org_runtime");
     for (var id : List.of(FIRST, SECOND, REMOVED)) {
       var removed = id.equals(REMOVED);
       admin.update(
@@ -94,6 +98,28 @@ class OrganisationTenantsTest {
       assertEquals(
           "on",
           jdbc.queryForObject("select current_setting('app.tenant_listing', true)", String.class));
+      connection.rollback();
+    }
+  }
+
+  @Test
+  void claimsEachBackfillOncePerTenant() throws Exception {
+    try (var connection = source.getConnection()) {
+      connection.setAutoCommit(false);
+      var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+      jdbc.execute("set local role org_runtime");
+      var store = new OrganisationStore(jdbc);
+      for (var tenant : List.of(FIRST, SECOND)) {
+        jdbc.queryForObject(
+            "select set_config('app.tenant_id', ?, true)", String.class, tenant.toString());
+        PersistenceContext.run(
+            new TenantContext(tenant),
+            OrganisationTenants.SYSTEM_ACTOR,
+            () -> {
+              assertTrue(store.claimBackfill("facility-labels-v1"));
+              assertFalse(store.claimBackfill("facility-labels-v1"));
+            });
+      }
       connection.rollback();
     }
   }
