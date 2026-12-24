@@ -154,6 +154,22 @@ class SchemaStandardsTest {
         jdbc.queryForObject(
             "SELECT has_table_privilege('order_service_app', 'order_service.encounter_reference', 'INSERT,UPDATE,DELETE')",
             Boolean.class));
+    var references =
+        List.of(
+            new String[] {"encounter_service", "patient_reference", "encounter"},
+            new String[] {"order_service", "encounter_reference", "service_order"});
+    for (String[] reference : references) {
+      String role = reference[0] + "_reference";
+      assertEquals(
+          List.of(true, true, false, false, false),
+          List.of(
+              privilege(jdbc, role, reference[0] + "." + reference[1], "INSERT,UPDATE"),
+              privilege(jdbc, role, reference[0] + ".processed_event", "INSERT"),
+              privilege(jdbc, role, reference[0] + "." + reference[1], "DELETE,TRUNCATE"),
+              privilege(jdbc, role, reference[0] + "." + reference[2], "SELECT,INSERT,UPDATE"),
+              privilege(jdbc, role, reference[0] + ".outbox_event", "SELECT,INSERT,UPDATE")),
+          role);
+    }
     assertEquals(
         Boolean.TRUE,
         jdbc.queryForObject(
@@ -588,5 +604,11 @@ class SchemaStandardsTest {
         """,
         String.class,
         schema);
+  }
+
+  private static boolean privilege(JdbcTemplate jdbc, String role, String table, String rights) {
+    return Boolean.TRUE.equals(
+        jdbc.queryForObject(
+            "SELECT has_table_privilege(?, ?, ?)", Boolean.class, role, table, rights));
   }
 }
