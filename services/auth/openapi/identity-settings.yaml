@@ -229,7 +229,8 @@ paths:
         '403':
           description: Tenant-wide permission is required
         '422':
-          description: Query parameters are invalid
+          description: Query parameters are invalid, or a status of enabled or locked matches more than
+            200 users before paging (IDENTITY-USER-QUERY-TOO-BROAD); narrow the search text
         '503':
           description: The account directory is unavailable
     post:
@@ -255,7 +256,9 @@ paths:
         '422':
           description: User details are invalid
         '503':
-          description: The account directory is unavailable
+          description: The account directory is unavailable and nothing was created
+            (IDENTITY-DIRECTORY-UNAVAILABLE), or the account was created but its setup did not finish and it
+            is left disabled (IDENTITY-USER-CREATED-INCOMPLETE)
       requestBody:
         required: true
         content:

@@ -37,6 +37,11 @@ class DirectoryAccountsTest {
   private static final String LOCKOUT =
       "https://identity.example.test/admin/realms/r/attack-detection/brute-force/users/";
 
+  private static final String MINE =
+      ",\"attributes\":{\"tenant_id\":[\"" + TENANT + "\"]}";
+  private static final String THEIRS =
+      ",\"attributes\":{\"tenant_id\":[\"" + OTHER_TENANT + "\"]}";
+
   private final RestClient.Builder builder = RestClient.builder();
   private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
   private final DirectoryAccounts accounts =
@@ -45,13 +50,15 @@ class DirectoryAccountsTest {
           Map.of(TENANT, new DirectoryHttpReader.Realm(ACCOUNTS, TOKEN, "demo-client", "fixture")));
 
   @Test
-  void listsTheTenantRealmWithServiceCredentialsAndLockState() {
+  void listsOnlyTheTenantsAccountsWithServiceCredentialsAndNoLockReads() {
     expectToken();
     server
         .expect(
             requestTo(
                 "https://identity.example.test/admin/realms/r/users"
-                    + "?briefRepresentation=false&first=0&max=200"))
+                    + "?briefRepresentation=false&q=tenant_id:"
+                    + TENANT
+                    + "&first=0&max=200"))
         .andExpect(method(HttpMethod.GET))
         .andExpect(header("Authorization", "Bearer fixture-token"))
         .andRespond(
@@ -60,19 +67,29 @@ class DirectoryAccountsTest {
                     + KAVYA
                     + "\",\"username\":\"kavya\",\"firstName\":\"Kavya\",\"lastName\":\"Iyer\","
                     + "\"email\":\"kavya@citycare.example\",\"enabled\":true,"
-                    + "\"attributes\":{\"mobile\":[\"9876543210\"]}}]",
+                    + "\"attributes\":{\"mobile\":[\"9876543210\"],\"tenant_id\":[\""
+                    + TENANT
+                    + "\"]}},"
+                    + "{\"id\":\""
+                    + new UUID(0, 21)
+                    + "\",\"username\":\"asha\",\"enabled\":true"
+                    + THEIRS
+                    + "},{\"id\":\""
+                    + new UUID(0, 22)
+                    + "\",\"username\":\"svc\",\"enabled\":true,"
+                    + "\"serviceAccountClientLink\":\"directory\""
+                    + MINE
+                    + "},{\"id\":\""
+                    + new UUID(0, 23)
+                    + "\",\"username\":\"nobody\",\"enabled\":true}]",
                 MediaType.APPLICATION_JSON));
-    server
-        .expect(requestTo(LOCKOUT + KAVYA))
-        .andExpect(method(HttpMethod.GET))
-        .andRespond(withSuccess("{\"disabled\":true}", MediaType.APPLICATION_JSON));
 
     var list = accounts.all(TENANT);
 
     assertEquals(
         List.of(
             new UserDirectory.Account(
-                KAVYA, "Kavya Iyer", "kavya", "kavya@citycare.example", null, true, true)),
+                KAVYA, "Kavya Iyer", "kavya", "kavya@citycare.example", null, true, false)),
         list);
     server.verify();
   }
@@ -101,7 +118,11 @@ class DirectoryAccountsTest {
         .expect(requestTo(ACCOUNTS.resolve(KAVYA.toString())))
         .andRespond(
             withSuccess(
-                "{\"id\":\"" + KAVYA + "\",\"username\":\"kavya\",\"enabled\":false}",
+                "{\"id\":\""
+                    + KAVYA
+                    + "\",\"username\":\"kavya\",\"enabled\":false"
+                    + MINE
+                    + "}",
                 MediaType.APPLICATION_JSON));
     server
         .expect(requestTo(LOCKOUT + KAVYA))
@@ -113,6 +134,44 @@ class DirectoryAccountsTest {
     assertEquals(false, account.enabled());
     assertEquals(false, account.locked());
     server.verify();
+  }
+
+  @Test
+  void findAnswersEmptyForAnAccountOfAnotherTenantOrAServiceAccount() {
+    expectToken();
+    server
+        .expect(requestTo(ACCOUNTS.resolve(KAVYA.toString())))
+        .andRespond(
+            withSuccess(
+                "{\"id\":\""
+                    + KAVYA
+                    + "\",\"username\":\"kavya\",\"enabled\":true"
+                    + THEIRS
+                    + "}",
+                MediaType.APPLICATION_JSON));
+    assertTrue(accounts.find(TENANT, KAVYA).isEmpty());
+
+    server.reset();
+    expectToken();
+    server
+        .expect(requestTo(ACCOUNTS.resolve(KAVYA.toString())))
+        .andRespond(
+            withSuccess(
+                "{\"id\":\""
+                    + KAVYA
+                    + "\",\"username\":\"svc\",\"enabled\":true,"
+                    + "\"serviceAccountClientLink\":\"directory\""
+                    + MINE
+                    + "}",
+                MediaType.APPLICATION_JSON));
+    assertTrue(accounts.find(TENANT, KAVYA).isEmpty());
+
+    server.reset();
+    expectToken();
+    server
+        .expect(requestTo(ACCOUNTS.resolve(KAVYA.toString())))
+        .andRespond(withSuccess("", MediaType.APPLICATION_JSON));
+    assertThrows(IdentityUnavailable.class, () -> accounts.find(TENANT, KAVYA));
   }
 
   @Test
@@ -135,6 +194,10 @@ class DirectoryAccountsTest {
         .andExpect(method(HttpMethod.PUT))
         .andExpect(content().string("{\"enabled\":false}"))
         .andRespond(withNoContent());
+    server
+        .expect(requestTo(ACCOUNTS + KAVYA.toString() + "/logout"))
+        .andExpect(method(HttpMethod.POST))
+        .andRespond(withNoContent());
     expectToken();
     server
         .expect(requestTo(LOCKOUT + KAVYA))
@@ -149,7 +212,7 @@ class DirectoryAccountsTest {
   }
 
   @Test
-  void createPostsAnEnabledAccountThatMustSetItsPassword() {
+  void createPostsADisabledAccountOfTheTenantThatMustSetItsPassword() {
     var user = new UserDirectory.NewUser("Ravi Shah", "ravi", "ravi@citycare.example");
     expectToken();
     server
@@ -159,8 +222,10 @@ class DirectoryAccountsTest {
             content()
                 .string(
                     "{\"username\":\"ravi\",\"email\":\"ravi@citycare.example\","
-                        + "\"firstName\":\"Ravi Shah\",\"enabled\":true,\"emailVerified\":false,"
-                        + "\"requiredActions\":[\"UPDATE_PASSWORD\"]}"))
+                        + "\"firstName\":\"Ravi Shah\",\"enabled\":false,\"emailVerified\":false,"
+                        + "\"requiredActions\":[\"UPDATE_PASSWORD\"]"
+                        + MINE
+                        + "}"))
         .andRespond(withCreatedEntity(ACCOUNTS.resolve(KAVYA.toString())));
 
     assertEquals(KAVYA, accounts.create(TENANT, user));
@@ -179,6 +244,13 @@ class DirectoryAccountsTest {
         .andRespond(
             withCreatedEntity(
                 URI.create("https://identity.example.test/admin/realms/other/users/" + KAVYA)));
+    assertThrows(UserDirectory.CreatedIncomplete.class, () -> accounts.create(TENANT, user));
+
+    server.reset();
+    expectToken();
+    server
+        .expect(requestTo("https://identity.example.test/admin/realms/r/users"))
+        .andRespond(withServerError());
     assertThrows(IdentityUnavailable.class, () -> accounts.create(TENANT, user));
   }
 

@@ -95,6 +95,9 @@ final class UserDirectoryController {
               result.page(),
               result.size(),
               result.total()));
+    } catch (UserDirectory.NarrowSearch narrow) {
+      return problem(
+          HttpStatus.UNPROCESSABLE_CONTENT, "IDENTITY-USER-QUERY-TOO-BROAD", narrow.getMessage());
     } catch (IdentityUnavailable unavailable) {
       return unavailable();
     }
@@ -151,6 +154,11 @@ final class UserDirectoryController {
           .body(body(caller.tenant, created));
     } catch (UserDirectory.UserExists exists) {
       return problem(HttpStatus.CONFLICT, "IDENTITY-USER-EXISTS", exists.getMessage());
+    } catch (UserDirectory.CreatedIncomplete incomplete) {
+      return problem(
+          HttpStatus.SERVICE_UNAVAILABLE,
+          "IDENTITY-USER-CREATED-INCOMPLETE",
+          incomplete.getMessage());
     } catch (IdentityUnavailable unavailable) {
       return unavailable();
     }

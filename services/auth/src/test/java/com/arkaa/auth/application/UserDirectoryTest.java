@@ -120,12 +120,15 @@ class UserDirectoryTest {
 
     assertEquals("ravi", created.username());
     assertTrue(created.enabled());
-    assertEquals(List.of(Action.PASSWORD_RESET), accounts.applied);
+    assertEquals(List.of(Action.ENABLE, Action.PASSWORD_RESET), accounts.applied);
+    assertEquals(4, accounts.audit.size());
+    assertTrue(accounts.audit.get(0).startsWith("CREATE " + TENANT + " " + ACTOR + " "));
     assertEquals(
         List.of(
             "CREATE " + TENANT + " " + ACTOR + " " + created.id(),
+            "ENABLE " + TENANT + " " + ACTOR + " " + created.id(),
             "PASSWORD_RESET " + TENANT + " " + ACTOR + " " + created.id()),
-        accounts.audit);
+        accounts.audit.subList(1, 4));
     assertThrows(
         UserDirectory.UserExists.class,
         () ->
@@ -134,6 +137,74 @@ class UserDirectoryTest {
     assertThrows(
         IllegalArgumentException.class,
         () -> directory.act(TENANT, ACTOR, created.id(), Action.CREATE));
+  }
+
+  @Test
+  void create_auditsTheRequestBeforeTheDirectoryIsCalled() {
+    var failing =
+        new UserDirectory(
+            accounts,
+            (tenant, actor, target, action, requested) -> {
+              throw new IllegalStateException("audit store unavailable");
+            });
+
+    assertThrows(
+        IllegalStateException.class,
+        () -> failing.create(TENANT, ACTOR, new UserDirectory.NewUser("Ravi", "ravi", "r@x.in")));
+    assertTrue(accounts.all(TENANT).isEmpty());
+  }
+
+  @Test
+  void create_thatFailsAfterTheAccountExistsDisablesItAndSaysSo() {
+    accounts.failOn = Action.PASSWORD_RESET;
+
+    var thrown =
+        assertThrows(
+            UserDirectory.CreatedIncomplete.class,
+            () ->
+                directory.create(
+                    TENANT, ACTOR, new UserDirectory.NewUser("Ravi", "ravi", "r@x.in")));
+
+    assertEquals(List.of(Action.ENABLE, Action.DISABLE), accounts.applied);
+    assertEquals(1, thrown.getSuppressed().length);
+    assertTrue(accounts.audit.get(accounts.audit.size() - 1).startsWith("DISABLE "));
+  }
+
+  @Test
+  void create_whenTheDirectoryRefusesRecordsTheRequestAsFailed() {
+    accounts.add(TENANT, account("Ravi Shah", "ravi", true, false));
+
+    assertThrows(
+        UserDirectory.UserExists.class,
+        () -> directory.create(TENANT, ACTOR, new UserDirectory.NewUser("Ravi", "ravi", "r@x.in")));
+    assertEquals(2, accounts.audit.size());
+    assertTrue(accounts.audit.get(1).startsWith("FAILED CREATE "));
+    assertTrue(accounts.applied.isEmpty());
+  }
+
+  @Test
+  void list_readsLockStateOnlyForTheReturnedPage() {
+    for (int i = 0; i < 30; i++) {
+      accounts.add(TENANT, account("User " + (100 + i), "user" + i, true, false));
+    }
+
+    var page = directory.list(TENANT, new Query(null, null, 0, 10));
+
+    assertEquals(10, page.items().size());
+    assertEquals(30, page.total());
+    assertEquals(10, accounts.lockReads);
+  }
+
+  @Test
+  void list_byLockStateOverTooManyUsersAsksForNarrowerText() {
+    for (int i = 0; i <= UserDirectory.MAX_LOCK_READS; i++) {
+      accounts.add(TENANT, account("User " + (1000 + i), "user" + i, true, false));
+    }
+
+    assertThrows(
+        UserDirectory.NarrowSearch.class,
+        () -> directory.list(TENANT, new Query(null, "locked", 0, 10)));
+    assertEquals(0, accounts.lockReads);
   }
 
   @Test
@@ -185,6 +256,14 @@ class UserDirectoryTest {
     final List<String> audit = new ArrayList<>();
     final List<Action> applied = new ArrayList<>();
     boolean unavailable;
+    Action failOn;
+    int lockReads;
+
+    @Override
+    public boolean locked(UUID tenant, UUID id) {
+      lockReads++;
+      return find(tenant, id).orElseThrow().locked();
+    }
 
     Account add(UUID tenant, Account account) {
       tenants.add(tenant);
@@ -211,7 +290,7 @@ class UserDirectoryTest {
 
     @Override
     public void apply(UUID tenant, UUID id, Action action) {
-      if (unavailable) {
+      if (unavailable || action == failOn) {
         throw new IllegalStateException("directory unavailable");
       }
       applied.add(action);

@@ -16,18 +16,24 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * The tenant's account directory over HTTPS with the service credential of the tenant's realm. Only
- * the realm configured for the tenant is ever called, so accounts of another tenant are never read
- * or changed. No password, credential or session data is requested or kept; a failure of the
- * directory answers {@link IdentityUnavailable} and changes nothing here.
+ * the realm configured for the tenant is ever called, and a realm may hold several tenants, so only
+ * accounts whose {@code tenant_id} attribute names the caller's tenant are ever listed, read or
+ * changed; service accounts are never listed or read. No password, credential or session data is
+ * requested or kept; a failure of the directory answers {@link IdentityUnavailable}.
  */
 public final class DirectoryAccounts implements UserDirectory.Accounts {
   /** Upper bound of accounts read for one tenant list; above it the list is refused. */
-  static final int MAX_ACCOUNTS = 2000;
+  static final int MAX_ACCOUNTS = 10000;
+
+  static final String TENANT_ATTRIBUTE = "tenant_id";
 
   private static final int BATCH = 200;
+
+  private static final JsonNode NOT_FOUND = JsonNodeFactory.instance.objectNode();
 
   private final RestClient client;
   private final Map<UUID, DirectoryHttpReader.Realm> realms;
@@ -50,7 +56,11 @@ public final class DirectoryAccounts implements UserDirectory.Accounts {
                 .get()
                 .uri(
                     collection(realm)
-                        + "?briefRepresentation=false&first="
+                        + "?briefRepresentation=false&q="
+                        + TENANT_ATTRIBUTE
+                        + ":"
+                        + tenant
+                        + "&first="
                         + first
                         + "&max="
                         + BATCH)
@@ -61,9 +71,11 @@ public final class DirectoryAccounts implements UserDirectory.Accounts {
         if (page == null || !page.isArray()) {
           throw new IdentityUnavailable();
         }
+        // Lock state is not read here: the list reads it only for the accounts it returns.
         for (var record : page) {
-          var id = id(record);
-          accounts.add(account(record, locked(realm, token, id)));
+          if (belongs(record, tenant)) {
+            accounts.add(account(record, false));
+          }
         }
         if (accounts.size() > MAX_ACCOUNTS) {
           throw new IdentityUnavailable();
@@ -92,21 +104,39 @@ public final class DirectoryAccounts implements UserDirectory.Accounts {
               .exchange((request, response) -> {
                 var code = response.getStatusCode().value();
                 if (code == 404) {
-                  return null;
+                  return NOT_FOUND;
                 }
                 if (code != 200) {
                   throw new IdentityUnavailable();
                 }
                 return response.bodyTo(JsonNode.class);
               });
-      if (record == null) {
+      if (record == NOT_FOUND) {
         return Optional.empty();
+      }
+      if (record == null || record.isNull() || record.isMissingNode()) {
+        throw new IdentityUnavailable();
       }
       if (!id.equals(id(record))) {
         throw new IdentityUnavailable();
       }
+      if (!belongs(record, tenant)) {
+        return Optional.empty();
+      }
       return Optional.of(account(record, locked(realm, token, id)));
     } catch (RestClientException | IllegalArgumentException failure) {
+      throw new IdentityUnavailable();
+    }
+  }
+
+  @Override
+  public boolean locked(UUID tenant, UUID id) {
+    Objects.requireNonNull(id);
+    var realm = realm(tenant);
+    var token = token(realm);
+    try {
+      return locked(realm, token, id);
+    } catch (RestClientException failure) {
       throw new IdentityUnavailable();
     }
   }
@@ -151,6 +181,20 @@ public final class DirectoryAccounts implements UserDirectory.Accounts {
                 throw new IdentityUnavailable();
               })
           .toBodilessEntity();
+      if (action == UserDirectory.Action.DISABLE) {
+        // Sessions already issued end with the account, under the same audit record.
+        client
+            .post()
+            .uri(account + "/logout")
+            .headers(headers -> headers.setBearerAuth(token))
+            .retrieve()
+            .onStatus(
+                HttpStatusCode::isError,
+                (req, response) -> {
+                  throw new IdentityUnavailable();
+                })
+            .toBodilessEntity();
+      }
     } catch (RestClientException failure) {
       throw new IdentityUnavailable();
     }
@@ -165,9 +209,12 @@ public final class DirectoryAccounts implements UserDirectory.Accounts {
     record.put("username", user.username());
     record.put("email", user.email());
     record.put("firstName", user.name());
-    record.put("enabled", true);
+    // Created disabled and enabled only after the creation is audited and the set-password e-mail
+    // is sent. The tenant comes from the caller's session only.
+    record.put("enabled", false);
     record.put("emailVerified", false);
     record.put("requiredActions", List.of("UPDATE_PASSWORD"));
+    record.put("attributes", Map.of(TENANT_ATTRIBUTE, List.of(tenant.toString())));
     try {
       var location =
           client
@@ -186,16 +233,22 @@ public final class DirectoryAccounts implements UserDirectory.Accounts {
                 }
                 return response.getHeaders().getLocation();
               });
+      // From here the account exists (disabled): a failure must not read as "nothing changed".
       if (location == null) {
-        throw new IdentityUnavailable();
+        throw new UserDirectory.CreatedIncomplete();
       }
       var path = location.getPath();
-      var id = UUID.fromString(path.substring(path.lastIndexOf('/') + 1));
+      UUID id;
+      try {
+        id = UUID.fromString(path.substring(path.lastIndexOf('/') + 1));
+      } catch (IllegalArgumentException malformed) {
+        throw new UserDirectory.CreatedIncomplete();
+      }
       if (!realm.accounts().resolve(id.toString()).getPath().equals(path)) {
-        throw new IdentityUnavailable();
+        throw new UserDirectory.CreatedIncomplete();
       }
       return id;
-    } catch (RestClientException | IllegalArgumentException failure) {
+    } catch (RestClientException failure) {
       throw new IdentityUnavailable();
     }
   }
@@ -213,6 +266,18 @@ public final class DirectoryAccounts implements UserDirectory.Accounts {
       throw new IdentityUnavailable();
     }
     return status.path("disabled").asBoolean();
+  }
+
+  /** The record names exactly the given tenant and is not a service account. */
+  private static boolean belongs(JsonNode record, UUID tenant) {
+    if (!record.path("serviceAccountClientLink").isMissingNode()) {
+      return false;
+    }
+    var values = record.path("attributes").path(TENANT_ATTRIBUTE);
+    return values.isArray()
+        && values.size() == 1
+        && values.get(0).isString()
+        && tenant.toString().equals(values.get(0).asString());
   }
 
   private DirectoryHttpReader.Realm realm(UUID tenant) {

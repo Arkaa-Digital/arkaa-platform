@@ -24,20 +24,53 @@ public final class UserDirectory {
     this.audit = Objects.requireNonNull(audit);
   }
 
+  /** Most accounts whose lock state one list request reads when it filters by lock state. */
+  public static final int MAX_LOCK_READS = 200;
+
+  /**
+   * Lists users of the tenant. Lock state is read from the directory only for the users returned,
+   * or, when the list filters by it, for at most {@link #MAX_LOCK_READS} enabled candidates.
+   */
   public Page list(UUID tenant, Query query) {
     Objects.requireNonNull(tenant);
     Objects.requireNonNull(query);
     var matching =
         accounts.all(tenant).stream()
-            .filter(query::matches)
+            .filter(query::matchesText)
+            .filter(query::matchesEnabled)
             .sorted(
                 Comparator.comparing(Account::name, String.CASE_INSENSITIVE_ORDER)
                     .thenComparing(Account::username))
             .toList();
+    var lockKnown = query.filtersByLock();
+    if (lockKnown) {
+      if (matching.size() > MAX_LOCK_READS) {
+        throw new NarrowSearch();
+      }
+      matching =
+          matching.stream()
+              .map(account -> withLock(tenant, account))
+              .filter(query::matches)
+              .toList();
+    }
     var from = Math.min((long) query.page() * query.size(), matching.size());
     var to = Math.min(from + query.size(), matching.size());
-    return new Page(
-        matching.subList((int) from, (int) to), query.page(), query.size(), matching.size());
+    var items = matching.subList((int) from, (int) to);
+    if (!lockKnown) {
+      items = items.stream().map(account -> withLock(tenant, account)).toList();
+    }
+    return new Page(items, query.page(), query.size(), matching.size());
+  }
+
+  private Account withLock(UUID tenant, Account account) {
+    return new Account(
+        account.id(),
+        account.name(),
+        account.username(),
+        account.email(),
+        account.mobile(),
+        account.enabled(),
+        accounts.locked(tenant, account.id()));
   }
 
   /** Reads one user of the tenant; a user of another tenant is never found. */
@@ -77,18 +110,44 @@ public final class UserDirectory {
   }
 
   /**
-   * Creates an enabled account that must set its own password at first sign-in and sends it the
-   * set-password e-mail; no password is chosen, returned or logged here. The account gets no
-   * facility or role: assignment is a separate audited step. Audited with the new user's id once
-   * the directory has created it.
+   * Creates an account that must set its own password at first sign-in; no password is chosen,
+   * returned or logged here. The account gets no facility or role: assignment is a separate audited
+   * step. The request is audited before the directory is called (under a request id, as the
+   * account id is not known yet); the account is created disabled, audited under its id, and only
+   * then enabled and sent the set-password e-mail. If any step after creation fails, the account
+   * is disabled again (audited) and {@link CreatedIncomplete} says that it exists.
    */
   public Account create(UUID tenant, UUID actor, NewUser user) {
     Objects.requireNonNull(tenant);
     Objects.requireNonNull(actor);
     Objects.requireNonNull(user);
-    var id = accounts.create(tenant, user);
-    audit.record(tenant, actor, id, Action.CREATE, true);
-    change(tenant, actor, id, Action.PASSWORD_RESET);
+    var request = UUID.randomUUID();
+    audit.record(tenant, actor, request, Action.CREATE, true);
+    UUID id;
+    try {
+      id = accounts.create(tenant, user);
+    } catch (RuntimeException failed) {
+      try {
+        audit.record(tenant, actor, request, Action.CREATE, false);
+      } catch (RuntimeException auditFailed) {
+        failed.addSuppressed(auditFailed);
+      }
+      throw failed;
+    }
+    try {
+      audit.record(tenant, actor, id, Action.CREATE, true);
+      change(tenant, actor, id, Action.ENABLE);
+      change(tenant, actor, id, Action.PASSWORD_RESET);
+    } catch (RuntimeException failed) {
+      var incomplete = new CreatedIncomplete();
+      incomplete.addSuppressed(failed);
+      try {
+        change(tenant, actor, id, Action.DISABLE);
+      } catch (RuntimeException disableFailed) {
+        incomplete.addSuppressed(disableFailed);
+      }
+      throw incomplete;
+    }
     return new Account(id, user.name(), user.username(), user.email(), null, true, false);
   }
 
@@ -122,16 +181,19 @@ public final class UserDirectory {
         Pattern.compile("^[^@\\s]{1,64}@[^@\\s]{1,189}\\.[^@\\s]{1,63}$");
 
     public NewUser {
-      if (name == null || name.isBlank() || name.length() > 150) {
+      if (name != null) {
+        name = name.strip();
+      }
+      if (name == null || name.isEmpty() || name.length() > 150) {
         throw new IllegalArgumentException("Name needs 1 to 150 characters");
       }
       if (username == null || !USERNAME.matcher(username).matches()) {
-        throw new IllegalArgumentException("Username needs 3 to 64 lower-case letters or digits");
+        throw new IllegalArgumentException(
+            "Username needs 3 to 64 lower-case letters, digits, dots, underscores or hyphens");
       }
       if (email == null || email.length() > 254 || !EMAIL.matcher(email).matches()) {
         throw new IllegalArgumentException("E-mail is not valid");
       }
-      name = name.strip();
     }
   }
 
@@ -148,6 +210,28 @@ public final class UserDirectory {
       if (page < 0 || size < 1 || size > 50) {
         throw new IllegalArgumentException("Page out of range");
       }
+    }
+
+    boolean filtersByLock() {
+      return "locked".equals(status) || "enabled".equals(status);
+    }
+
+    /** The status filter that needs no lock state: locked and enabled accounts are both enabled. */
+    boolean matchesEnabled(Account account) {
+      if (status == null) {
+        return true;
+      }
+      return "disabled".equals(status) ? !account.enabled() : account.enabled();
+    }
+
+    boolean matchesText(Account account) {
+      if (text == null) {
+        return true;
+      }
+      var needle = text.strip().toLowerCase(Locale.ROOT);
+      return account.name().toLowerCase(Locale.ROOT).contains(needle)
+          || account.username().toLowerCase(Locale.ROOT).contains(needle)
+          || account.email().toLowerCase(Locale.ROOT).contains(needle);
     }
 
     boolean matches(Account account) {
@@ -184,9 +268,15 @@ public final class UserDirectory {
 
     Optional<Account> find(UUID tenant, UUID id);
 
+    /** Whether the account is locked out after failed sign-ins. */
+    boolean locked(UUID tenant, UUID id);
+
     void apply(UUID tenant, UUID id, Action action);
 
-    /** Creates the account and sends the set-password e-mail; answers the new account's id. */
+    /**
+     * Creates the account disabled, without password, facility or role, and answers its id; throws
+     * {@link CreatedIncomplete} when the account was created but its id cannot be confirmed.
+     */
     UUID create(UUID tenant, NewUser user);
   }
 
@@ -204,6 +294,22 @@ public final class UserDirectory {
   public static final class UserExists extends RuntimeException {
     public UserExists() {
       super("Username or e-mail already exists");
+    }
+  }
+
+  /** The account exists but its creation did not finish; it is left disabled where possible. */
+  public static final class CreatedIncomplete extends RuntimeException {
+    public CreatedIncomplete() {
+      super(
+          "The account was created but its setup did not finish; it is left disabled. Find it in"
+              + " the user list, then enable it and send a password reset.");
+    }
+  }
+
+  /** A lock-state filter over too many users; the caller narrows the search text. */
+  public static final class NarrowSearch extends RuntimeException {
+    public NarrowSearch() {
+      super("Too many users to filter by this status; narrow the search text");
     }
   }
 

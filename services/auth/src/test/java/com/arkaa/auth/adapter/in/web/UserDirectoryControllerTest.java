@@ -57,6 +57,12 @@ class UserDirectoryControllerTest {
                 }
 
                 @Override
+                public boolean locked(UUID tenant, UUID id) {
+                  failIfUnavailable();
+                  return find(tenant, id).map(UserDirectory.Account::locked).orElse(false);
+                }
+
+                @Override
                 public Optional<UserDirectory.Account> find(UUID tenant, UUID id) {
                   failIfUnavailable();
                   return Optional.ofNullable(directory.getOrDefault(tenant, Map.of()).get(id));
