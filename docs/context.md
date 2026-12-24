@@ -249,8 +249,8 @@ is public. It connects to a validated address with the original hostname for TLS
 with no redirects and a 256 KiB limit. Set `arkaa.auth.identity.provider-secret-key`
 (base64, 256-bit) and `arkaa.auth.identity.provider-secret-key-reference`; without a key,
 adding a provider or a new secret is refused before anything is stored. The secret is written
-after the provider row in a separate transaction, so a vault failure can leave a provider with
-no secret; it stays disabled and untested. User endpoints and live sign-in integration remain
+after the provider row in a separate transaction; if that fails, the new provider row is removed
+again (audited as PROVIDER_DELETED), so no provider is left without its secret. User endpoints and live sign-in integration remain
 pending.
 
 CORE-028 work in progress runs published workflow versions through tenant-scoped
