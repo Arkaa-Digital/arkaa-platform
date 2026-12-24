@@ -29,8 +29,7 @@ class PrintedDocumentPolicyTest {
   @Test
   void aReprintForALostCardIsNumberedAfterTheLastIssue() {
     assertEquals(1, PrintedDocumentPolicy.next(OptionalInt.of(0), Reason.LOST, null).reprintNo());
-    assertEquals(
-        3, PrintedDocumentPolicy.next(OptionalInt.of(2), Reason.DAMAGED, " ").reprintNo());
+    assertEquals(3, PrintedDocumentPolicy.next(OptionalInt.of(2), Reason.DAMAGED, " ").reprintNo());
   }
 
   @Test
