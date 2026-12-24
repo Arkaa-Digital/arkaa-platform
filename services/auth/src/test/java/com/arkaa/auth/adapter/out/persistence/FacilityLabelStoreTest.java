@@ -63,6 +63,14 @@ class FacilityLabelStoreTest {
         Map.of(facility, new Label("Demo Hospital Main", false)),
         labels.labels(tenant, List.of(facility)));
     assertEquals(Map.of(), labels.labels(UUID.randomUUID(), List.of(facility)));
+
+    var other = UUID.randomUUID();
+    var older =
+        new LabelEvent(
+            UUID.randomUUID(), tenant, other, null, null, false, start, UUID.randomUUID());
+    assertTrue(store.record(older));
+    assertFalse(store.record(older));
+    assertEquals(Map.of(), labels.labels(tenant, List.of(other)));
     store.close();
   }
 

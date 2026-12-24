@@ -25,6 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class OrganisationAdministration {
   private static final Set<String> TYPES =
       Set.of("HOSPITAL", "CLINIC", "DAY_CARE", "LAB", "PHARMACY", "DIAGNOSTIC");
+  static final String FACILITY_LABELS = "facility-labels-v1";
+  private static final int SEARCH_PAGE = 201;
   private final Organisation records;
   private final EventPublisher events;
   private final Clock clock;
@@ -111,6 +113,27 @@ public class OrganisationAdministration {
       publish(result.get().facility(), "organisation.facility.deactivated.v1", trace);
     }
     return result.map(Organisation.DeactivationResult::facility);
+  }
+
+  /**
+   * Republishes every facility of the bound tenant once as organisation.facility.updated.v1 with
+   * its current code, name and state, so consumers that missed earlier events (facilities
+   * deactivated before CORE-043) catch up. Returns the number of events, 0 when already done.
+   */
+  @Transactional
+  public int republishFacilityLabels() {
+    if (!records.claimBackfill(FACILITY_LABELS)) return 0;
+    var count = 0;
+    var cursor = "";
+    while (true) {
+      var page = records.search("", cursor);
+      for (var facility : page) {
+        publish(facility, "organisation.facility.updated.v1", null);
+        count++;
+      }
+      if (page.size() < SEARCH_PAGE) return count;
+      cursor = page.getLast().fields().code();
+    }
   }
 
   /** Facility events carry the facility code, name and state only; no personal data. */

@@ -53,6 +53,7 @@ class FacilityLabelEventsTest {
             data(true));
     assertThrows(IllegalArgumentException.class, () -> events.apply(wrongSubject));
     for (var field : new String[] {"code", "name", "active"}) {
+      // one label field missing is malformed; all three missing is an older event
       var broken = new HashMap<>(data(true));
       broken.remove(field);
       assertThrows(
@@ -70,6 +71,24 @@ class FacilityLabelEventsTest {
         IllegalArgumentException.class,
         () -> events.apply(event("organisation.facility.updated.v1", badCode)));
     assertEquals(0, recorded.size());
+  }
+
+  @Test
+  void recordsOlderEventsWithoutLabelInTheInboxOnly() {
+    for (var type :
+        new String[] {
+          "organisation.facility.created.v1",
+          "organisation.facility.updated.v1",
+          "organisation.facility.deactivated.v1"
+        }) {
+      assertTrue(events.apply(event(type, Map.of("facilityId", facility.toString()))));
+    }
+    assertEquals(3, recorded.size());
+    for (var older : recorded) {
+      assertFalse(older.labelled());
+      assertEquals(facility, older.facilityId());
+      assertEquals(tenant, older.tenantId());
+    }
   }
 
   private Map<String, Object> data(boolean active) {
