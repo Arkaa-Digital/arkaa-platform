@@ -89,7 +89,8 @@ class PipelinePersistenceTest {
   void savesProcessProgressWithScopeAndOptimisticVersion() throws Exception {
     new JdbcTemplate(SOURCE)
         .execute(
-            "grant select, insert, update on workflow_service.process_checkpoint to workflow_runtime");
+            "grant select, insert, update on workflow_service.process_checkpoint to"
+                + " workflow_runtime");
     var tenant = UUID.randomUUID();
     var facility = UUID.randomUUID();
     var run = new UuidV7().generate();
@@ -359,7 +360,8 @@ class PipelinePersistenceTest {
       assertFalse(decisions.decide(scope, task, approval));
       var recorded =
           jdbc.queryForMap(
-              "select decision, decided_by, decision_comment, version from workflow_service.human_task where id = ?",
+              "select decision, decided_by, decision_comment, version from"
+                  + " workflow_service.human_task where id = ?",
               task);
       assertEquals("REJECT", recorded.get("decision"));
       assertEquals(approver, recorded.get("decided_by"));
@@ -401,6 +403,53 @@ class PipelinePersistenceTest {
   }
 
   @Test
+  @SuppressWarnings("unchecked")
+  void listsLiveTenantPipelinesInCodeOrderPageByPageWithoutDeletedOnes() throws Exception {
+    UUID tenant = UUID.randomUUID();
+    var admin = new JdbcTemplate(SOURCE);
+    for (String code : List.of("b-second", "a-first", "c-deleted")) {
+      admin.update(
+          """
+          insert into workflow_service.workflow_definition
+            (id, tenant_id, def_code, published_version, created_by, updated_by, deleted_at, deleted_by)
+          values (?, ?, ?, ?, ?, ?, ?, ?)
+          """,
+          new UuidV7().generate(),
+          tenant,
+          code,
+          code.startsWith("a") ? 1 : null,
+          ACTOR,
+          ACTOR,
+          code.startsWith("c") ? OffsetDateTime.now(ZoneOffset.UTC) : null,
+          code.startsWith("c") ? ACTOR : null);
+    }
+    try (var connection = SOURCE.getConnection()) {
+      connection.setAutoCommit(false);
+      var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+      var controller =
+          new PipelineController(
+              new PipelineAdministration(new PipelineStore(jdbc), new ConnectorAllowList(jdbc)));
+      setTenant(jdbc, tenant);
+      PersistenceContext.run(
+          new TenantContext(tenant),
+          ACTOR,
+          () -> {
+            var first = controller.list(null, 1);
+            var firstItems = (List<Map<String, Object>>) first.get("items");
+            assertEquals("a-first", firstItems.getFirst().get("code"));
+            assertEquals(1, firstItems.getFirst().get("publishedVersion"));
+            var second = controller.list((String) first.get("nextCursor"), 1);
+            var secondItems = (List<Map<String, Object>>) second.get("items");
+            assertEquals("b-second", secondItems.getFirst().get("code"));
+            assertFalse(secondItems.getFirst().containsKey("publishedVersion"));
+            assertFalse(second.containsKey("nextCursor"));
+          });
+      connection.rollback();
+    }
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
   void uploadsImmutableVersionsPublishesOnlyAsTenantAdminAndIsolatesTenants() throws Exception {
     UUID tenant = UUID.randomUUID();
     UUID foreign = UUID.randomUUID();
@@ -465,6 +514,11 @@ class PipelinePersistenceTest {
                 jdbc.queryForObject(
                     "select published_version from workflow_service.workflow_definition",
                     Integer.class));
+            var listed = (List<Map<String, Object>>) controller.list(null, 50).get("items");
+            assertEquals(1, listed.size());
+            assertEquals("example", listed.getFirst().get("code"));
+            assertEquals(2, listed.getFirst().get("latestVersion"));
+            assertEquals(2, listed.getFirst().get("publishedVersion"));
             var invalid =
                 assertThrows(
                     PipelineDefinition.Invalid.class,
@@ -486,6 +540,7 @@ class PipelinePersistenceTest {
           new TenantContext(foreign),
           ACTOR,
           () -> {
+            assertEquals(List.of(), controller.list(null, 50).get("items"));
             var missing =
                 assertThrows(ResponseStatusException.class, () -> controller.get("example", 1));
             assertEquals(HttpStatus.NOT_FOUND, missing.getStatusCode());
@@ -606,6 +661,26 @@ class PipelinePersistenceTest {
           422,
           exchange(client, version + ":publish", "POST", "admin", "{\"rows\":[]}").statusCode());
       assertEquals(204, exchange(client, version + ":publish", "POST", "admin", rows).statusCode());
+      assertEquals(403, exchange(client, root, "GET", "viewer", "").statusCode());
+      assertEquals(400, exchange(client, root + "?limit=0", "GET", "editor", "").statusCode());
+      var listed = exchange(client, root + "?limit=100", "GET", "editor", "");
+      assertEquals(200, listed.statusCode(), listed.body());
+      var sample =
+          JSON.readTree(listed.body())
+              .path("items")
+              .valueStream()
+              .filter(item -> "sample".equals(item.path("code").asString()))
+              .findFirst()
+              .orElseThrow();
+      assertEquals(1, sample.path("publishedVersion").asInt());
+      assertFalse(sample.has("definition"));
+      var foreign = exchange(client, root, "GET", "foreign", "");
+      assertEquals(200, foreign.statusCode());
+      assertTrue(
+          JSON.readTree(foreign.body())
+              .path("items")
+              .valueStream()
+              .noneMatch(item -> "sample".equals(item.path("code").asString())));
       assertEquals(
           1,
           db.queryForObject(
