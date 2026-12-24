@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -123,6 +124,14 @@ class IdentityProvidersControllerTest {
     http.perform(post("/api/v1/identity/providers/{id}/enable", id))
         .andExpect(status().isOk())
         .andExpect(content().string(containsString("\"enabled\":true")));
+    http.perform(
+            put("/api/v1/identity/providers/{id}", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(INPUT.replace("Staff account", "Staff sign-in")))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("\"displayName\":\"Staff sign-in\"")))
+        .andExpect(content().string(containsString("\"tested\":false")))
+        .andExpect(content().string(not(containsString(SECRET))));
     http.perform(post("/api/v1/identity/providers/{id}/disable", id))
         .andExpect(status().isOk())
         .andExpect(content().string(containsString("\"enabled\":false")));

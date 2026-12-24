@@ -92,6 +92,49 @@ class IdentityProvidersTest {
   }
 
   @Test
+  void update_keepsTheTestResultForCosmeticChangesAndClearsItForCredentials() {
+    var created = providers.create(TENANT, ACTOR, config(), ClientSecret.of(SECRET));
+    providers.test(TENANT, ACTOR, created.id());
+    providers.enable(TENANT, ACTOR, created.id());
+
+    var cosmetic = config("Staff sign-in", "arkaa-client");
+    var renamed = providers.update(TENANT, ACTOR, created.id(), cosmetic, null);
+    assertTrue(renamed.enabled());
+    assertTrue(renamed.tested());
+    assertTrue(renamed.configuration().clientSecretSet());
+
+    var otherClient = config("Staff sign-in", "other-client");
+    var moved = providers.update(TENANT, ACTOR, created.id(), otherClient, null);
+    assertFalse(moved.enabled());
+    assertFalse(moved.tested());
+
+    var rotated = ClientSecret.of("n3w");
+    providers.update(TENANT, ACTOR, created.id(), otherClient, rotated);
+    assertEquals("n3w", vault.get(TENANT + "/" + created.id()));
+    assertTrue(audit.getLast().startsWith("PROVIDER_UPDATED|"));
+    assertTrue(audit.stream().noneMatch(line -> line.contains(SECRET) || line.contains("n3w")));
+  }
+
+  @Test
+  void update_thatWouldRemoveTheOnlySignInIsRefusedAndAnotherTenantGetsNotFound() {
+    var created = providers.create(TENANT, ACTOR, config(), ClientSecret.of(SECRET));
+    providers.test(TENANT, ACTOR, created.id());
+    providers.enable(TENANT, ACTOR, created.id());
+    signIn = new SignInOptions.Settings(true, false);
+    int audited = audit.size();
+    var otherClient = config("Staff account", "other-client");
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> providers.update(TENANT, ACTOR, created.id(), otherClient, null));
+    assertThrows(
+        IdentityProviders.NotFound.class,
+        () -> providers.update(OTHER_TENANT, ACTOR, created.id(), config(), null));
+    assertEquals(audited, audit.size());
+    assertTrue(providers.list(TENANT).getFirst().enabled());
+  }
+
+  @Test
   void enable_isRefusedUntilATestSucceeds() {
     var created = providers.create(TENANT, ACTOR, config(), ClientSecret.of(SECRET));
     assertThrows(
@@ -165,11 +208,15 @@ class IdentityProvidersTest {
   }
 
   private static ProviderConfiguration config() {
+    return config("Staff account", "arkaa-client");
+  }
+
+  private static ProviderConfiguration config(String name, String client) {
     return new ProviderConfiguration(
-        "Staff account",
+        name,
         Type.OIDC,
         "https://login.example.org/tenant",
-        "arkaa-client",
+        client,
         false,
         List.of("example.org"),
         false,

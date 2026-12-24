@@ -50,6 +50,8 @@ class SessionSecurity {
                     "/api/v1/identity/providers/*/enable",
                     "/api/v1/identity/providers/*/disable")
                 .authenticated()
+                .requestMatchers(HttpMethod.PUT, "/api/v1/identity/providers/*")
+                .authenticated()
                 .requestMatchers(HttpMethod.DELETE, "/api/v1/identity/providers/*")
                 .authenticated()
                 .anyRequest()

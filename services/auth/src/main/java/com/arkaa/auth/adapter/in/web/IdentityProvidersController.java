@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -104,24 +105,46 @@ final class IdentityProvidersController {
     }
     return run(
         HttpStatus.CREATED,
+        () ->
+            ProviderBody.of(
+                providers.create(
+                    caller.tenant(),
+                    caller.user(),
+                    configuration(body),
+                    ClientSecret.of(body.clientSecret()))));
+  }
+
+  @PutMapping(PATH + "/{id}")
+  ResponseEntity<?> update(
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable("id") UUID id,
+      @RequestBody(required = false) ProviderInput body) {
+    var caller = Caller.of(jwt);
+    if (!allowed(caller, TenantAdministration.MANAGE)) {
+      return denied();
+    }
+    if (body == null) {
+      return problem(HttpStatus.UNPROCESSABLE_CONTENT, "IDENTITY-PROVIDER-INVALID", null);
+    }
+    return run(
+        HttpStatus.OK,
         () -> {
-          var configuration =
-              new ProviderConfiguration(
-                  body.displayName(),
-                  body.type(),
-                  body.issuer(),
-                  body.clientId(),
-                  false,
-                  body.allowedDomains(),
-                  Boolean.TRUE.equals(body.autoCreateUsers()),
-                  body.defaultRole());
+          var secret = body.clientSecret() == null ? null : ClientSecret.of(body.clientSecret());
           return ProviderBody.of(
-              providers.create(
-                  caller.tenant(),
-                  caller.user(),
-                  configuration,
-                  ClientSecret.of(body.clientSecret())));
+              providers.update(caller.tenant(), caller.user(), id, configuration(body), secret));
         });
+  }
+
+  private static ProviderConfiguration configuration(ProviderInput body) {
+    return new ProviderConfiguration(
+        body.displayName(),
+        body.type(),
+        body.issuer(),
+        body.clientId(),
+        false,
+        body.allowedDomains(),
+        Boolean.TRUE.equals(body.autoCreateUsers()),
+        body.defaultRole());
   }
 
   @PostMapping(PATH + "/{id}/test")

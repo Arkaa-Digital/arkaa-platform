@@ -45,6 +45,36 @@ public final class IdentityProviders {
     return provider;
   }
 
+  /**
+   * Updates a provider. A changed type, issuer, client or secret clears its test result and
+   * disables it until it is tested again; that is refused while it is the only way to sign in.
+   */
+  public Provider update(
+      UUID tenant, UUID actor, UUID id, ProviderConfiguration configuration, ClientSecret secret) {
+    requireActor(actor);
+    Objects.requireNonNull(configuration);
+    var before = existing(tenant, id);
+    if (secret != null && !vault.ready()) {
+      throw new SecretsUnavailable();
+    }
+    var old = before.configuration();
+    boolean credentialsChanged =
+        secret != null
+            || old.type() != configuration.type()
+            || !old.issuer().equals(configuration.issuer())
+            || !old.clientId().equals(configuration.clientId());
+    var kept =
+        old.clientSecretSet() || secret != null ? withSecretSet(configuration) : configuration;
+    boolean tested = before.tested() && !credentialsChanged;
+    var after = new Provider(id, kept, before.enabled() && tested, tested);
+    requireSignInAfter(tenant, id, after);
+    store.save(tenant, actor, "PROVIDER_UPDATED", after);
+    if (secret != null) {
+      vault.keep(tenant, actor, id, secret);
+    }
+    return after;
+  }
+
   public boolean test(UUID tenant, UUID actor, UUID id) {
     requireActor(actor);
     var before = existing(tenant, id);
