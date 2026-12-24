@@ -123,9 +123,9 @@ class OrderTest {
               "select count(*) from order_service.outbox_event where payload->>'type' like ?",
               Integer.class,
               "ord.order.%"));
-      // Audit: one place, one read and one cancel.
+      // Audit: one catalogue item, one place, one read and one cancel.
       assertEquals(
-          3,
+          4,
           admin.queryForObject(
               "select count(*) from order_service.outbox_event where payload->>'type' = ?",
               Integer.class,

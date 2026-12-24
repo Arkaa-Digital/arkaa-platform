@@ -251,3 +251,5 @@ CORE-020 order service (`order_service`, services/order): POST and GET /api/v1/o
 encounter in the read-only encounter_reference table (filled from encounter events) and active items;
 only a placed order can be cancelled, with a reason. ord.order.placed.v1 and ord.order.cancelled.v1
 carry identifiers only, never the clinical note.
+Until CORE-036 (arkaa-platform#84) adds the event consumers, nothing fills patient_reference or
+encounter_reference outside tests, so encounters and orders are refused in a deployment.

@@ -1,5 +1,6 @@
 package com.arkaa.order.adapter.out.persistence;
 
+import com.arkaa.kernel.domain.UuidV7;
 import com.arkaa.order.application.OrderRepository;
 import com.arkaa.order.domain.OrderInput;
 import com.arkaa.order.domain.OrderableItemInput;
@@ -20,6 +21,7 @@ public final class OrderStore implements OrderRepository {
       cancel_reason, version
       """;
   private final JdbcClient jdbc;
+  private final UuidV7 ids = new UuidV7();
 
   public OrderStore(JdbcClient jdbc) {
     this.jdbc = jdbc;
@@ -151,9 +153,9 @@ public final class OrderStore implements OrderRepository {
               INSERT INTO order_service.service_order_item
                   (id, tenant_id, facility_id, service_order_id, orderable_item_id, created_by,
                    updated_by)
-              VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, ?)
+              VALUES (?, ?, ?, ?, ?, ?, ?)
               """)
-          .params(tenant, facility, id, item, actor, actor)
+          .params(ids.generate(), tenant, facility, id, item, actor, actor)
           .update();
     }
     return find(tenant, id);

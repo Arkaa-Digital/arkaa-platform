@@ -85,10 +85,19 @@ public class Orders {
   }
 
   @Transactional
-  public OrderableItem addItem(UUID tenant, UUID actor, OrderableItemInput input) {
-    return records
-        .insertItem(tenant, actor, ids.generate(), input)
-        .orElseThrow(() -> new Conflict("The item code is already used"));
+  public OrderableItem addItem(
+      UUID tenant, UUID facility, UUID actor, OrderableItemInput input, String trace) {
+    var item =
+        records
+            .insertItem(tenant, actor, ids.generate(), input)
+            .orElseThrow(() -> new Conflict("The item code is already used"));
+    audit.record(
+        "CREATE",
+        new AccessAudit.Subject("ORDERABLE_ITEM", item.id(), facility, null, traceId(trace)),
+        Map.of(),
+        Map.of("code", input.code(), "category", input.category().name()),
+        "catalogue");
+    return item;
   }
 
   public Optional<ServiceOrder> find(UUID tenant, UUID facility, UUID id) {

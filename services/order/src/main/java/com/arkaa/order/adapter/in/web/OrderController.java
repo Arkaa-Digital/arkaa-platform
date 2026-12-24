@@ -37,12 +37,20 @@ public class OrderController {
   }
 
   @PostMapping("/api/v1/orderable-items")
-  ResponseEntity<ItemView> addItem(@RequestBody OrderableItemInput input) {
+  ResponseEntity<ItemView> addItem(
+      @RequestHeader(value = "traceparent", required = false) String trace,
+      @RequestBody OrderableItemInput input) {
     var scope = RequestDataScope.require();
     if (scope.permissions().get(CATALOGUE) != RequestDataScope.Scope.TENANT) {
       throw new AccessDeniedException("Catalogue permission required");
     }
-    var item = orders.addItem(scope.tenant().tenantId(), scope.actorId(), input);
+    var item =
+        orders.addItem(
+            scope.tenant().tenantId(),
+            scope.facility().facilityId(),
+            scope.actorId(),
+            input,
+            trace);
     return ResponseEntity.created(URI.create("/api/v1/orderable-items/" + item.id()))
         .cacheControl(CacheControl.noStore())
         .body(ItemView.from(item));
