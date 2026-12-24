@@ -4,6 +4,8 @@ import com.arkaa.document.application.DocumentService.Generated;
 import com.arkaa.document.application.DocumentService.Snapshot;
 import com.arkaa.platform.security.RequestDataScope;
 import com.arkaa.platform.security.RequestDataScope.Scope;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -29,7 +31,11 @@ public class DocumentGeneration {
       UUID patientId,
       String documentNumber,
       String hospital,
-      Map<String, String> fields) {}
+      Map<String, String> fields) {
+    public Request {
+      fields = fields == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(fields));
+    }
+  }
 
   /** Answered as 400 with the reason; nothing is rendered or stored. */
   public static final class InvalidRequest extends RuntimeException {
