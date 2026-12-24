@@ -133,6 +133,14 @@ class PatientMigrationTest {
             String.class);
     assertTrue(rules.contains("ck_patient_printed_document__reprint_reason"), rules.toString());
     assertTrue(rules.contains("fk_patient_printed_document__patient"), rules.toString());
+    var reprint =
+        db.queryForObject(
+            """
+            select pg_get_constraintdef(c.oid) from pg_constraint c
+            where c.conname = 'ck_patient_printed_document__reprint_reason'
+            """,
+            String.class);
+    assertTrue(reprint.contains("reason_text IS NOT NULL"), reprint);
     var indexes =
         db.queryForList(
             "select indexname from pg_indexes where tablename = 'patient_printed_document'",

@@ -27,7 +27,7 @@ CREATE TABLE patient_printed_document (
     CONSTRAINT ck_patient_printed_document__reprint_reason CHECK (
         (reprint_no = 0 AND reason_code IS NULL AND reason_text IS NULL)
         OR (reprint_no > 0 AND reason_code IS NOT NULL
-            AND (reason_code <> 'OTHER' OR length(btrim(reason_text)) > 0))
+            AND (reason_code <> 'OTHER' OR (reason_text IS NOT NULL AND length(btrim(reason_text)) > 0)))
     ),
     CONSTRAINT ck_patient_printed_document__deleted_consistency
         CHECK ((deleted_at IS NULL) = (deleted_by IS NULL))
