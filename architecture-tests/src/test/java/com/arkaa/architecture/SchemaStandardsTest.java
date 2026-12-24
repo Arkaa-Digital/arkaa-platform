@@ -90,8 +90,9 @@ class SchemaStandardsTest {
               ('patient_master', 'patient_relation', 'patient_flag', 'patient_document', 'patient_registration')
             """,
             Integer.class));
+    // PAT-101 decision Q1: the full Aadhaar number is never stored, not even encrypted.
     assertEquals(
-        4,
+        3,
         jdbc.queryForObject(
             """
             SELECT count(*) FROM information_schema.columns
