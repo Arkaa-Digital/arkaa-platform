@@ -143,8 +143,12 @@ public final class PatientStore implements Directory {
       JdbcClient.StatementSpec q, Context c, Kind kind, String value, String prefix) {
     var p = value == null ? null : protector.protect(c.tenant(), kind, value);
     var decoder = Base64.getUrlDecoder();
-    q.param(prefix, p == null ? null : decoder.decode(p.ciphertext()))
-        .param(prefix + "Index", p == null ? null : decoder.decode(p.blindIndex()))
+    // PAT-101 decision Q1: the full Aadhaar number is never stored, only the masked last four
+    // digits and the keyed lookup used for the duplicate search.
+    if (kind != Kind.AADHAAR) {
+      q.param(prefix, p == null ? null : decoder.decode(p.ciphertext()));
+    }
+    q.param(prefix + "Index", p == null ? null : decoder.decode(p.blindIndex()))
         .param(prefix + "Version", p == null ? null : p.keyVersion())
         .param(prefix + "Mask", p == null ? null : p.masked());
   }
@@ -173,10 +177,10 @@ public final class PatientStore implements Directory {
                 c,
                 """
                 INSERT INTO patient_service.patient_master(id,tenant_id,facility_id,registered_facility_id,uhid,first_name,gender,primary_mobile,date_of_birth,
-                registration_source,status,created_by,updated_by,aadhaar_number,aadhaar_blind_index,aadhaar_key_version,aadhaar_masked,
+                registration_source,status,created_by,updated_by,aadhaar_blind_index,aadhaar_key_version,aadhaar_masked,
                 pan_number,pan_blind_index,pan_key_version,pan_masked,passport_number,passport_blind_index,passport_key_version,passport_masked)
                 VALUES(:id,:tenant,:facility,:facility,:uhid,:name,:gender,:mobile,:birth,'IMPORT','ACTIVE',:actor,:actor,
-                :a,:aIndex,:aVersion,:aMask,:p,:pIndex,:pVersion,:pMask,:s,:sIndex,:sVersion,:sMask)
+                :aIndex,:aVersion,:aMask,:p,:pIndex,:pVersion,:pMask,:s,:sIndex,:sVersion,:sMask)
                 """)
             .param("id", id)
             .param("uhid", row.uhid())
