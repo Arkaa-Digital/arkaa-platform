@@ -152,16 +152,16 @@ class EncounterReferenceConsumerTest {
     source.setURL(DATABASE.getJdbcUrl());
     source.setUser(DATABASE.getUsername());
     source.setPassword(DATABASE.getPassword());
-    ServiceMigrations.migrate(source, "encounter_service");
+    ServiceMigrations.migrate(source, "order_service");
     var admin = new JdbcTemplate(source);
     // Mirrors config/provision-service-schemas.sql for the application and consumer roles.
-    admin.execute("create role enc_runtime login password 'synthetic'");
-    admin.execute("create role enc_reference login password 'synthetic'");
-    admin.execute("grant usage on schema encounter_service to enc_runtime, enc_reference");
-    admin.execute("grant select on order_service.encounter_reference to enc_runtime");
+    admin.execute("create role ord_runtime login password 'synthetic'");
+    admin.execute("create role ord_reference login password 'synthetic'");
+    admin.execute("grant usage on schema order_service to ord_runtime, ord_reference");
+    admin.execute("grant select on order_service.encounter_reference to ord_runtime");
     admin.execute(
-        "grant select, insert, update on order_service.encounter_reference to enc_reference");
-    admin.execute("grant select, insert on encounter_service.processed_event to enc_reference");
+        "grant select, insert, update on order_service.encounter_reference to ord_reference");
+    admin.execute("grant select, insert on order_service.processed_event to ord_reference");
     return admin;
   }
 }
