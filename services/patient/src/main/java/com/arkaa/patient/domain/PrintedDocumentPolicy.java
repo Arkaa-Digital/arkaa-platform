@@ -40,6 +40,8 @@ public final class PrintedDocumentPolicy {
   private PrintedDocumentPolicy() {}
 
   /**
+   * Decides the number and reason of the next issue, or refuses a reprint without a reason.
+   *
    * @param lastReprintNo the highest reprint number already issued for this patient and document
    *     type, empty when none was issued yet
    */
