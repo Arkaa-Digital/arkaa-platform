@@ -91,12 +91,14 @@ BEGIN
 
     -- Event consumers that keep read-only reference tables (CORE-036) write through their own role:
     -- the reference table and the inbox only, never the application tables.
-    FOREACH service_schema IN ARRAY ARRAY['encounter_service', 'order_service', 'auth_service', 'patient_service'] LOOP
+    FOREACH service_schema IN ARRAY ARRAY['encounter_service', 'order_service', 'auth_service', 'patient_service',
+                                       'document_service'] LOOP
         reference_role := service_schema || '_reference';
         reference_table := CASE service_schema
             WHEN 'encounter_service' THEN 'patient_reference'
             WHEN 'auth_service' THEN 'facility_label'
             WHEN 'patient_service' THEN 'facility_label'
+            WHEN 'document_service' THEN 'document_template_master'
             ELSE 'encounter_reference' END;
         IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = reference_role) THEN
             EXECUTE format('CREATE ROLE %I NOLOGIN NOBYPASSRLS', reference_role);
@@ -118,7 +120,11 @@ BEGIN
         LOOP
             EXECUTE format('REVOKE ALL ON TABLE %I.%I FROM %I',
                            service_schema, relation.relname, reference_role);
-            IF relation.relname = reference_table THEN
+            IF relation.relname = reference_table AND service_schema = 'document_service' THEN
+                -- Default templates are only ever added (PAT-101); the consumer never changes one.
+                EXECUTE format('GRANT SELECT, INSERT ON TABLE %I.%I TO %I',
+                               service_schema, relation.relname, reference_role);
+            ELSIF relation.relname = reference_table THEN
                 EXECUTE format('GRANT SELECT, INSERT, UPDATE ON TABLE %I.%I TO %I',
                                service_schema, relation.relname, reference_role);
             ELSIF relation.relname = 'processed_event' THEN
