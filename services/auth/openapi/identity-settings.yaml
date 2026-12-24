@@ -235,7 +235,9 @@ paths:
     post:
       summary: Create a user with a one-time temporary password flow
       description: Requires tenant-wide ADMIN.IDENTITY.MANAGE. Audited without secrets. No password is
-        returned or logged; the user must change it at first sign-in.
+        returned or logged; the user must change it at first sign-in. Access is never granted at creation
+        and the identity service keeps no mobile numbers, so a non-empty facilityIds or roles, or a mobile,
+        is refused with 422; facilities and roles are assigned in a separate audited step.
       security: *id001
       responses:
         '201':
@@ -252,6 +254,8 @@ paths:
           description: Username or e-mail already exists
         '422':
           description: User details are invalid
+        '503':
+          description: The account directory is unavailable
       requestBody:
         required: true
         content:

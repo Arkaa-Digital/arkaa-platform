@@ -7,9 +7,11 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withCreatedEntity;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withNoContent;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withResourceNotFound;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.arkaa.auth.application.EffectivePermissions.IdentityUnavailable;
@@ -20,6 +22,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -143,6 +146,40 @@ class DirectoryAccountsTest {
     accounts.apply(TENANT, KAVYA, UserDirectory.Action.DISABLE);
     accounts.apply(TENANT, KAVYA, UserDirectory.Action.UNLOCK);
     server.verify();
+  }
+
+  @Test
+  void createPostsAnEnabledAccountThatMustSetItsPassword() {
+    var user = new UserDirectory.NewUser("Ravi Shah", "ravi", "ravi@citycare.example");
+    expectToken();
+    server
+        .expect(requestTo("https://identity.example.test/admin/realms/r/users"))
+        .andExpect(method(HttpMethod.POST))
+        .andExpect(
+            content()
+                .string(
+                    "{\"username\":\"ravi\",\"email\":\"ravi@citycare.example\","
+                        + "\"firstName\":\"Ravi Shah\",\"enabled\":true,\"emailVerified\":false,"
+                        + "\"requiredActions\":[\"UPDATE_PASSWORD\"]}"))
+        .andRespond(withCreatedEntity(ACCOUNTS.resolve(KAVYA.toString())));
+
+    assertEquals(KAVYA, accounts.create(TENANT, user));
+
+    server.reset();
+    expectToken();
+    server
+        .expect(requestTo("https://identity.example.test/admin/realms/r/users"))
+        .andRespond(withStatus(HttpStatus.CONFLICT));
+    assertThrows(UserDirectory.UserExists.class, () -> accounts.create(TENANT, user));
+
+    server.reset();
+    expectToken();
+    server
+        .expect(requestTo("https://identity.example.test/admin/realms/r/users"))
+        .andRespond(
+            withCreatedEntity(
+                URI.create("https://identity.example.test/admin/realms/other/users/" + KAVYA)));
+    assertThrows(IdentityUnavailable.class, () -> accounts.create(TENANT, user));
   }
 
   @Test

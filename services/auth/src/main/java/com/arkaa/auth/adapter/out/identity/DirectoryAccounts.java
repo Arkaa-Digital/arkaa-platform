@@ -4,6 +4,7 @@ import com.arkaa.auth.application.EffectivePermissions.IdentityUnavailable;
 import com.arkaa.auth.application.UserDirectory;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -88,17 +89,16 @@ public final class DirectoryAccounts implements UserDirectory.Accounts {
               .uri(realm.accounts().resolve(id.toString()))
               .headers(headers -> headers.setBearerAuth(token))
               .accept(MediaType.APPLICATION_JSON)
-              .exchange(
-                  (request, response) -> {
-                    var code = response.getStatusCode().value();
-                    if (code == 404) {
-                      return null;
-                    }
-                    if (code != 200) {
-                      throw new IdentityUnavailable();
-                    }
-                    return response.bodyTo(JsonNode.class);
-                  });
+              .exchange((request, response) -> {
+                var code = response.getStatusCode().value();
+                if (code == 404) {
+                  return null;
+                }
+                if (code != 200) {
+                  throw new IdentityUnavailable();
+                }
+                return response.bodyTo(JsonNode.class);
+              });
       if (record == null) {
         return Optional.empty();
       }
@@ -140,6 +140,7 @@ public final class DirectoryAccounts implements UserDirectory.Accounts {
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(Map.of("enabled", false));
             case UNLOCK -> client.delete().uri(lockout(realm, id));
+            case CREATE -> throw new IllegalArgumentException("Create is not an account action");
           };
       request
           .headers(headers -> headers.setBearerAuth(token))
@@ -151,6 +152,50 @@ public final class DirectoryAccounts implements UserDirectory.Accounts {
               })
           .toBodilessEntity();
     } catch (RestClientException failure) {
+      throw new IdentityUnavailable();
+    }
+  }
+
+  @Override
+  public UUID create(UUID tenant, UserDirectory.NewUser user) {
+    Objects.requireNonNull(user);
+    var realm = realm(tenant);
+    var token = token(realm);
+    var record = new LinkedHashMap<String, Object>();
+    record.put("username", user.username());
+    record.put("email", user.email());
+    record.put("firstName", user.name());
+    record.put("enabled", true);
+    record.put("emailVerified", false);
+    record.put("requiredActions", List.of("UPDATE_PASSWORD"));
+    try {
+      var location =
+          client
+              .post()
+              .uri(collection(realm))
+              .headers(headers -> headers.setBearerAuth(token))
+              .contentType(MediaType.APPLICATION_JSON)
+              .body(record)
+              .exchange((request, response) -> {
+                var code = response.getStatusCode().value();
+                if (code == 409) {
+                  throw new UserDirectory.UserExists();
+                }
+                if (code != 201) {
+                  throw new IdentityUnavailable();
+                }
+                return response.getHeaders().getLocation();
+              });
+      if (location == null) {
+        throw new IdentityUnavailable();
+      }
+      var path = location.getPath();
+      var id = UUID.fromString(path.substring(path.lastIndexOf('/') + 1));
+      if (!realm.accounts().resolve(id.toString()).getPath().equals(path)) {
+        throw new IdentityUnavailable();
+      }
+      return id;
+    } catch (RestClientException | IllegalArgumentException failure) {
       throw new IdentityUnavailable();
     }
   }

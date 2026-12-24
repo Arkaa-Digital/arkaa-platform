@@ -113,6 +113,40 @@ class UserDirectoryTest {
   }
 
   @Test
+  void create_addsAnEnabledUserWithoutAccessAndAuditsIt() {
+    var created =
+        directory.create(
+            TENANT, ACTOR, new UserDirectory.NewUser("Ravi Shah", "ravi", "ravi@example.in"));
+
+    assertEquals("ravi", created.username());
+    assertTrue(created.enabled());
+    assertEquals(List.of(Action.PASSWORD_RESET), accounts.applied);
+    assertEquals(
+        List.of(
+            "CREATE " + TENANT + " " + ACTOR + " " + created.id(),
+            "PASSWORD_RESET " + TENANT + " " + ACTOR + " " + created.id()),
+        accounts.audit);
+    assertThrows(
+        UserDirectory.UserExists.class,
+        () ->
+            directory.create(
+                TENANT, ACTOR, new UserDirectory.NewUser("Ravi S", "ravi", "r2@example.in")));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> directory.act(TENANT, ACTOR, created.id(), Action.CREATE));
+  }
+
+  @Test
+  void newUser_refusesInvalidDetails() {
+    assertThrows(
+        IllegalArgumentException.class, () -> new UserDirectory.NewUser(" ", "ravi", "r@x.in"));
+    assertThrows(
+        IllegalArgumentException.class, () -> new UserDirectory.NewUser("Ravi", "Ra", "r@x.in"));
+    assertThrows(
+        IllegalArgumentException.class, () -> new UserDirectory.NewUser("Ravi", "ravi", "r@x"));
+  }
+
+  @Test
   void find_readsOnlyUsersOfTheTenant() {
     var user = accounts.add(TENANT, account("Kavya Nair", "kavya", true, false));
 
@@ -181,6 +215,25 @@ class UserDirectoryTest {
         throw new IllegalStateException("directory unavailable");
       }
       applied.add(action);
+    }
+
+    @Override
+    public UUID create(UUID tenant, UserDirectory.NewUser user) {
+      if (rows.stream().anyMatch(row -> row.username().equals(user.username()))) {
+        throw new UserDirectory.UserExists();
+      }
+      var account =
+          add(
+              tenant,
+              new Account(
+                  UUID.randomUUID(),
+                  user.name(),
+                  user.username(),
+                  user.email(),
+                  null,
+                  true,
+                  false));
+      return account.id();
     }
 
     @Override

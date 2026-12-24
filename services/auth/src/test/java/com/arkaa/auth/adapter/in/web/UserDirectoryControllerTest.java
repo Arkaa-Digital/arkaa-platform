@@ -38,6 +38,7 @@ class UserDirectoryControllerTest {
   private static final UUID ADMIN = new UUID(0, 4);
   private static final UUID KAVYA = new UUID(0, 5);
   private static final UUID OTHER_USER = new UUID(0, 6);
+  private static final UUID NEW_USER = new UUID(0, 7);
 
   private final Map<UUID, Map<UUID, UserDirectory.Account>> directory = new HashMap<>();
   private final List<String> applied = new ArrayList<>();
@@ -64,6 +65,16 @@ class UserDirectoryControllerTest {
                 @Override
                 public void apply(UUID tenant, UUID id, UserDirectory.Action action) {
                   applied.add(action + " " + id);
+                }
+
+                @Override
+                public UUID create(UUID tenant, UserDirectory.NewUser user) {
+                  failIfUnavailable();
+                  if ("kavya".equals(user.username())) {
+                    throw new UserDirectory.UserExists();
+                  }
+                  applied.add("CREATE " + user.username());
+                  return NEW_USER;
                 }
               },
               (tenant, actor, user, action, requested) ->
@@ -234,6 +245,81 @@ class UserDirectoryControllerTest {
         422, api.list(session(TENANT), null, "archived", null, null).getStatusCode().value());
     assertEquals(422, api.list(session(TENANT), null, null, "x", null).getStatusCode().value());
     assertEquals(422, api.list(session(TENANT), null, null, "0", "51").getStatusCode().value());
+  }
+
+  @Test
+  void createAddsAUserWithoutAccessAndSendsTheSetPasswordMail() {
+    var response =
+        api.create(
+            session(TENANT),
+            new UserDirectoryController.NewUserBody(
+                "Ravi Shah", "ravi", "ravi@citycare.example", null, List.of(), List.of()));
+
+    assertEquals(201, response.getStatusCode().value());
+    assertEquals(
+        "/api/v1/identity/users/" + NEW_USER, response.getHeaders().getLocation().toString());
+    var user = (UserDirectoryController.UserBody) response.getBody();
+    assertEquals("ravi", user.username());
+    assertEquals(List.of(), user.facilityIds());
+    assertEquals(List.of("CREATE ravi", "PASSWORD_RESET " + NEW_USER), applied);
+    assertEquals(
+        List.of("CREATE " + NEW_USER + " true", "PASSWORD_RESET " + NEW_USER + " true"), audited);
+  }
+
+  @Test
+  void createIsRefusedWithoutManageWithAccessMobileInvalidDetailsOrADuplicate() {
+    var plain =
+        new UserDirectoryController.NewUserBody(
+            "Ravi Shah", "ravi", "ravi@citycare.example", null, List.of(), List.of());
+    granted = Set.of(TenantAdministration.READ);
+    assertEquals(403, api.create(session(TENANT), plain).getStatusCode().value());
+
+    granted = Set.of(TenantAdministration.READ, TenantAdministration.MANAGE);
+    assertEquals(
+        422,
+        api.create(
+                session(TENANT),
+                new UserDirectoryController.NewUserBody(
+                    "Ravi", "ravi", "ravi@citycare.example", null, List.of(FACILITY), List.of()))
+            .getStatusCode()
+            .value());
+    assertEquals(
+        422,
+        api.create(
+                session(TENANT),
+                new UserDirectoryController.NewUserBody(
+                    "Ravi", "ravi", "ravi@citycare.example", null, List.of(), List.of("NURSE")))
+            .getStatusCode()
+            .value());
+    assertEquals(
+        422,
+        api.create(
+                session(TENANT),
+                new UserDirectoryController.NewUserBody(
+                    "Ravi", "ravi", "ravi@citycare.example", "9876543210", List.of(), List.of()))
+            .getStatusCode()
+            .value());
+    assertEquals(
+        422,
+        api.create(
+                session(TENANT),
+                new UserDirectoryController.NewUserBody(
+                    "Ravi", "R", "ravi@citycare.example", null, List.of(), List.of()))
+            .getStatusCode()
+            .value());
+    assertEquals(422, api.create(session(TENANT), null).getStatusCode().value());
+    assertEquals(
+        409,
+        api.create(
+                session(TENANT),
+                new UserDirectoryController.NewUserBody(
+                    "Kavya", "kavya", "k@citycare.example", null, List.of(), List.of()))
+            .getStatusCode()
+            .value());
+    unavailable = true;
+    assertEquals(503, api.create(session(TENANT), plain).getStatusCode().value());
+    assertTrue(applied.isEmpty());
+    assertTrue(audited.isEmpty());
   }
 
   private void failIfUnavailable() {

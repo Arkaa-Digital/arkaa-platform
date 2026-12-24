@@ -5,6 +5,7 @@ import com.arkaa.auth.application.FacilityAssignments;
 import com.arkaa.auth.application.FacilityRoleGrants;
 import com.arkaa.auth.application.TenantAdministration;
 import com.arkaa.auth.application.UserDirectory;
+import java.net.URI;
 import java.util.List;
 import java.util.Objects;
 import java.util.TreeSet;
@@ -19,6 +20,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -54,6 +56,14 @@ final class UserDirectoryController {
       String mobile,
       boolean enabled,
       boolean locked,
+      List<UUID> facilityIds,
+      List<String> roles) {}
+
+  record NewUserBody(
+      String name,
+      String username,
+      String email,
+      String mobile,
       List<UUID> facilityIds,
       List<String> roles) {}
 
@@ -105,6 +115,42 @@ final class UserDirectoryController {
           .find(caller.tenant, user)
           .<ResponseEntity<?>>map(account -> ok(body(caller.tenant, account)))
           .orElseGet(UserDirectoryController::notFound);
+    } catch (IdentityUnavailable unavailable) {
+      return unavailable();
+    }
+  }
+
+  @PostMapping("/api/v1/identity/users")
+  ResponseEntity<?> create(
+      @AuthenticationPrincipal Jwt jwt, @RequestBody(required = false) NewUserBody body) {
+    var caller = Caller.of(jwt);
+    if (!allowed(caller, TenantAdministration.MANAGE)) {
+      return denied();
+    }
+    if (body == null || body.facilityIds() == null || body.roles() == null) {
+      return invalid("Name, username, e-mail, facilities and roles must be given");
+    }
+    // Access is never granted at creation: facilities and roles are assigned in a separate
+    // audited step, and the identity service keeps no mobile numbers.
+    if (!body.facilityIds().isEmpty() || !body.roles().isEmpty()) {
+      return invalid("Facilities and roles are assigned after the user is created");
+    }
+    if (body.mobile() != null) {
+      return invalid("The identity service does not keep mobile numbers");
+    }
+    UserDirectory.NewUser user;
+    try {
+      user = new UserDirectory.NewUser(body.name(), body.username(), body.email());
+    } catch (IllegalArgumentException refused) {
+      return invalid(refused.getMessage());
+    }
+    try {
+      var created = directory.create(caller.tenant, caller.user, user);
+      return ResponseEntity.created(URI.create("/api/v1/identity/users/" + created.id()))
+          .cacheControl(CacheControl.noStore())
+          .body(body(caller.tenant, created));
+    } catch (UserDirectory.UserExists exists) {
+      return problem(HttpStatus.CONFLICT, "IDENTITY-USER-EXISTS", exists.getMessage());
     } catch (IdentityUnavailable unavailable) {
       return unavailable();
     }
@@ -212,6 +258,10 @@ final class UserDirectoryController {
 
   private static ResponseEntity<?> denied() {
     return problem(HttpStatus.FORBIDDEN, "IDENTITY-ACCESS-DENIED", null);
+  }
+
+  private static ResponseEntity<?> invalid(String detail) {
+    return problem(HttpStatus.UNPROCESSABLE_CONTENT, "IDENTITY-USER-INVALID", detail);
   }
 
   private static ResponseEntity<?> notFound() {

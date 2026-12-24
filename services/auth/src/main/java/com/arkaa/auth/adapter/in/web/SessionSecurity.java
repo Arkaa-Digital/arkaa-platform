@@ -59,6 +59,7 @@ class SessionSecurity {
                 .authenticated()
                 .requestMatchers(
                     HttpMethod.POST,
+                    "/api/v1/identity/users",
                     "/api/v1/identity/users/*/password-reset",
                     "/api/v1/identity/users/*/enable",
                     "/api/v1/identity/users/*/disable",
