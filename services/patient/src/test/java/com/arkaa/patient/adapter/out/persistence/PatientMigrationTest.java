@@ -14,9 +14,12 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** PAT-101 decision Q1: only the masked last four Aadhaar digits and the keyed lookup are kept. */
+/**
+ * PAT-101 schema: decision Q1 (only the masked last four Aadhaar digits and the keyed lookup are
+ * kept) and the printed documents table with tenant isolation and numbered reprints.
+ */
 @Testcontainers
-class AadhaarStorageMigrationTest {
+class PatientMigrationTest {
   @Container
   static final PostgreSQLContainer DATABASE = new PostgreSQLContainer("postgres:17-alpine");
 
@@ -71,5 +74,44 @@ class AadhaarStorageMigrationTest {
               and c.conname = 'ck_patient_master__aadhaar_protection'
             """,
             Integer.class));
+  }
+
+  @Test
+  void printedDocumentsAreIsolatedPerTenant() {
+    var security =
+        db.queryForMap(
+            """
+            select c.relrowsecurity as enabled, c.relforcerowsecurity as forced from pg_class c
+            join pg_namespace n on n.oid = c.relnamespace
+            where n.nspname = 'patient_service' and c.relname = 'patient_printed_document'
+            """);
+    assertEquals(true, security.get("enabled"));
+    assertEquals(true, security.get("forced"));
+    assertEquals(
+        1,
+        db.queryForObject(
+            """
+            select count(*) from pg_policies where schemaname = 'patient_service'
+              and policyname = 'rls_patient_printed_document__tenant_isolation'
+            """,
+            Integer.class));
+  }
+
+  @Test
+  void aReprintNeedsAReasonAndIsNumberedOncePerDocumentType() {
+    var rules =
+        db.queryForList(
+            """
+            select c.conname from pg_constraint c join pg_class t on t.oid = c.conrelid
+            where t.relname = 'patient_printed_document'
+            """,
+            String.class);
+    assertTrue(rules.contains("ck_patient_printed_document__reprint_reason"), rules.toString());
+    assertTrue(rules.contains("fk_patient_printed_document__patient"), rules.toString());
+    var indexes =
+        db.queryForList(
+            "select indexname from pg_indexes where tablename = 'patient_printed_document'",
+            String.class);
+    assertTrue(indexes.contains("uk_patient_printed_document__reprint"), indexes.toString());
   }
 }

@@ -117,6 +117,62 @@ paths:
           description: Permission or trusted source missing
         '409':
           description: Conflicting registration
+  /api/v1/patients/{id}/documents:
+    parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/TenantId'}
+      - {$ref: '#/components/parameters/FacilityId'}
+    post:
+      summary: Issue a registration card or slip for a patient of the selected facility (PAT-101)
+      description: >-
+        Requires PAT.CARD.PRINT at the selected facility. A reprint needs a reason and is numbered;
+        every issue is audited with user, time and reason. The PDF shows only masked Aadhaar and
+        ABHA numbers and a QR with an opaque verification reference, never the UHID.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PatientDocumentRequest'}
+      responses:
+        '201':
+          description: Document issued
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PatientDocumentIssued'}
+        '403':
+          description: PAT.CARD.PRINT is required
+        '404':
+          description: PATIENT_NOT_FOUND, also for a patient of another tenant or a hidden record
+        '422':
+          description: REPRINT_REASON_REQUIRED or DOCUMENT_TEMPLATE_MISSING
+        '503':
+          description: DOCUMENT_SERVICE_UNAVAILABLE; the patient stays registered, print later from details
+    get:
+      summary: Printed documents of a patient, newest first (PAT-101)
+      description: Requires PAT.PATIENT.READ at the selected facility.
+      parameters:
+        - {in: query, name: cursor, schema: {type: string}}
+      responses:
+        '200':
+          description: One page of printed documents and the next cursor
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items: {type: array, maxItems: 50, items: {$ref: '#/components/schemas/PatientDocument'}}
+                  nextCursor: {type: [string, 'null']}
+        '403':
+          description: PAT.PATIENT.READ is required
+        '404':
+          description: PATIENT_NOT_FOUND
   /api/v1/me:
     get:
       summary: Bootstrap assigned facilities with empty permissions before selection
@@ -588,6 +644,39 @@ components:
       bearerFormat: JWT
       description: Keycloak access token signed by the configured issuer for this resource audience.
   schemas:
+    PatientDocumentType:
+      type: string
+      enum: [PATIENT_CARD, PATIENT_REG_SLIP]
+    PatientDocumentReason:
+      type: string
+      enum: [LOST, DAMAGED, DETAILS_CHANGED, OTHER]
+    PatientDocumentRequest:
+      type: object
+      additionalProperties: false
+      required: [documentType]
+      properties:
+        documentType: {$ref: '#/components/schemas/PatientDocumentType'}
+        reasonCode: {$ref: '#/components/schemas/PatientDocumentReason'}
+        reasonText: {type: string, maxLength: 200, description: Required when reasonCode is OTHER}
+    PatientDocumentIssued:
+      type: object
+      additionalProperties: false
+      required: [documentId, downloadUrl, reprintNo]
+      properties:
+        documentId: {type: string, format: uuid}
+        downloadUrl: {type: string, format: uri, description: Short-lived file service link (60 seconds)}
+        reprintNo: {type: integer, minimum: 0, description: 0 for the first issue}
+    PatientDocument:
+      type: object
+      additionalProperties: false
+      required: [documentId, documentType, reprintNo, issuedAt, issuedBy]
+      properties:
+        documentId: {type: string, format: uuid}
+        documentType: {$ref: '#/components/schemas/PatientDocumentType'}
+        reprintNo: {type: integer, minimum: 0}
+        reasonCode: {oneOf: [{$ref: '#/components/schemas/PatientDocumentReason'}, {type: 'null'}]}
+        issuedAt: {type: string, format: date-time}
+        issuedBy: {type: string, format: uuid}
     PatientSummary:
       type: object
       additionalProperties: false
