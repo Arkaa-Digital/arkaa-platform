@@ -96,7 +96,7 @@ class ServiceTokensTest {
     var jwt = token(b -> {});
     for (var headers :
         new String[][] {
-          {null, FACILITY}, {TENANT, null}, {TENANT.toUpperCase(), FACILITY}, {"x", FACILITY}
+          {null, FACILITY}, {TENANT, null}, {"00000000-0000-4000-8000-00000000000A", FACILITY}, {"x", FACILITY}
         }) {
       assertThrows(
           AccessDeniedException.class,
