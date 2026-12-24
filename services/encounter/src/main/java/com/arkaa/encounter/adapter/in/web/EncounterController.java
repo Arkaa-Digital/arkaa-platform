@@ -102,7 +102,9 @@ public class EncounterController {
 
   @PostMapping("/api/v1/care-episodes")
   ResponseEntity<EpisodeView> open(
-      @RequestHeader("Idempotency-Key") UUID request, @RequestBody CareEpisodeInput input) {
+      @RequestHeader("Idempotency-Key") UUID request,
+      @RequestHeader(value = "traceparent", required = false) String trace,
+      @RequestBody CareEpisodeInput input) {
     var scope = require(MANAGE);
     var e =
         encounters.openEpisode(
@@ -110,7 +112,8 @@ public class EncounterController {
             scope.facility().facilityId(),
             scope.actorId(),
             request,
-            input);
+            input,
+            trace);
     return ResponseEntity.created(URI.create("/api/v1/care-episodes/" + e.id()))
         .cacheControl(CacheControl.noStore())
         .eTag(tag(e.version()))
@@ -119,7 +122,9 @@ public class EncounterController {
 
   @PostMapping("/api/v1/care-episodes/{id}/close")
   ResponseEntity<EpisodeView> close(
-      @PathVariable UUID id, @RequestHeader("If-Match") String match) {
+      @PathVariable UUID id,
+      @RequestHeader("If-Match") String match,
+      @RequestHeader(value = "traceparent", required = false) String trace) {
     var scope = require(MANAGE);
     return encounters
         .closeEpisode(
@@ -127,7 +132,8 @@ public class EncounterController {
             scope.facility().facilityId(),
             scope.actorId(),
             id,
-            version(match))
+            version(match),
+            trace)
         .map(e -> ok(HttpStatus.OK, e.version(), EpisodeView.from(e)))
         .orElseGet(() -> ResponseEntity.notFound().build());
   }
