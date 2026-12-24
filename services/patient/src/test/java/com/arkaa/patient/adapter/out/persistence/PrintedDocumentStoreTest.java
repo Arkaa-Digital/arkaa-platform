@@ -38,6 +38,7 @@ class PrintedDocumentStoreTest {
         new DriverManagerDataSource(
             DATABASE.getJdbcUrl(), DATABASE.getUsername(), DATABASE.getPassword());
     new JdbcTemplate(source).execute("create role patient_service_app nologin");
+    new JdbcTemplate(source).execute("create role patient_service_owner superuser nologin");
     ServiceMigrations.migrate(source, "patient_service");
     db = new JdbcTemplate(source);
     store = new PrintedDocumentStore(JdbcClient.create(source));
@@ -53,8 +54,8 @@ class PrintedDocumentStoreTest {
         """
         insert into patient_service.patient_master(id,tenant_id,facility_id,registered_facility_id,
           uhid,first_name,gender,primary_mobile,age_years,registration_source,status,
-          created_by,updated_by,disclosure_classification)
-        values (?,?,?,?,?,'Synthetic','OTHER','9000000000',30,'COUNTER','ACTIVE',?,?,?)
+          created_by,updated_by)
+        values (?,?,?,?,?,'Synthetic','OTHER','9000000000',30,'COUNTER','ACTIVE',?,?)
         """,
         id,
         TENANT,
@@ -62,8 +63,15 @@ class PrintedDocumentStoreTest {
         FACILITY,
         "U" + id.toString().substring(0, 8),
         ACTOR,
-        ACTOR,
-        classification);
+        ACTOR);
+    // Classification is an administrative step of the schema owner, never of registration.
+    db.execute(
+        "set role patient_service_owner; update patient_service.patient_master"
+            + " set disclosure_classification = '"
+            + classification
+            + "' where id = '"
+            + id
+            + "'; reset role");
     return id;
   }
 
