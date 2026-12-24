@@ -37,10 +37,8 @@ class DirectoryAccountsTest {
   private static final String LOCKOUT =
       "https://identity.example.test/admin/realms/r/attack-detection/brute-force/users/";
 
-  private static final String MINE =
-      ",\"attributes\":{\"tenant_id\":[\"" + TENANT + "\"]}";
-  private static final String THEIRS =
-      ",\"attributes\":{\"tenant_id\":[\"" + OTHER_TENANT + "\"]}";
+  private static final String MINE = ",\"attributes\":{\"tenant_id\":[\"" + TENANT + "\"]}";
+  private static final String THEIRS = ",\"attributes\":{\"tenant_id\":[\"" + OTHER_TENANT + "\"]}";
 
   private final RestClient.Builder builder = RestClient.builder();
   private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
@@ -118,11 +116,7 @@ class DirectoryAccountsTest {
         .expect(requestTo(ACCOUNTS.resolve(KAVYA.toString())))
         .andRespond(
             withSuccess(
-                "{\"id\":\""
-                    + KAVYA
-                    + "\",\"username\":\"kavya\",\"enabled\":false"
-                    + MINE
-                    + "}",
+                "{\"id\":\"" + KAVYA + "\",\"username\":\"kavya\",\"enabled\":false" + MINE + "}",
                 MediaType.APPLICATION_JSON));
     server
         .expect(requestTo(LOCKOUT + KAVYA))
@@ -143,11 +137,7 @@ class DirectoryAccountsTest {
         .expect(requestTo(ACCOUNTS.resolve(KAVYA.toString())))
         .andRespond(
             withSuccess(
-                "{\"id\":\""
-                    + KAVYA
-                    + "\",\"username\":\"kavya\",\"enabled\":true"
-                    + THEIRS
-                    + "}",
+                "{\"id\":\"" + KAVYA + "\",\"username\":\"kavya\",\"enabled\":true" + THEIRS + "}",
                 MediaType.APPLICATION_JSON));
     assertTrue(accounts.find(TENANT, KAVYA).isEmpty());
 
