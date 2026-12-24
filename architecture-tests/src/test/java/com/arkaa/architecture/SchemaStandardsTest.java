@@ -158,7 +158,8 @@ class SchemaStandardsTest {
     var references =
         List.of(
             new String[] {"encounter_service", "patient_reference", "encounter"},
-            new String[] {"order_service", "encounter_reference", "service_order"});
+            new String[] {"order_service", "encounter_reference", "service_order"},
+            new String[] {"patient_service", "facility_label", "patient_master"});
     for (String[] reference : references) {
       String role = reference[0] + "_reference";
       assertEquals(
