@@ -113,6 +113,9 @@ class ServiceTokensTest {
             "POST", "/api/v1/patients/0190a000-0000-7000-8000-0000000000d1/documents"));
     assertEquals("GET /api/v1/visits/{id}", DataScopeFilter.route("GET", "/api/v1/visits/100322"));
     assertEquals(
+        "GET /api/v1/patients/{id}/abha/{id}",
+        DataScopeFilter.route("GET", "/api/v1/patients/UH26000123/abha/imran.s@abdm"));
+    assertEquals(
         "POST /api/v1/documents/generate",
         DataScopeFilter.route("POST", "/api/v1/documents/generate"));
   }

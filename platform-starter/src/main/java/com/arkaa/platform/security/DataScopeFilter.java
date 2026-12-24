@@ -19,8 +19,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 final class DataScopeFilter extends OncePerRequestFilter {
   private static final Logger AUDIT = LoggerFactory.getLogger("arkaa.audit.service-call");
+  /** Any path segment with a digit, '@' or an escape, except an API version such as v1. */
   private static final Pattern IDENTIFIER =
-      Pattern.compile("(?<=/)(?:[0-9a-fA-F-]{8,}|[0-9]+|[^/]*%[^/]*)(?=/|$)");
+      Pattern.compile("(?<=/)(?!v[0-9]+(?:/|$))[^/]*[0-9@%][^/]*(?=/|$)");
   private final ServiceClientAllowList serviceClients;
 
   DataScopeFilter(ServiceClientAllowList serviceClients) {
