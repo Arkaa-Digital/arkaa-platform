@@ -1,0 +1,7 @@
+<div class="hospital">{{hospital}}</div>
+<div class="name">{{patientName}}</div>
+<div class="line"><span class="label">UHID</span> <span class="uhid">{{uhid}}</span></div>
+{{#if ageSex}}<div class="line">{{ageSex}}</div>{{/if}}
+{{#if mobile}}<div class="line"><span class="label">Mobile</span> {{mobile}}</div>{{/if}}
+<img class="barcode" data-code128="uhid" alt="" />
+<div class="number">{{documentNumber}}</div>

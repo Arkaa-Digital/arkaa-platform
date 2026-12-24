@@ -146,7 +146,7 @@ public class DocumentService {
     return Map.copyOf(fields);
   }
 
-    private static String hash(Snapshot snapshot) {
+  private static String hash(Snapshot snapshot) {
     try {
       return HexFormat.of()
           .formatHex(MessageDigest.getInstance("SHA-256").digest(JSON.writeValueAsBytes(snapshot)));

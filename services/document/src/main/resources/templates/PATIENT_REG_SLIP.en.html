@@ -1,0 +1,13 @@
+<h1>{{hospital}}</h1>
+<h2>Registration slip</h2>
+<table class="fields">
+  <tr><th>Name</th><td>{{patientName}}</td></tr>
+  <tr><th>UHID</th><td>{{uhid}}</td></tr>
+  {{#if ageSex}}<tr><th>Age / Sex</th><td>{{ageSex}}</td></tr>{{/if}}
+  {{#if mobile}}<tr><th>Mobile</th><td>{{mobile}}</td></tr>{{/if}}
+  {{#if aadhaar}}<tr><th>Aadhaar</th><td>{{aadhaar}}</td></tr>{{/if}}
+  {{#if abha}}<tr><th>ABHA number</th><td>{{abha}}</td></tr>{{/if}}
+</table>
+<img class="barcode" data-code128="uhid" alt="" />
+<p class="note">Identity numbers are printed masked. Scan the code to check this slip.</p>
+<p class="number">{{documentNumber}}</p>

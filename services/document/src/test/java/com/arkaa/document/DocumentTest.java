@@ -76,8 +76,10 @@ class DocumentTest {
       var bitmap = new BinaryBitmap(new HybridBinarizer(new BufferedImageLuminanceSource(page)));
       var hints =
           Map.of(
-              DecodeHintType.POSSIBLE_FORMATS, List.of(BarcodeFormat.CODE_128),
-              DecodeHintType.TRY_HARDER, Boolean.TRUE);
+              DecodeHintType.POSSIBLE_FORMATS,
+              List.of(BarcodeFormat.CODE_128),
+              DecodeHintType.TRY_HARDER,
+              Boolean.TRUE);
       assertEquals("100322", new MultiFormatReader().decode(bitmap, hints).getText());
       int images = 0;
       for (var ignored : pdf.getPage(0).getResources().getXObjectNames()) {
