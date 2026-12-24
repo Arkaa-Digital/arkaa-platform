@@ -36,7 +36,9 @@ class SessionSecurity {
                     "/api/auth/**",
                     "/api/organisation/**",
                     "/api/configuration/**",
-                    "/api/workflow/**")
+                    "/api/workflow/**",
+                    "/api/v1/patients",
+                    "/api/v1/patients/**")
                 .authenticated();
           }
           requests.anyRequest().denyAll();

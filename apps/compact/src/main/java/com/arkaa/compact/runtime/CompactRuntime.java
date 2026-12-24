@@ -3,6 +3,7 @@ package com.arkaa.compact.runtime;
 import com.arkaa.auth.AuthApplication;
 import com.arkaa.configuration.ConfigurationApplication;
 import com.arkaa.organisation.OrganisationApplication;
+import com.arkaa.patient.PatientApplication;
 import com.arkaa.workflow.WorkflowApplication;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -47,6 +48,7 @@ public final class CompactRuntime implements AutoCloseable {
           case "organisation" -> CompactManifest.Service.ORGANISATION;
           case "configuration" -> CompactManifest.Service.CONFIGURATION;
           case "workflow" -> CompactManifest.Service.WORKFLOW;
+          case "patient" -> CompactManifest.Service.PATIENT;
           default -> throw new IllegalArgumentException("Unknown compact service route");
         };
     var application = running.get(service);
@@ -62,6 +64,7 @@ public final class CompactRuntime implements AutoCloseable {
           case ORGANISATION -> OrganisationApplication.class;
           case CONFIGURATION -> ConfigurationApplication.class;
           case WORKFLOW -> WorkflowApplication.class;
+          case PATIENT -> PatientApplication.class;
         };
     String prefix = "arkaa.compact.services." + service.name().toLowerCase(Locale.ROOT) + ".";
     var options =
@@ -87,26 +90,35 @@ public final class CompactRuntime implements AutoCloseable {
       options.add("--arkaa.events.schema=organisation_service");
       options.add("--arkaa.events.topic=organisation.events");
     }
+    if (service == CompactManifest.Service.PATIENT) {
+      options.add("--arkaa.events.schema=patient_service");
+      options.add("--arkaa.events.topic=patient.events");
+    }
     var builder = new SpringApplicationBuilder(application).registerShutdownHook(false);
     if (service == CompactManifest.Service.AUTH) {
-      builder.environment(authEnvironment(environment));
+      builder.environment(serviceEnvironment(environment, "arkaa.auth."));
+    }
+    if (service == CompactManifest.Service.PATIENT) {
+      // Identifier keys reach only the patient service (CORE-040).
+      builder.environment(serviceEnvironment(environment, "arkaa.patient."));
     }
     return (ServletWebServerApplicationContext) builder.run(options.toArray(String[]::new));
   }
 
-  private static ConfigurableEnvironment authEnvironment(ConfigurableEnvironment parent) {
+  private static ConfigurableEnvironment serviceEnvironment(
+      ConfigurableEnvironment parent, String prefix) {
     var configuration = new LinkedHashMap<String, Object>();
     for (var source : parent.getPropertySources()) {
       if (source instanceof EnumerablePropertySource<?> enumerable) {
         for (String name : enumerable.getPropertyNames()) {
-          if (name.startsWith("arkaa.auth.")) {
+          if (name.startsWith(prefix)) {
             configuration.putIfAbsent(name, parent.getRequiredProperty(name));
           }
         }
       }
     }
     var child = new StandardEnvironment();
-    child.getPropertySources().addFirst(new MapPropertySource("compactAuth", configuration));
+    child.getPropertySources().addFirst(new MapPropertySource("compactService", configuration));
     return child;
   }
 

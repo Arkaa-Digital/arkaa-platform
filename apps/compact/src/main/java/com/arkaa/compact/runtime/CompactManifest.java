@@ -15,7 +15,8 @@ record CompactManifest(Set<Service> services) {
     AUTH,
     ORGANISATION,
     CONFIGURATION,
-    WORKFLOW
+    WORKFLOW,
+    PATIENT
   }
 
   CompactManifest {
@@ -48,7 +49,7 @@ record CompactManifest(Set<Service> services) {
         case "CFG", "NUM", "MDM" -> selected.add(Service.CONFIGURATION);
         case "HUB" -> selected.add(Service.WORKFLOW);
         case "IAM" -> selected.add(Service.AUTH);
-        case "PAT" -> {}
+        case "PAT" -> selected.add(Service.PATIENT);
         default -> throw new IllegalArgumentException("Unknown compact runtime module");
       }
     }
