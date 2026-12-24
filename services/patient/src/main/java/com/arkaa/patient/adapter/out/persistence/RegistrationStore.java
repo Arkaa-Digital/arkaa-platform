@@ -4,6 +4,7 @@ import com.arkaa.kernel.domain.UuidV7;
 import com.arkaa.patient.application.Directory.Context;
 import com.arkaa.patient.application.Registration;
 import com.arkaa.patient.application.Registrations;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -128,5 +129,43 @@ public final class RegistrationStore implements Registrations {
         .param("candidate", candidate)
         .param("score", score)
         .update();
+  }
+
+  @Override
+  public Optional<Details> details(Context c, UUID patient) {
+    return bind(
+            c,
+            """
+            SELECT m.id, m.uhid, concat_ws(' ', m.first_name, m.middle_name, m.last_name) AS full_name,
+                   m.gender, m.date_of_birth, m.age_years, m.primary_mobile, m.status, m.created_at,
+                   m.is_emergency
+            FROM patient_service.patient_master m
+            WHERE m.tenant_id = :tenant AND m.facility_id = :facility AND m.id = :id
+              AND m.deleted_at IS NULL
+              AND (EXISTS (SELECT 1 FROM patient_service.visible_patient v
+                           WHERE v.tenant_id = m.tenant_id AND v.facility_id = m.facility_id
+                             AND v.id = m.id)
+                   OR (m.created_by = :actor AND m.registration_source = 'COUNTER'
+                       AND m.disclosure_classification = 'UNKNOWN'
+                       AND NOT m.is_vip AND NOT m.is_mlc AND NOT m.is_unknown
+                       AND NOT EXISTS (SELECT 1 FROM patient_service.patient_flag f
+                                       WHERE f.tenant_id = m.tenant_id AND f.patient_id = m.id
+                                         AND f.is_active AND f.deleted_at IS NULL
+                                         AND f.flag_type IN ('VIP', 'MLC'))))
+            """)
+        .param("id", patient)
+        .query((r, i) ->
+            new Details(
+                r.getObject("id", UUID.class),
+                r.getString("uhid"),
+                r.getString("full_name"),
+                r.getString("gender"),
+                r.getObject("date_of_birth", LocalDate.class),
+                r.getObject("age_years", Integer.class),
+                r.getString("primary_mobile"),
+                r.getString("status"),
+                r.getTimestamp("created_at").toInstant(),
+                r.getBoolean("is_emergency")))
+        .optional();
   }
 }

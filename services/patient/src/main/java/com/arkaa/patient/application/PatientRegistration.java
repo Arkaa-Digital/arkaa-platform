@@ -2,6 +2,7 @@ package com.arkaa.patient.application;
 
 import com.arkaa.kernel.domain.UuidV7;
 import com.arkaa.patient.application.Directory.Context;
+import com.arkaa.patient.application.Registrations.Details;
 import com.arkaa.patient.application.Registrations.Registered;
 import com.arkaa.patient.domain.DuplicatePatientPolicy;
 import com.arkaa.platform.events.EventEnvelope;
@@ -28,6 +29,15 @@ public class PatientRegistration {
     }
   }
 
+  /** No patient the caller may see has this id; deliberately says nothing more. */
+  public static final class NotFound extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+
+    NotFound() {
+      super("PATIENT_NOT_FOUND");
+    }
+  }
+
   private final Registrations records;
   private final Directory directory;
   private final EventPublisher events;
@@ -42,14 +52,36 @@ public class PatientRegistration {
     this.clock = clock;
   }
 
-  @Transactional
-  public Registered register(RequestDataScope user, UUID key, Registration input) {
-    Scope scope = user.permissions().get("PAT.PATIENT.CREATE");
+  private static Context context(RequestDataScope user, UUID key, String permission) {
+    Scope scope = user.permissions().get(permission);
     if (scope != Scope.FACILITY && scope != Scope.TENANT) {
       throw new AccessDeniedException("Facility access required");
     }
-    var c =
-        new Context(user.tenant().tenantId(), user.facility().facilityId(), user.actorId(), key);
+    return new Context(user.tenant().tenantId(), user.facility().facilityId(), user.actorId(), key);
+  }
+
+  /** Reads one patient for the details screen; every successful read is audited. */
+  @Transactional
+  public Details details(RequestDataScope user, UUID key, UUID patient) {
+    var c = context(user, key, "PAT.PATIENT.READ");
+    var found = records.details(c, patient).orElseThrow(NotFound::new);
+    directory.audit(c, "READ", List.of(found.id()));
+    return new Details(
+        found.id(),
+        found.uhid(),
+        found.name(),
+        found.gender(),
+        found.dateOfBirth(),
+        found.ageYears(),
+        mask(found.mobile()),
+        found.status(),
+        found.registeredAt(),
+        found.emergency());
+  }
+
+  @Transactional
+  public Registered register(RequestDataScope user, UUID key, Registration input) {
+    var c = context(user, key, "PAT.PATIENT.CREATE");
     var earlier = records.byRequest(c);
     if (earlier.isPresent()) {
       return masked(earlier.get());
@@ -86,8 +118,10 @@ public class PatientRegistration {
   }
 
   private static Registered masked(Registered registered) {
-    String mobile = registered.mobile();
-    return new Registered(
-        registered.id(), registered.uhid(), "XXXXXX" + mobile.substring(mobile.length() - 4));
+    return new Registered(registered.id(), registered.uhid(), mask(registered.mobile()));
+  }
+
+  private static String mask(String mobile) {
+    return "XXXXXX" + mobile.substring(mobile.length() - 4);
   }
 }

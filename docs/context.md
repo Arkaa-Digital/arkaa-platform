@@ -173,6 +173,9 @@ application role may only read and advance it, and a facility without a series a
 (same mobile and name, any classification) are kept in `patient_duplicate_candidate` and never
 returned. Registration is audited as REGISTER and publishes `pat.patient.registered.v1` (patient id
 only) through the outbox to `patient.events`; Aadhaar, PAN and passport are not accepted here.
+CORE-038: `GET /api/v1/patients/{id}` (`PAT.PATIENT.READ`) answers a patient visible at the facility,
+or one the caller registered there that is not yet classified (never VIP or medico-legal); anything
+else is 404 `PATIENT_NOT_FOUND`. Reads are audited as READ; the mobile is masked.
 
 Next: see issues labelled `status:ready`.
 

@@ -87,6 +87,14 @@ class RegistrationStoreTest {
               "select score from patient_service.patient_duplicate_candidate where patient_id = ?",
               Integer.class,
               again));
+      assertEquals("OPD00000001", store.details(first, earlier).orElseThrow().uhid());
+      var colleague = new Context(TENANT, FACILITY, UUID.randomUUID(), first.key());
+      assertTrue(store.details(colleague, earlier).isEmpty());
+      var elsewhere = new Context(TENANT, BARE_FACILITY, ACTOR, first.key());
+      assertTrue(store.details(elsewhere, earlier).isEmpty());
+      admin.update("update patient_service.patient_master set is_vip = true where id = ?", earlier);
+      assertTrue(store.details(first, earlier).isEmpty());
+
       var runtime = new JdbcTemplate(single);
       String insert = "insert into patient_service.patient_uhid_series (id) values (null)";
       var refused = assertThrows(DataAccessException.class, () -> runtime.update(insert));
