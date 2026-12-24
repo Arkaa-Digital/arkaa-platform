@@ -2,6 +2,7 @@ package com.arkaa.auth;
 
 import com.arkaa.auth.adapter.out.catalog.ModulePermissions;
 import com.arkaa.auth.adapter.out.discovery.PublicDiscovery;
+import com.arkaa.auth.adapter.out.identity.DirectoryAccounts;
 import com.arkaa.auth.adapter.out.identity.DirectoryHttpReader;
 import com.arkaa.auth.adapter.out.identity.IdentityDirectory;
 import com.arkaa.auth.adapter.out.identity.ReconciliationJob;
@@ -13,6 +14,7 @@ import com.arkaa.auth.application.FacilityAssignments;
 import com.arkaa.auth.application.IdentityProviders;
 import com.arkaa.auth.application.IdentitySettings;
 import com.arkaa.auth.application.TenantAdministration;
+import com.arkaa.auth.application.UserDirectory;
 import com.arkaa.auth.domain.ClientSecret;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -114,6 +116,16 @@ public class AuthApplication {
   ReconciliationJob reconciliationJob(
       IdentityDirectory identity, PermissionAccounts accounts, DirectorySettings settings) {
     return new ReconciliationJob(identity, accounts, settings.realms().keySet(), settings.actor());
+  }
+
+  @Bean
+  UserDirectory userDirectory(DirectorySettings settings, IdentityConfigurationStore store) {
+    var transport = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
+    var factory = new JdkClientHttpRequestFactory(transport);
+    factory.setReadTimeout(Duration.ofSeconds(5));
+    return new UserDirectory(
+        new DirectoryAccounts(RestClient.builder().requestFactory(factory), settings.realms()),
+        store);
   }
 
   @Bean

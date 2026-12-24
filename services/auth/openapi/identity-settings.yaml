@@ -185,10 +185,60 @@ paths:
         '422':
           description: Would leave the tenant without a working sign-in method
   /api/v1/identity/users:
+    get:
+      summary: List the users of the authenticated tenant
+      description: Requires tenant-wide ADMIN.IDENTITY.READ. Sorted by name. Never returns credentials,
+        temporary passwords or session data. Users of other tenants are never listed.
+      security: *id001
+      parameters:
+      - name: q
+        in: query
+        description: Part of the name, username or e-mail.
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 100
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - enabled
+          - disabled
+          - locked
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+      - name: size
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPage'
+        '403':
+          description: Tenant-wide permission is required
+        '422':
+          description: Query parameters are invalid, or a status of enabled or locked matches more than
+            200 users before paging (IDENTITY-USER-QUERY-TOO-BROAD); narrow the search text
+        '503':
+          description: The account directory is unavailable
     post:
       summary: Create a user with a one-time temporary password flow
       description: Requires tenant-wide ADMIN.IDENTITY.MANAGE. Audited without secrets. No password is
-        returned or logged; the user must change it at first sign-in.
+        returned or logged; the user must change it at first sign-in. Access is never granted at creation
+        and the identity service keeps no mobile numbers, so a non-empty facilityIds or roles, or a mobile,
+        is refused with 422; facilities and roles are assigned in a separate audited step.
       security: *id001
       responses:
         '201':
@@ -205,6 +255,10 @@ paths:
           description: Username or e-mail already exists
         '422':
           description: User details are invalid
+        '503':
+          description: The account directory is unavailable and nothing was created
+            (IDENTITY-DIRECTORY-UNAVAILABLE), or the account was created but its setup did not finish and it
+            is left disabled (IDENTITY-USER-CREATED-INCOMPLETE)
       requestBody:
         required: true
         content:
@@ -228,6 +282,8 @@ paths:
           description: Tenant-wide permission is required
         '404':
           description: Not found in the authenticated tenant
+        '503':
+          description: The account directory is unavailable; nothing was changed
   /api/v1/identity/users/{id}/password-reset:
     parameters:
     - *id002
@@ -242,6 +298,8 @@ paths:
           description: Tenant-wide permission is required
         '404':
           description: Not found in the authenticated tenant
+        '503':
+          description: The account directory is unavailable; nothing was changed
   /api/v1/identity/users/{id}/enable:
     parameters:
     - *id002
@@ -256,12 +314,15 @@ paths:
           description: Tenant-wide permission is required
         '404':
           description: Not found in the authenticated tenant
+        '503':
+          description: The account directory is unavailable; nothing was changed
   /api/v1/identity/users/{id}/disable:
     parameters:
     - *id002
     post:
       summary: Disable a user
-      description: Requires tenant-wide ADMIN.IDENTITY.MANAGE. Audited without secrets.
+      description: Requires tenant-wide ADMIN.IDENTITY.MANAGE. Audited without secrets. An administrator cannot
+        disable their own account.
       security: *id001
       responses:
         '204':
@@ -270,6 +331,12 @@ paths:
           description: Tenant-wide permission is required
         '404':
           description: Not found in the authenticated tenant
+        '503':
+          description: The account directory is unavailable; nothing was changed. Or the account
+            is disabled but its open sessions could not be ended; disable it again
+            (IDENTITY-SESSIONS-NOT-ENDED)
+        '409':
+          description: An administrator cannot disable their own account
   /api/v1/identity/users/{id}/unlock:
     parameters:
     - *id002
@@ -284,6 +351,8 @@ paths:
           description: Tenant-wide permission is required
         '404':
           description: Not found in the authenticated tenant
+        '503':
+          description: The account directory is unavailable; nothing was changed
 components:
   securitySchemes:
     bearer:
@@ -508,3 +577,27 @@ components:
           type: array
           items:
             type: string
+    UserPage:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - page
+      - size
+      - total
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/User'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 50
+        total:
+          type: integer
+          minimum: 0

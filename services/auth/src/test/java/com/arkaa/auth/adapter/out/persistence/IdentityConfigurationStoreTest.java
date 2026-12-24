@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arkaa.auth.application.IdentityProviders.Provider;
 import com.arkaa.auth.application.IdentitySettings;
+import com.arkaa.auth.application.UserDirectory;
 import com.arkaa.auth.domain.ClientSecret;
 import com.arkaa.auth.domain.PasswordPolicy;
 import com.arkaa.auth.domain.ProviderConfiguration;
@@ -112,6 +113,58 @@ class IdentityConfigurationStoreTest {
     assertTrue(rows.get(0).get("after").toString().contains("\"ssoEnabled\": true"));
     assertTrue(rows.get(1).get("before").toString().contains("\"sessionIdleTimeoutMinutes\": 20"));
     assertTrue(rows.get(1).get("after").toString().contains("\"sessionIdleTimeoutMinutes\": 15"));
+  }
+
+  @Test
+  void userAccountActions_areAuditedForTheTenantWithoutSecrets() {
+    var tenant = UUID.randomUUID();
+    var user = UUID.randomUUID();
+    var request = UUID.randomUUID();
+    store.record(
+        tenant, ACTOR, user, UserDirectory.Action.UNLOCK, UserDirectory.Outcome.REQUESTED, null);
+    store.record(
+        tenant,
+        ACTOR,
+        user,
+        UserDirectory.Action.PASSWORD_RESET,
+        UserDirectory.Outcome.FAILED,
+        null);
+    store.record(
+        tenant, ACTOR, user, UserDirectory.Action.CREATE, UserDirectory.Outcome.DONE, request);
+    store.record(
+        tenant, ACTOR, user, UserDirectory.Action.DISABLE, UserDirectory.Outcome.INCOMPLETE, null);
+
+    var rows =
+        admin.queryForList(
+            "select entity_type, entity_id, created_by, action, after_value::text as after"
+                + " from auth_service.audit_log where tenant_id = ? order by action",
+            tenant);
+    assertEquals(4, rows.size());
+    assertEquals("CREATE", rows.get(0).get("action"));
+    assertEquals("DISABLE_INCOMPLETE", rows.get(1).get("action"));
+    assertEquals("{\"outcome\": \"INCOMPLETE\"}", rows.get(1).get("after"));
+    rows.remove(1);
+    assertEquals("PASSWORD_RESET_FAILED", rows.get(1).get("action"));
+    assertEquals("UNLOCK", rows.get(2).get("action"));
+    assertEquals(
+        "{\"outcome\": \"DONE\", \"request\": \"" + request + "\"}", rows.get(0).get("after"));
+    assertEquals("{\"outcome\": \"FAILED\"}", rows.get(1).get("after"));
+    assertEquals("{\"outcome\": \"REQUESTED\"}", rows.get(2).get("after"));
+    for (var row : rows) {
+      assertEquals("USER_ACCOUNT", row.get("entity_type"));
+      assertEquals(user, row.get("entity_id"));
+      assertEquals(ACTOR, row.get("created_by"));
+    }
+    assertThrows(
+        NullPointerException.class,
+        () ->
+            store.record(
+                tenant,
+                null,
+                user,
+                UserDirectory.Action.ENABLE,
+                UserDirectory.Outcome.REQUESTED,
+                null));
   }
 
   @Test
