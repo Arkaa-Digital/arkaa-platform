@@ -6,12 +6,15 @@ import com.arkaa.kernel.domain.UuidV7;
 import com.arkaa.platform.persistence.PersistenceContext;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 public final class NumberSeriesStore {
-  private static final String INVOICE = "INVOICE";
+  /** Series kept per GST registration: gap-free, financial-year, resolved from the facility. */
+  private static final Set<String> GST_SERIES = Set.of("INVOICE", "BILL_OF_SUPPLY", "CREDIT_NOTE");
+
   private static final String UHID = "UHID";
   private final JdbcOperations jdbc;
   private final ConfigurationStore settings;
@@ -32,7 +35,7 @@ public final class NumberSeriesStore {
       String code, UUID facility, String facilityCode, LocalDate date, UUID entity) {
     var context = transaction();
     var tenant = context.tenant().tenantId();
-    boolean invoice = INVOICE.equals(code);
+    boolean invoice = GST_SERIES.contains(code);
     boolean facilityUhid =
         UHID.equals(code)
             && settings
@@ -68,7 +71,8 @@ public final class NumberSeriesStore {
         (counter.period().isEmpty() || period.equals(counter.period())) ? counter.next() : 1;
     String formatted = NumberPattern.render(counter.pattern(), facilityCode, date, value);
     if (invoice && !formatted.matches("[A-Za-z0-9/-]{1,16}")) {
-      throw new IllegalArgumentException("Invoice numbers must be 1 to 16 permitted characters");
+      throw new IllegalArgumentException(
+          "Invoice, bill of supply and credit note numbers must be 1 to 16 permitted characters");
     }
     long next = Math.incrementExact(value);
     jdbc.update(
@@ -132,12 +136,13 @@ public final class NumberSeriesStore {
                 FROM configuration_service.number_series_master s
                 JOIN configuration_service.facility_billing_registration f
                   ON f.tenant_id = s.tenant_id AND f.gst_registration = s.gst_registration
-                WHERE s.tenant_id = ? AND f.facility_id = ? AND s.series_code = 'INVOICE' AND s.is_active
+                WHERE s.tenant_id = ? AND f.facility_id = ? AND s.series_code = ? AND s.is_active
                 FOR UPDATE OF s
                 """,
                 NumberSeriesStore::counter,
                 tenant,
-                facility)
+                facility,
+                code)
             : jdbc.query(
                 """
                 SELECT id, pattern, next_value, reset_rule, current_period

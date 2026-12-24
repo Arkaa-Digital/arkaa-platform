@@ -37,6 +37,7 @@ class SchemaStandardsTest {
           "auth_service",
           "configuration_service",
           "document_service",
+          "encounter_service",
           "file_service",
           "licence_service",
           "notification_service",
@@ -142,6 +143,11 @@ class SchemaStandardsTest {
               "practitioner_service." + table));
     }
 
+    assertEquals(
+        Boolean.FALSE,
+        jdbc.queryForObject(
+            "SELECT has_table_privilege('encounter_service_app', 'encounter_service.patient_reference', 'INSERT,UPDATE,DELETE')",
+            Boolean.class));
     assertEquals(
         Boolean.TRUE,
         jdbc.queryForObject(

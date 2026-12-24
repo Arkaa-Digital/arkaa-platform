@@ -13,6 +13,7 @@ import dev.cel.runtime.CelEvaluationException;
 import dev.cel.runtime.Program;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -94,6 +95,10 @@ public final class PipelineDefinition {
     return new Compiled(steps);
   }
 
+  boolean permits(UUID tenant, String connector, String kind) {
+    return connectors.permits(tenant, connector, kind);
+  }
+
   private static Program program(String kind, String expression)
       throws CelValidationException, CelEvaluationException {
     var builder =
@@ -133,6 +138,39 @@ public final class PipelineDefinition {
 
     private Compiled(List<Step> steps) {
       this.steps = List.copyOf(steps);
+    }
+
+    int size() {
+      return steps.size();
+    }
+
+    String kind(int index) {
+      return steps.get(index).kind();
+    }
+
+    String connector(int index) {
+      return steps.get(index).connector();
+    }
+
+    List<Map<String, Object>> apply(
+        int index,
+        List<Map<String, Object>> rows,
+        Map<String, List<Map<String, Object>>> references) {
+      var normalized = runtimeRows(rows);
+      var input = new LinkedHashMap<String, List<Map<String, Object>>>();
+      references.forEach((name, values) -> input.put(name, runtimeRows(values)));
+      try {
+        return runtimeRows(evaluate(steps.get(index), normalized, input));
+      } catch (CelEvaluationException | IllegalArgumentException failure) {
+        throw new Invalid(List.of("/steps/" + index + ": execution failed"));
+      }
+    }
+
+    static List<Map<String, Object>> runtimeRows(List<Map<String, Object>> rows) {
+      if (rows == null || rows.size() > 500 || rows.stream().anyMatch(Objects::isNull)) {
+        throw new IllegalArgumentException("Invalid or oversized pipeline row set");
+      }
+      return rows.stream().map(Compiled::row).toList();
     }
 
     public List<Map<String, Object>> dryRun(
@@ -218,7 +256,7 @@ public final class PipelineDefinition {
         }
         row.put(label, normalize(field));
       });
-      return row;
+      return Collections.unmodifiableMap(row);
     }
 
     private static Object normalize(Object value) {

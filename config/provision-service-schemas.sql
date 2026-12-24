@@ -9,7 +9,7 @@ BEGIN
     REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
     FOREACH service_schema IN ARRAY ARRAY[
-        'audit_service', 'auth_service', 'configuration_service', 'document_service', 'file_service', 'licence_service',
+        'audit_service', 'auth_service', 'configuration_service', 'document_service', 'encounter_service', 'file_service', 'licence_service',
         'notification_service', 'organisation_service', 'patient_service', 'practitioner_service', 'workflow_service'
     ] LOOP
         owner_role := service_schema || '_owner';
@@ -54,7 +54,8 @@ BEGIN
             ELSE
                 EXECUTE format('REVOKE ALL ON TABLE %I.%I FROM %I',
                                service_schema, relation.relname, app_role);
-                IF service_schema = 'practitioner_service' AND relation.relname IN ('department_location', 'credential_approval') THEN
+                IF (service_schema = 'practitioner_service' AND relation.relname IN ('department_location', 'credential_approval'))
+                    OR (service_schema = 'encounter_service' AND relation.relname = 'patient_reference') THEN
                     EXECUTE format('GRANT SELECT ON TABLE %I.%I TO %I', service_schema, relation.relname, app_role);
                 ELSIF service_schema = 'patient_service' AND relation.relname = 'patient_import_allocation' THEN
                     GRANT SELECT ON patient_service.patient_import_allocation TO patient_service_app;

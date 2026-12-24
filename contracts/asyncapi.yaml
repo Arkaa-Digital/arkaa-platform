@@ -9,7 +9,15 @@ channels:
       facilityCreated: {$ref: '#/components/messages/FacilityCreated'}
       facilityUpdated: {$ref: '#/components/messages/FacilityUpdated'}
       facilityDeactivated: {$ref: '#/components/messages/FacilityDeactivated'}
+  encounterEvents:
+    address: encounter.events
+    messages:
+      encounterStarted: {$ref: '#/components/messages/EncounterStarted'}
+      encounterFinished: {$ref: '#/components/messages/EncounterFinished'}
 operations:
+  publishEncounterEvent:
+    action: send
+    channel: {$ref: '#/channels/encounterEvents'}
   publishFacilityEvent:
     action: send
     channel: {$ref: '#/channels/organisationEvents'}
@@ -36,6 +44,22 @@ components:
           - $ref: '#/components/messages/PlatformEvent/payload'
           - properties:
               type: {const: organisation.facility.deactivated.v1}
+    EncounterStarted:
+      name: enc.encounter.started.v1
+      summary: An encounter started; data carries encounterId, patientId, encounterType and status.
+      payload:
+        allOf:
+          - $ref: '#/components/messages/PlatformEvent/payload'
+          - properties:
+              type: {const: enc.encounter.started.v1}
+    EncounterFinished:
+      name: enc.encounter.finished.v1
+      summary: An encounter was completed or cancelled; data carries encounterId, patientId, encounterType and status.
+      payload:
+        allOf:
+          - $ref: '#/components/messages/PlatformEvent/payload'
+          - properties:
+              type: {const: enc.encounter.finished.v1}
     PlatformEvent:
       contentType: application/cloudevents+json
       payload:

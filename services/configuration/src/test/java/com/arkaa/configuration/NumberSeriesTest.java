@@ -20,6 +20,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -256,6 +257,84 @@ class NumberSeriesTest {
       jdbc.update(
           "DELETE FROM configuration_service.config_key_master WHERE config_key = 'cfg:pat.uhid_scope'");
     }
+  }
+
+  @Test
+  void keepsBillOfSupplyAndCreditNoteSeriesPerGstRegistration() {
+    String gst = "11XXXXX1111X1Z1";
+    var facility = UUID.randomUUID();
+    assertThrows(
+        DataIntegrityViolationException.class,
+        () -> seed(TENANT, null, "BILL_OF_SUPPLY", "BOS/{FY}/{SEQ:4}", "FINANCIAL_YEAR", gst));
+    seed(TENANT, null, "INVOICE", "INV/{FY}/{SEQ:4}", "FINANCIAL_YEAR", gst);
+    seed(TENANT, null, "BILL_OF_SUPPLY", "BOS/{FY}/{SEQ:4}", "FINANCIAL_YEAR", gst);
+    seed(TENANT, null, "CREDIT_NOTE", "CN/{FY}/{SEQ:6}", "FINANCIAL_YEAR", gst);
+    assertThrows(
+        DataIntegrityViolationException.class,
+        () -> seed(OTHER, null, "INVOICE", "INV/{FY}/{SEQ:4}", "FINANCIAL_YEAR", gst));
+    assertThrows(
+        DataIntegrityViolationException.class,
+        () -> seed(TENANT, null, "CREDIT_NOTE", "CN/{FY}/{SEQ:4}", "FINANCIAL_YEAR", null));
+    assertThrows(
+        DataIntegrityViolationException.class,
+        () -> seed(OTHER, null, "CREDIT_NOTE", "CN/{FY}/{SEQ:4}", "YEARLY", "22XXXXX2222X2Z2"));
+    jdbc.update(
+        """
+        insert into configuration_service.facility_billing_registration
+          (id, tenant_id, facility_id, gst_registration, created_by, updated_by)
+        values (?, ?, ?, ?, ?, ?)
+        """,
+        UUID.randomUUID(),
+        TENANT,
+        facility,
+        gst,
+        ACTOR,
+        ACTOR);
+    assertEquals(
+        "BOS/2526/0001",
+        transaction(
+            TENANT,
+            status -> series.allocate("BILL_OF_SUPPLY", facility, "F", DATE, UUID.randomUUID())));
+    assertEquals(
+        "CN/2526/000001",
+        transaction(
+            TENANT,
+            status -> series.allocate("CREDIT_NOTE", facility, "F", DATE, UUID.randomUUID())));
+    assertEquals(
+        "INV/2526/0001",
+        transaction(
+            TENANT, status -> series.allocate("INVOICE", facility, "F", DATE, UUID.randomUUID())));
+    assertEquals(
+        "BOS/2526/0002",
+        transaction(
+            TENANT,
+            status -> series.allocate("BILL_OF_SUPPLY", facility, "F", DATE, UUID.randomUUID())));
+  }
+
+  @Test
+  void refusesGstDocumentNumbersLongerThanSixteenCharacters() {
+    String gst = "33XXXXX3333X3Z3";
+    var facility = UUID.randomUUID();
+    seed(TENANT, null, "INVOICE", "INV/{FY}/{SEQ:4}", "FINANCIAL_YEAR", gst);
+    seed(TENANT, null, "CREDIT_NOTE", "CREDIT-NOTE/{FY}/{SEQ:6}", "FINANCIAL_YEAR", gst);
+    jdbc.update(
+        """
+        insert into configuration_service.facility_billing_registration
+          (id, tenant_id, facility_id, gst_registration, created_by, updated_by)
+        values (?, ?, ?, ?, ?, ?)
+        """,
+        UUID.randomUUID(),
+        TENANT,
+        facility,
+        gst,
+        ACTOR,
+        ACTOR);
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            transaction(
+                TENANT,
+                status -> series.allocate("CREDIT_NOTE", facility, "F", DATE, UUID.randomUUID())));
   }
 
   @Test
