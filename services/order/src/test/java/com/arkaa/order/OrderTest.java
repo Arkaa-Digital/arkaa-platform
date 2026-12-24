@@ -119,7 +119,17 @@ class OrderTest {
               Integer.class));
       assertEquals(
           2,
-          admin.queryForObject("select count(*) from order_service.outbox_event", Integer.class));
+          admin.queryForObject(
+              "select count(*) from order_service.outbox_event where payload->>'type' like ?",
+              Integer.class,
+              "ord.order.%"));
+      // Audit: one place, one read and one cancel.
+      assertEquals(
+          3,
+          admin.queryForObject(
+              "select count(*) from order_service.outbox_event where payload->>'type' = ?",
+              Integer.class,
+              "ord.audit.recorded.v1"));
       assertEquals(
           0,
           admin.queryForObject(

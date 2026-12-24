@@ -78,10 +78,12 @@ public class OrderController {
   }
 
   @GetMapping("/api/v1/service-orders/{id}")
-  ResponseEntity<OrderView> order(@PathVariable UUID id) {
+  ResponseEntity<OrderView> order(
+      @PathVariable UUID id,
+      @RequestHeader(value = "traceparent", required = false) String trace) {
     var scope = require(VIEW);
     return orders
-        .find(scope.tenant().tenantId(), scope.facility().facilityId(), id)
+        .read(scope.tenant().tenantId(), scope.facility().facilityId(), id, trace)
         .map(o -> view(o))
         .orElseGet(() -> ResponseEntity.notFound().build());
   }

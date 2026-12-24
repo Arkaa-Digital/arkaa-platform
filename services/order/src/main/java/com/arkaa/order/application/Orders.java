@@ -51,12 +51,33 @@ public class Orders {
   private final EventPublisher events;
   private final Clock clock;
   private final UuidV7 ids;
+  private final AccessAudit audit;
 
-  Orders(OrderRepository records, EventPublisher events, Clock clock) {
+  Orders(OrderRepository records, EventPublisher events, Clock clock, AccessAudit audit) {
     this.records = records;
     this.events = events;
     this.clock = clock;
     this.ids = new UuidV7(clock);
+    this.audit = audit;
+  }
+
+  /** Reads of orders are audited, so they run in a writable transaction. */
+  @Transactional
+  public Optional<ServiceOrder> read(UUID tenant, UUID facility, UUID id, String trace) {
+    var found = find(tenant, facility, id);
+    found.ifPresent(o -> audit.record("VIEW", subject(o, trace), Map.of(), Map.of(), "read"));
+    return found;
+  }
+
+  private AccessAudit.Subject subject(ServiceOrder o, String trace) {
+    return new AccessAudit.Subject(
+        "SERVICE_ORDER", o.id(), o.facilityId(), o.patientId(), traceId(trace));
+  }
+
+  private String traceId(String trace) {
+    return trace != null && trace.matches(TRACE)
+        ? trace.substring(3, 35)
+        : ids.generate().toString().replace("-", "");
   }
 
   public Optional<OrderableItem> item(UUID tenant, UUID id) {
@@ -77,6 +98,8 @@ public class Orders {
   @Transactional
   public ServiceOrder place(
       UUID tenant, UUID facility, UUID actor, UUID request, OrderInput input, String trace) {
+    var replay = records.findByRequest(tenant, request);
+    if (replay.isPresent()) return sameOrder(replay.get(), facility, input);
     var encounter =
         records
             .encounter(tenant, input.encounterId())
@@ -100,10 +123,15 @@ public class Orders {
             input,
             clock.instant());
     if (created.isPresent()) {
-      publish(created.get(), "ord.order.placed.v1", trace);
-      return created.get();
+      var order = created.get();
+      publish(order, "ord.order.placed.v1", trace);
+      audit.record("CREATE", subject(order, trace), Map.of(), Map.of("status", "PLACED"), "place");
+      return order;
     }
-    var prior = records.findByRequest(tenant, request).orElseThrow();
+    return sameOrder(records.findByRequest(tenant, request).orElseThrow(), facility, input);
+  }
+
+  private static ServiceOrder sameOrder(ServiceOrder prior, UUID facility, OrderInput input) {
     if (!same(prior.details(), input) || !prior.facilityId().equals(facility)) {
       throw new Conflict("The request key belongs to another order");
     }
@@ -126,6 +154,12 @@ public class Orders {
             .cancel(tenant, actor, id, version, reason.strip(), clock.instant())
             .orElseThrow(() -> new Conflict("The order changed; reload it"));
     publish(cancelled, "ord.order.cancelled.v1", trace);
+    audit.record(
+        "UPDATE",
+        subject(cancelled, trace),
+        Map.of("status", "PLACED"),
+        Map.of("status", cancelled.status()),
+        "cancel");
     return Optional.of(cancelled);
   }
 
@@ -138,10 +172,7 @@ public class Orders {
 
   private void publish(ServiceOrder order, String type, String trace) {
     var scope = PersistenceContext.require();
-    String traceId =
-        trace != null && trace.matches(TRACE)
-            ? trace.substring(3, 35)
-            : ids.generate().toString().replace("-", "");
+    String traceId = traceId(trace);
     events.publish(
         new EventEnvelope(
             ids.generate(),
