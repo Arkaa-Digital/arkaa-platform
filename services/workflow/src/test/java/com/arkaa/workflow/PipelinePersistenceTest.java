@@ -404,6 +404,52 @@ class PipelinePersistenceTest {
 
   @Test
   @SuppressWarnings("unchecked")
+  void listsLiveTenantPipelinesInCodeOrderPageByPageWithoutDeletedOnes() throws Exception {
+    UUID tenant = UUID.randomUUID();
+    var admin = new JdbcTemplate(SOURCE);
+    for (String code : List.of("b-second", "a-first", "c-deleted")) {
+      admin.update(
+          """
+          insert into workflow_service.workflow_definition
+            (id, tenant_id, def_code, published_version, created_by, updated_by, deleted_at, deleted_by)
+          values (?, ?, ?, ?, ?, ?, ?, ?)
+          """,
+          new UuidV7().generate(),
+          tenant,
+          code,
+          code.startsWith("a") ? 1 : null,
+          ACTOR,
+          ACTOR,
+          code.startsWith("c") ? OffsetDateTime.now(ZoneOffset.UTC) : null,
+          code.startsWith("c") ? ACTOR : null);
+    }
+    try (var connection = SOURCE.getConnection()) {
+      connection.setAutoCommit(false);
+      var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+      var controller =
+          new PipelineController(
+              new PipelineAdministration(new PipelineStore(jdbc), new ConnectorAllowList(jdbc)));
+      setTenant(jdbc, tenant);
+      PersistenceContext.run(
+          new TenantContext(tenant),
+          ACTOR,
+          () -> {
+            var first = controller.list(null, 1);
+            var firstItems = (List<Map<String, Object>>) first.get("items");
+            assertEquals("a-first", firstItems.getFirst().get("code"));
+            assertEquals(1, firstItems.getFirst().get("publishedVersion"));
+            var second = controller.list((String) first.get("nextCursor"), 1);
+            var secondItems = (List<Map<String, Object>>) second.get("items");
+            assertEquals("b-second", secondItems.getFirst().get("code"));
+            assertFalse(secondItems.getFirst().containsKey("publishedVersion"));
+            assertFalse(second.containsKey("nextCursor"));
+          });
+      connection.rollback();
+    }
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
   void uploadsImmutableVersionsPublishesOnlyAsTenantAdminAndIsolatesTenants() throws Exception {
     UUID tenant = UUID.randomUUID();
     UUID foreign = UUID.randomUUID();
