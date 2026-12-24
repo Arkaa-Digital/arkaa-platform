@@ -200,8 +200,8 @@ class CompactRuntimeSmokeTest {
   }
 
   @Test
-  void registersAndReadsBackAPatientThroughTheRuntimeWithAFrontOfficeToken(
-      @TempDir Path directory) throws Exception {
+  void registersAndReadsBackAPatientWithAFrontOfficeToken(@TempDir Path directory)
+      throws Exception {
     String tenant = "00000000-0000-4000-8000-000000000011";
     String facility = "0190a000-0000-7000-8000-000000000011";
     String user = UUID.randomUUID().toString();
