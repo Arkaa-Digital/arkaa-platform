@@ -37,12 +37,9 @@ public final class RegistrationStore implements Registrations {
               AND a.request_id = :key AND a.operation = 'REGISTER'
             """)
         .param("key", c.key())
-        .query(
-            (r, i) ->
-                new Registered(
-                    r.getObject("id", UUID.class),
-                    r.getString("uhid"),
-                    r.getString("primary_mobile")))
+        .query((r, i) ->
+            new Registered(
+                r.getObject("id", UUID.class), r.getString("uhid"), r.getString("primary_mobile")))
         .optional();
   }
 
@@ -108,13 +105,12 @@ public final class RegistrationStore implements Registrations {
         .param("mobile", input.mobile())
         .param("name", input.fullName())
         .param("birth", input.dateOfBirth())
-        .query(
-            (r, i) ->
-                new Suspect(
-                    r.getObject("id", UUID.class),
-                    r.getBoolean("mobile_match"),
-                    r.getBoolean("name_match"),
-                    r.getBoolean("birth_match")))
+        .query((r, i) ->
+            new Suspect(
+                r.getObject("id", UUID.class),
+                r.getBoolean("mobile_match"),
+                r.getBoolean("name_match"),
+                r.getBoolean("birth_match")))
         .list();
   }
 
