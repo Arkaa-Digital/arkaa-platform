@@ -1,0 +1,145 @@
+package com.arkaa.auth.application;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.arkaa.auth.application.UserDirectory.Account;
+import com.arkaa.auth.application.UserDirectory.Action;
+import com.arkaa.auth.application.UserDirectory.Query;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class UserDirectoryTest {
+  private static final UUID TENANT = UUID.randomUUID();
+  private static final UUID OTHER_TENANT = UUID.randomUUID();
+  private static final UUID ACTOR = UUID.randomUUID();
+
+  private final MemoryAccounts accounts = new MemoryAccounts();
+  private final UserDirectory directory = new UserDirectory(accounts, accounts);
+
+  @Test
+  void list_returnsOnlyUsersOfTheTenantSortedByName() {
+    accounts.add(TENANT, account("Zoya Rao", "zoya", true, false));
+    accounts.add(TENANT, account("Arjun Das", "arjun", true, false));
+    accounts.add(OTHER_TENANT, account("Asha Other", "asha", true, false));
+
+    var page = directory.list(TENANT, new Query(null, null, 0, 20));
+
+    assertEquals(
+        List.of("Arjun Das", "Zoya Rao"), page.items().stream().map(Account::name).toList());
+    assertEquals(2, page.total());
+  }
+
+  @Test
+  void list_filtersByTextAndStatusAndPages() {
+    accounts.add(TENANT, account("Kavya Nair", "kavya", true, true));
+    accounts.add(TENANT, account("Kavin Iyer", "kavin", false, false));
+    accounts.add(TENANT, account("Ravi Shah", "ravi", true, false));
+
+    assertEquals(2, directory.list(TENANT, new Query("kav", null, 0, 20)).total());
+    assertEquals(
+        List.of("Kavya Nair"),
+        directory.list(TENANT, new Query(null, "locked", 0, 20)).items().stream()
+            .map(Account::name)
+            .toList());
+    assertEquals(
+        List.of("Kavin Iyer"),
+        directory.list(TENANT, new Query(null, "disabled", 0, 20)).items().stream()
+            .map(Account::name)
+            .toList());
+    var second = directory.list(TENANT, new Query(null, null, 1, 2));
+    assertEquals(List.of("Ravi Shah"), second.items().stream().map(Account::name).toList());
+    assertEquals(3, second.total());
+  }
+
+  @Test
+  void query_refusesShortTextUnknownStatusAndOversizedPages() {
+    assertThrows(IllegalArgumentException.class, () -> new Query("k", null, 0, 20));
+    assertThrows(IllegalArgumentException.class, () -> new Query(null, "deleted", 0, 20));
+    assertThrows(IllegalArgumentException.class, () -> new Query(null, null, -1, 20));
+    assertThrows(IllegalArgumentException.class, () -> new Query(null, null, 0, 51));
+  }
+
+  @Test
+  void act_appliesTheActionAndAuditsWithoutSecrets() {
+    var user = accounts.add(TENANT, account("Kavya Nair", "kavya", true, true));
+
+    directory.act(TENANT, ACTOR, user.id(), Action.UNLOCK);
+
+    assertEquals(List.of("UNLOCK " + TENANT + " " + ACTOR + " " + user.id()), accounts.audit);
+    assertTrue(accounts.applied.contains(Action.UNLOCK));
+  }
+
+  @Test
+  void act_onAUserOfAnotherTenantIsNotFoundAndChangesNothing() {
+    var other = accounts.add(OTHER_TENANT, account("Asha Other", "asha", true, false));
+
+    assertThrows(
+        UserDirectory.UserNotFound.class,
+        () -> directory.act(TENANT, ACTOR, other.id(), Action.DISABLE));
+    assertTrue(accounts.audit.isEmpty());
+    assertTrue(accounts.applied.isEmpty());
+  }
+
+  @Test
+  void disable_ofTheActorsOwnAccountIsRefused() {
+    var self =
+        accounts.add(TENANT, new Account(ACTOR, "Admin", "admin", "a@x.in", null, true, false));
+
+    assertThrows(
+        UserDirectory.SelfDisableRefused.class,
+        () -> directory.act(TENANT, ACTOR, self.id(), Action.DISABLE));
+    assertTrue(accounts.applied.isEmpty());
+  }
+
+  private static Account account(String name, String username, boolean enabled, boolean locked) {
+    return new Account(
+        UUID.randomUUID(), name, username, username + "@example.in", null, enabled, locked);
+  }
+
+  private static final class MemoryAccounts
+      implements UserDirectory.Accounts, UserDirectory.Audit {
+    private final List<UUID> tenants = new ArrayList<>();
+    private final List<Account> rows = new ArrayList<>();
+    final List<String> audit = new ArrayList<>();
+    final List<Action> applied = new ArrayList<>();
+
+    Account add(UUID tenant, Account account) {
+      tenants.add(tenant);
+      rows.add(account);
+      return account;
+    }
+
+    @Override
+    public List<Account> all(UUID tenant) {
+      var result = new ArrayList<Account>();
+      for (int i = 0; i < rows.size(); i++) {
+        if (tenants.get(i).equals(tenant)) {
+          result.add(rows.get(i));
+        }
+      }
+      result.sort(Comparator.comparing(Account::username));
+      return result;
+    }
+
+    @Override
+    public Optional<Account> find(UUID tenant, UUID id) {
+      return all(tenant).stream().filter(a -> a.id().equals(id)).findFirst();
+    }
+
+    @Override
+    public void apply(UUID tenant, UUID id, Action action) {
+      applied.add(action);
+    }
+
+    @Override
+    public void record(UUID tenant, UUID actor, UUID user, Action action) {
+      audit.add(action + " " + tenant + " " + actor + " " + user);
+    }
+  }
+}
