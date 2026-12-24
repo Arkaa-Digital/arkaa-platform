@@ -18,8 +18,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Orderable items and the service order envelope (CORE-020). Orders are placed only against an
- * open encounter of the current facility and only for active items; only a placed order can be
+ * Orderable items and the service order envelope (CORE-020). Orders are placed only against an open
+ * encounter of the current facility and only for active items; only a placed order can be
  * cancelled, with a reason.
  */
 @Service

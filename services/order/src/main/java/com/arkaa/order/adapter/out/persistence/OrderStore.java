@@ -80,13 +80,12 @@ public final class OrderStore implements OrderRepository {
             WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL
             """)
         .params(tenant, id)
-        .query(
-            (r, i) ->
-                new EncounterRef(
-                    r.getObject("id", UUID.class),
-                    r.getObject("facility_id", UUID.class),
-                    r.getObject("patient_id", UUID.class),
-                    "OPEN".equals(r.getString("status"))))
+        .query((r, i) ->
+            new EncounterRef(
+                r.getObject("id", UUID.class),
+                r.getObject("facility_id", UUID.class),
+                r.getObject("patient_id", UUID.class),
+                "OPEN".equals(r.getString("status"))))
         .optional();
   }
 
