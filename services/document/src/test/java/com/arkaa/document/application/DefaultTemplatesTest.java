@@ -1,6 +1,7 @@
 package com.arkaa.document.application;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arkaa.document.adapter.PdfRenderer;
@@ -79,6 +80,26 @@ class DefaultTemplatesTest {
       assertTrue(text.contains("XX-XXXX-XXXX-9012"));
       assertTrue(text.contains("City Care Hospital, Pune"));
       assertEquals("100322", decode(pdf, BarcodeFormat.CODE_128));
+    }
+  }
+
+  @Test
+  void aReprintedCardShowsItsReprintNumberAndAFirstIssueDoesNot() throws Exception {
+    var fields = Map.of("patientName", "Imran Shaikh", "uhid", "100322", "reprint", "REPRINT 1");
+    try (var pdf = render("PATIENT_CARD", fields, "100322/CARD/1")) {
+      assertEquals(1, pdf.getNumberOfPages());
+      assertTrue(new PDFTextStripper().getText(pdf).contains("REPRINT 1"));
+    }
+    try (var pdf = render("PATIENT_CARD", Map.of("patientName", "A B", "uhid", "1"), "1/CARD/0")) {
+      assertFalse(new PDFTextStripper().getText(pdf).contains("REPRINT"));
+    }
+  }
+
+  @Test
+  void aReprintedSlipShowsItsReprintNumber() throws Exception {
+    var fields = Map.of("patientName", "Imran Shaikh", "uhid", "100322", "reprint", "REPRINT 2");
+    try (var pdf = render("PATIENT_REG_SLIP", fields, "100322/SLIP/2")) {
+      assertTrue(new PDFTextStripper().getText(pdf).contains("REPRINT 2"));
     }
   }
 

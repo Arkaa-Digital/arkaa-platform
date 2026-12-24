@@ -52,7 +52,7 @@ public final class DocumentRenderer implements Renderer {
   @Override
   public Rendered render(Context c, UUID patient, String type, int reprintNo) {
     var printable = patients.printable(c, patient).orElseThrow(PatientNotFound::new);
-    var fields = RegistrationDocumentFields.of(type, printable);
+    var fields = RegistrationDocumentFields.of(type, printable, reprintNo);
     var hospital =
         facilities
             .name(c.tenant(), c.facility())

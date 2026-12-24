@@ -7,3 +7,4 @@ body { margin: 0; font-family: sans-serif; font-size: 7pt; line-height: 1.25; co
 .barcode { display: block; width: 44mm; height: 8mm; margin-top: 1mm; }
 .number { font-size: 5.5pt; color: #555; }
 body > img[width="72"] { position: absolute; top: 0; right: 0; width: 16mm; height: 16mm; }
+.reprint { font-weight: bold; color: #111; }

@@ -1,5 +1,5 @@
 <h1>{{hospital}}</h1>
-<h2>Registration slip</h2>
+<h2>Registration slip{{#if reprint}} <span class="reprint">{{reprint}}</span>{{/if}}</h2>
 <table class="fields">
   <tr><th>Name</th><td>{{patientName}}</td></tr>
   <tr><th>UHID</th><td>{{uhid}}</td></tr>

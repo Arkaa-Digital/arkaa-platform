@@ -45,6 +45,14 @@ public final class RegistrationDocumentFields {
   private RegistrationDocumentFields() {}
 
   public static Map<String, String> of(String type, Patient patient) {
+    return of(type, patient, 0);
+  }
+
+  /** As {@link #of(String, Patient)}; a reprint also prints {@code REPRINT n} (AC-PAT1-04). */
+  public static Map<String, String> of(String type, Patient patient, int reprintNo) {
+    if (reprintNo < 0) {
+      throw new IllegalArgumentException("The reprint number is never negative");
+    }
     if (!"PATIENT_CARD".equals(type) && !"PATIENT_REG_SLIP".equals(type)) {
       throw new IllegalArgumentException("Unknown document type");
     }
@@ -56,6 +64,9 @@ public final class RegistrationDocumentFields {
     if ("PATIENT_REG_SLIP".equals(type)) {
       put(fields, "aadhaar", matching(MASKED_AADHAAR, patient.maskedAadhaar()));
       put(fields, "abha", maskAbha(patient.abhaNumber()));
+    }
+    if (reprintNo > 0) {
+      fields.put("reprint", "REPRINT " + reprintNo);
     }
     return Map.copyOf(fields);
   }

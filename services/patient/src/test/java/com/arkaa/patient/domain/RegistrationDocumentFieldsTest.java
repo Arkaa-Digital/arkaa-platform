@@ -42,6 +42,18 @@ class RegistrationDocumentFieldsTest {
   }
 
   @Test
+  void aReprintCarriesItsNumberAndAFirstIssueCarriesNone() {
+    assertEquals(
+        "REPRINT 1", RegistrationDocumentFields.of("PATIENT_CARD", PATIENT, 1).get("reprint"));
+    assertEquals(
+        "REPRINT 3", RegistrationDocumentFields.of("PATIENT_REG_SLIP", PATIENT, 3).get("reprint"));
+    assertFalse(RegistrationDocumentFields.of("PATIENT_CARD", PATIENT, 0).containsKey("reprint"));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> RegistrationDocumentFields.of("PATIENT_CARD", PATIENT, -1));
+  }
+
+  @Test
   void anAbhaNumberWithoutSeparatorsIsMaskedTheSameWay() {
     var bare = withAbha("91123456789012");
     assertEquals(
