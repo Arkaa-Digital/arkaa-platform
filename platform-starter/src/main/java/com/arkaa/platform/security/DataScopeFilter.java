@@ -69,10 +69,11 @@ final class DataScopeFilter extends OncePerRequestFilter {
         Instant.now());
     try {
       ScopedValue.where(ServiceCaller.CURRENT, client)
-          .call(() -> {
-            within(scope, request, response, chain);
-            return null;
-          });
+          .call(
+              () -> {
+                within(scope, request, response, chain);
+                return null;
+              });
     } catch (IOException | ServletException | RuntimeException failure) {
       throw failure;
     } catch (Exception failure) {
@@ -97,14 +98,15 @@ final class DataScopeFilter extends OncePerRequestFilter {
       throws ServletException, IOException {
     try {
       ScopedValue.where(RequestDataScope.CURRENT, scope)
-          .call(() ->
-              PersistenceContext.call(
-                  scope.tenant(),
-                  scope.actorId(),
-                  () -> {
-                    chain.doFilter(request, response);
-                    return null;
-                  }));
+          .call(
+              () ->
+                  PersistenceContext.call(
+                      scope.tenant(),
+                      scope.actorId(),
+                      () -> {
+                        chain.doFilter(request, response);
+                        return null;
+                      }));
     } catch (IOException | ServletException | RuntimeException failure) {
       throw failure;
     } catch (Exception failure) {

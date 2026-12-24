@@ -13,8 +13,8 @@ import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 /**
- * Client-credentials tokens of calling services (standard 02 §10, CORE-045). Such a token names
- * its client, lives at most five minutes and carries no tenant, facility, user or patient data; the
+ * Client-credentials tokens of calling services (standard 02 §10, CORE-045). Such a token names its
+ * client, lives at most five minutes and carries no tenant, facility, user or patient data; the
  * tenant and facility of the call come from the request headers, and the client may perform only
  * the operations the receiving service allow-lists for it.
  */

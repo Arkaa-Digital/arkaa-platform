@@ -16,28 +16,30 @@ public record ServiceClientAllowList(Map<String, Set<String>> operationsByClient
 
   public ServiceClientAllowList {
     operationsByClient = Map.copyOf(operationsByClient);
-    operationsByClient.forEach((client, operations) -> {
-      if (!ServiceTokens.CLIENT.matcher(client).matches()) {
-        throw new IllegalArgumentException("Invalid service client id");
-      }
-      for (var operation : operations) {
-        if (!KeycloakClaims.PERMISSION.matcher(operation).matches()
-            || operation.startsWith("SA.")) {
-          throw new IllegalArgumentException("Invalid service operation");
-        }
-      }
-    });
+    operationsByClient.forEach(
+        (client, operations) -> {
+          if (!ServiceTokens.CLIENT.matcher(client).matches()) {
+            throw new IllegalArgumentException("Invalid service client id");
+          }
+          for (var operation : operations) {
+            if (!KeycloakClaims.PERMISSION.matcher(operation).matches()
+                || operation.startsWith("SA.")) {
+              throw new IllegalArgumentException("Invalid service operation");
+            }
+          }
+        });
   }
 
   static ServiceClientAllowList parse(Map<String, String> configured) {
     var parsed = new HashMap<String, Set<String>>();
-    configured.forEach((client, operations) ->
-        parsed.put(
-            client,
-            Arrays.stream(operations.split(","))
-                .map(String::strip)
-                .filter(operation -> !operation.isEmpty())
-                .collect(Collectors.toUnmodifiableSet())));
+    configured.forEach(
+        (client, operations) ->
+            parsed.put(
+                client,
+                Arrays.stream(operations.split(","))
+                    .map(String::strip)
+                    .filter(operation -> !operation.isEmpty())
+                    .collect(Collectors.toUnmodifiableSet())));
     return new ServiceClientAllowList(parsed);
   }
 
