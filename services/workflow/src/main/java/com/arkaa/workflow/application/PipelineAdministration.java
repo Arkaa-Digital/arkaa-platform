@@ -28,6 +28,12 @@ public class PipelineAdministration {
     return Map.of("code", code, "version", store.upload(code, definition.toString(), key));
   }
 
+  /** One page of the tenant's pipelines after the given code; one more row tells of a next page. */
+  @Transactional(readOnly = true)
+  public List<PipelineRepository.Summary> list(String after, int limit) {
+    return store.list(after, limit);
+  }
+
   @Transactional(readOnly = true)
   public Optional<JsonNode> find(String code, int version) {
     return store.find(code, version).map(JSON::readTree);

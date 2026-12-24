@@ -3,6 +3,7 @@ package com.arkaa.workflow.adapter.out.persistence;
 import com.arkaa.kernel.domain.UuidV7;
 import com.arkaa.platform.persistence.PersistenceContext;
 import com.arkaa.workflow.application.PipelineRepository;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -108,6 +109,27 @@ public class PipelineStore implements PipelineRepository {
             code,
             number);
     return changed == 1 || find(code, number).isPresent();
+  }
+
+  @Override
+  public List<Summary> list(String after, int limit) {
+    return jdbc.query(
+        """
+        SELECT d.def_code, d.next_version - 1, d.published_version, d.updated_at
+        FROM workflow_service.workflow_definition d
+        WHERE d.tenant_id = ? AND d.deleted_at IS NULL AND d.def_code COLLATE "C" > ?
+        ORDER BY d.def_code COLLATE "C"
+        LIMIT ?
+        """,
+        (row, index) ->
+            new Summary(
+                row.getString(1),
+                row.getInt(2),
+                row.getObject(3, Integer.class),
+                row.getTimestamp(4).toInstant()),
+        tenant(),
+        after,
+        limit);
   }
 
   private record Upload(int version, boolean matches) {}
