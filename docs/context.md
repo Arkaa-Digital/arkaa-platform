@@ -314,6 +314,11 @@ tenant scope, and only for the caller's own runs in the current facility; other
 runs answer 404 and responses carry no payload rows. The run endpoints are
 served only when arkaa.workflow.run-checkpoint-key (base64, 256-bit) is set.
 
+CORE-041: GET /api/workflow/v1/pipelines (contract services/workflow/contracts/pipelines.yaml) lists
+the tenant's pipelines for the workflow library in code order, with an opaque cursor and 1-100 rows
+a page: code, latest and published version, last change. It needs HUB.EDITOR.EDIT at tenant scope,
+like the editor, and returns no definition, sample rows or payload.
+
 CORE-020 encounter service (`encounter_service`, services/encounter): POST and GET /api/v1/encounters,
 POST /api/v1/encounters/{id}/finish, and the same for /api/v1/care-episodes, with facility-scoped
 ENC.ENCOUNTER.VIEW and ENC.ENCOUNTER.MANAGE (no role has them by default). Only patients in the
