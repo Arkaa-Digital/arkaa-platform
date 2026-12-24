@@ -23,13 +23,15 @@ import java.util.OptionalInt;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.support.TransactionOperations;
 
 class RegistrationDocumentsTest
     implements RegistrationDocuments.Store, RegistrationDocuments.Renderer {
   private static final String CARD = "PATIENT_CARD";
   private final UUID tenant = UUID.randomUUID(), actor = UUID.randomUUID();
   private final UUID patient = UUID.randomUUID(), key = UUID.randomUUID();
-  private final RegistrationDocuments service = new RegistrationDocuments(this, this);
+  private final RegistrationDocuments service =
+      new RegistrationDocuments(this, this, TransactionOperations.withoutTransaction());
   private final List<String> recorded = new ArrayList<>();
   private final List<String> audited = new ArrayList<>();
   private OptionalInt last = OptionalInt.empty();

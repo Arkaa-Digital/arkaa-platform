@@ -1,5 +1,6 @@
 package com.arkaa.patient.adapter.out.persistence;
 
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -10,14 +11,20 @@ import com.arkaa.patient.domain.PrintedDocumentPolicy.Issue;
 import com.arkaa.patient.domain.PrintedDocumentPolicy.Reason;
 import com.arkaa.platform.persistence.ServiceMigrations;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -32,6 +39,7 @@ class PrintedDocumentStoreTest {
   private static final UUID ACTOR = UUID.randomUUID();
   private static JdbcTemplate db;
   private static PrintedDocumentStore store;
+  private static TransactionTemplate transactions;
 
   @BeforeAll
   static void migrate() {
@@ -43,6 +51,7 @@ class PrintedDocumentStoreTest {
     ServiceMigrations.migrate(source, "patient_service");
     db = new JdbcTemplate(source);
     store = new PrintedDocumentStore(JdbcClient.create(source));
+    transactions = new TransactionTemplate(new DataSourceTransactionManager(source));
   }
 
   private static UUID patient() {
@@ -108,11 +117,47 @@ class PrintedDocumentStoreTest {
   void theIssueLockIsHeldUntilTheTransactionEnds() {
     var id = patient();
     var c = context(TENANT);
-    store.lock(c, id, "PATIENT_CARD");
-    assertEquals(
-        0,
-        db.queryForObject(
-            "select count(*) from pg_locks where locktype = 'advisory'", Integer.class));
+    transactions.executeWithoutResult(
+        status -> {
+          store.lock(c, id, "PATIENT_CARD");
+          assertEquals(1, advisoryLocks());
+        });
+    assertEquals(0, advisoryLocks());
+  }
+
+  @Test
+  void concurrentIssuesForThePatientAreNumberedOneAfterTheOther() throws Exception {
+    var id = patient();
+    var c = context(TENANT);
+    var start = new CountDownLatch(1);
+    Callable<Integer> issue =
+        () -> {
+          start.await();
+          return transactions.execute(
+              status -> {
+                store.lock(c, id, "PATIENT_CARD");
+                var last = store.lastReprint(c, id, "PATIENT_CARD");
+                var next =
+                    last.isEmpty() ? new Issue(0, null, null) : new Issue(1, Reason.LOST, null);
+                store.record(c, id, "PATIENT_CARD", UUID.randomUUID(), next);
+                return next.reprintNo();
+              });
+        };
+    var pool = Executors.newFixedThreadPool(2);
+    try {
+      var first = pool.submit(issue);
+      var second = pool.submit(issue);
+      start.countDown();
+      assertEquals(Set.of(0, 1), Set.of(first.get(30, SECONDS), second.get(30, SECONDS)));
+    } finally {
+      pool.shutdownNow();
+    }
+    assertEquals(OptionalInt.of(1), store.lastReprint(c, id, "PATIENT_CARD"));
+  }
+
+  private static int advisoryLocks() {
+    return db.queryForObject(
+        "select count(*) from pg_locks where locktype = 'advisory'", Integer.class);
   }
 
   @Test

@@ -10,7 +10,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 /**
  * PAT-101: issues a registration card or slip for a patient visible at the selected facility. The
@@ -76,10 +76,16 @@ public class RegistrationDocuments {
 
   private final Store store;
   private final Renderer renderer;
+  private final TransactionOperations transactions;
 
-  public RegistrationDocuments(Store store, Renderer renderer) {
+  /**
+   * The lock, the reprint number, the render and the record run in one transaction, so the
+   * transaction-scoped reprint lock is held until the document is recorded.
+   */
+  public RegistrationDocuments(Store store, Renderer renderer, TransactionOperations transactions) {
     this.store = store;
     this.renderer = renderer;
+    this.transactions = transactions;
   }
 
   private static Context context(RequestDataScope user, UUID key, String permission) {
@@ -90,7 +96,6 @@ public class RegistrationDocuments {
     return new Context(user.tenant().tenantId(), user.facility().facilityId(), user.actorId(), key);
   }
 
-  @Transactional
   public Issued issue(
       RequestDataScope user,
       UUID key,
@@ -108,11 +113,15 @@ public class RegistrationDocuments {
     if (!store.active(c, patient)) {
       throw new PatientNotActive();
     }
-    store.lock(c, patient, type);
-    var issue = PrintedDocumentPolicy.next(store.lastReprint(c, patient, type), reason, reasonText);
-    var rendered = renderer.render(c, patient, type, issue.reprintNo());
-    store.record(c, patient, type, rendered.documentId(), issue);
-    store.audit(c, patient, type, issue);
-    return new Issued(rendered.documentId(), rendered.downloadUrl(), issue.reprintNo());
+    return transactions.execute(
+        status -> {
+          store.lock(c, patient, type);
+          var issue =
+              PrintedDocumentPolicy.next(store.lastReprint(c, patient, type), reason, reasonText);
+          var rendered = renderer.render(c, patient, type, issue.reprintNo());
+          store.record(c, patient, type, rendered.documentId(), issue);
+          store.audit(c, patient, type, issue);
+          return new Issued(rendered.documentId(), rendered.downloadUrl(), issue.reprintNo());
+        });
   }
 }
