@@ -85,10 +85,17 @@ public class PatientController {
     operations.ingest(RequestDataScope.require(), key, input);
   }
 
+<<<<<<< HEAD
   @ExceptionHandler(PatientRegistration.NotFound.class)
   ProblemDetail notFound() {
     var problem = ProblemDetail.forStatus(HttpStatus.NOT_FOUND);
     problem.setProperty("code", "PATIENT_NOT_FOUND");
+=======
+  @ExceptionHandler(PatientRegistration.DuplicateRefused.class)
+  ProblemDetail duplicate() {
+    var problem = ProblemDetail.forStatus(HttpStatus.CONFLICT);
+    problem.setProperty("code", "PATIENT_DUPLICATE");
+>>>>>>> feature/CORE-037-patient-registration
     return problem;
   }
 

@@ -29,12 +29,21 @@ public class PatientRegistration {
     }
   }
 
+<<<<<<< HEAD
   /** No patient the caller may see has this id; deliberately says nothing more. */
   public static final class NotFound extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     NotFound() {
       super("PATIENT_NOT_FOUND");
+=======
+  /** A record of the tenant matches on a verified identifier; the match itself is not revealed. */
+  public static final class DuplicateRefused extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+
+    DuplicateRefused() {
+      super("PATIENT_DUPLICATE");
+>>>>>>> feature/CORE-037-patient-registration
     }
   }
 
@@ -87,7 +96,9 @@ public class PatientRegistration {
       return masked(earlier.get());
     }
     var today = LocalDate.now(clock);
-    if (input.dateOfBirth().isAfter(today) || input.dateOfBirth().isBefore(today.minusYears(150))) {
+    // The clock is UTC; a facility east of UTC may already be on the next day.
+    if (input.dateOfBirth().isAfter(today.plusDays(1))
+        || input.dateOfBirth().isBefore(today.minusYears(150))) {
       throw new IllegalArgumentException();
     }
     String uhid = records.nextUhid(c).orElseThrow(SeriesMissing::new);
@@ -97,7 +108,10 @@ public class PatientRegistration {
           DuplicatePatientPolicy.evaluate(
               new DuplicatePatientPolicy.Evidence(
                   false, suspect.mobile(), suspect.name(), suspect.birth(), false, false));
-      if (match.result() != DuplicatePatientPolicy.Result.ALLOW) {
+      if (match.result() == DuplicatePatientPolicy.Result.BLOCK) {
+        throw new DuplicateRefused();
+      }
+      if (match.result() == DuplicatePatientPolicy.Result.REVIEW) {
         records.recordSuspect(c, id, suspect.id(), match.score());
       }
     }

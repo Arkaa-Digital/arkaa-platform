@@ -167,11 +167,13 @@ for ambiguous matches and minors.
 
 CORE-037: `POST /api/v1/patients` registers a patient at the selected facility (facility or
 tenant `PAT.PATIENT.CREATE`, Idempotency-Key per registrar). The UHID is the facility prefix and an
-eight-digit number from `patient_uhid_series`, which an administrator provisions per facility; the
-application role may only read and advance it, and a facility without a series answers 422
+eight-digit number from `patient_uhid_series`, which an administrator provisions per facility with a
+prefix unique in the tenant (import UHIDs must not use a series prefix); the application role may
+only read and advance it, and a facility without a series answers 422
 `UHID_SERIES_MISSING`. New patients stay UNKNOWN for disclosure until classified. Possible duplicates
 (same mobile and name, any classification) are kept in `patient_duplicate_candidate` and never
-returned. Registration is audited as REGISTER and publishes `pat.patient.registered.v1` (patient id
+returned; a match on a verified identifier would be refused with 409 `PATIENT_DUPLICATE`, which
+cannot happen until identity numbers are accepted. Registration is audited as REGISTER and publishes `pat.patient.registered.v1` (patient id
 only) through the outbox to `patient.events`; Aadhaar, PAN and passport are not accepted here.
 CORE-038: `GET /api/v1/patients/{id}` (`PAT.PATIENT.READ`) answers a patient visible at the facility,
 or one the caller registered there that is not yet classified (never VIP or medico-legal); anything

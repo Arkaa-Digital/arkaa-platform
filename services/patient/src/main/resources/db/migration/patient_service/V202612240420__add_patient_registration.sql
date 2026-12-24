@@ -15,6 +15,8 @@ CREATE TABLE patient_uhid_series (
     deleted_by uuid,
     CONSTRAINT pk_patient_uhid_series PRIMARY KEY (id),
     CONSTRAINT uk_patient_uhid_series__tenant_facility UNIQUE (tenant_id, facility_id),
+    -- UHIDs are unique per tenant, so two facilities never share a prefix.
+    CONSTRAINT uk_patient_uhid_series__tenant_prefix UNIQUE (tenant_id, prefix),
     CONSTRAINT ck_patient_uhid_series__prefix CHECK (prefix ~ '^[A-Z][A-Z0-9]{0,7}$'),
     CONSTRAINT ck_patient_uhid_series__next_value CHECK (next_value BETWEEN 1 AND 100000000),
     CONSTRAINT ck_patient_uhid_series__deleted_consistency CHECK ((deleted_at IS NULL) = (deleted_by IS NULL))

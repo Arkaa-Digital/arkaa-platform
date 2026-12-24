@@ -146,6 +146,7 @@ public final class RegistrationStore implements Registrations {
                            WHERE v.tenant_id = m.tenant_id AND v.facility_id = m.facility_id
                              AND v.id = m.id)
                    OR (m.created_by = :actor AND m.registration_source = 'COUNTER'
+                       AND m.status IN ('ACTIVE', 'INACTIVE')
                        AND m.disclosure_classification = 'UNKNOWN'
                        AND NOT m.is_vip AND NOT m.is_mlc AND NOT m.is_unknown
                        AND NOT EXISTS (SELECT 1 FROM patient_service.patient_flag f
