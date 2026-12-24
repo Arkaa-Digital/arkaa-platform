@@ -272,16 +272,17 @@ public final class IdentityConfigurationStore
     write.executeWithoutResult(status -> {
       tenantScope(tenant);
       var before = providerSnapshot(tenant, id);
-      var removed = jdbc.update(
-          """
-          UPDATE auth_service.identity_provider
-          SET deleted_at = statement_timestamp(), deleted_by = ?, updated_by = ?, enabled = false
-          WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL
-          """,
-          actor,
-          actor,
-          tenant,
-          id);
+      var removed =
+          jdbc.update(
+              """
+              UPDATE auth_service.identity_provider
+              SET deleted_at = statement_timestamp(), deleted_by = ?, updated_by = ?, enabled = false
+              WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL
+              """,
+              actor,
+              actor,
+              tenant,
+              id);
       if (removed == 1) {
         auditProvider(tenant, actor, id, "PROVIDER_DELETED", before, null);
       }
