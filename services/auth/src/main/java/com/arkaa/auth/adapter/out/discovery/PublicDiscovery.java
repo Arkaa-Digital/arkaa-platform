@@ -8,6 +8,8 @@ import java.net.URI;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
@@ -25,6 +27,7 @@ import org.apache.hc.core5.util.Timeout;
  */
 public final class PublicDiscovery implements Predicate<String> {
   static final int MAX_BYTES = 256 * 1024;
+  static final long TOTAL_SECONDS = 10;
 
   private final Function<String, InetAddress[]> resolver;
   private final Fetcher fetcher;
@@ -184,7 +187,10 @@ public final class PublicDiscovery implements Predicate<String> {
               .disableRedirectHandling()
               .disableAutomaticRetries()
               .build()) {
-        var response = client.executeOpen(target, new HttpGet(address), null);
+        var request = new HttpGet(address);
+        // Bounds the whole exchange: a server that sends slowly is cut off after the deadline.
+        CompletableFuture.delayedExecutor(TOTAL_SECONDS, TimeUnit.SECONDS).execute(request::cancel);
+        var response = client.executeOpen(target, request, null);
         try {
           var entity = response.getEntity();
           if (response.getCode() != 200 || entity == null) {
