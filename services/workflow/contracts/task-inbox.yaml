@@ -141,6 +141,63 @@ paths:
           description: Authentication required
         '403':
           description: Request scope was rejected or current role grants could not be confirmed
+  /api/workflow/v1/tasks/{taskId}/decision:
+    post:
+      operationId: decideWorkflowTask
+      summary: Complete, approve or reject a task assigned to the caller or their current roles
+      description: >-
+        The task kind follows from the decision (COMPLETE for a human task, APPROVE or REJECT for an
+        approval). An approval needs confirmed current roles and is never decided by the user who
+        raised it. Every refusal answers 404, so a task is not revealed to anyone it is not
+        assigned to. The decision, the deciding user and the time are recorded on the task and in
+        the row audit.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: X-Tenant-Id
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Facility-Id
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision:
+                  type: string
+                  enum: [COMPLETE, APPROVE, REJECT]
+                comment:
+                  type: [string, "null"]
+                  maxLength: 1000
+                  description: Required for REJECT.
+      responses:
+        '204':
+          description: Decision recorded
+        '400':
+          description: Unknown decision, a rejection without a comment, or a comment that is too long
+        '401':
+          description: Authentication required
+        '403':
+          description: Request scope was rejected
+        '404':
+          description: No open task with this identifier is assigned to the caller or their confirmed roles
 components:
   securitySchemes:
     bearerAuth:
