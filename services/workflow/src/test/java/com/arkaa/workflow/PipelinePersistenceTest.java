@@ -468,18 +468,11 @@ class PipelinePersistenceTest {
                 jdbc.queryForObject(
                     "select published_version from workflow_service.workflow_definition",
                     Integer.class));
-            var listed = controller.list(null, 50);
-            assertEquals(
-                List.of(Map.of("code", "example", "latestVersion", 2, "publishedVersion", 2)),
-                ((List<Map<String, Object>>) listed.get("items"))
-                    .stream()
-                        .map(
-                            item ->
-                                Map.of(
-                                    "code", item.get("code"),
-                                    "latestVersion", item.get("latestVersion"),
-                                    "publishedVersion", item.get("publishedVersion")))
-                        .toList());
+            var listed = (List<Map<String, Object>>) controller.list(null, 50).get("items");
+            assertEquals(1, listed.size());
+            assertEquals("example", listed.getFirst().get("code"));
+            assertEquals(2, listed.getFirst().get("latestVersion"));
+            assertEquals(2, listed.getFirst().get("publishedVersion"));
             var invalid =
                 assertThrows(
                     PipelineDefinition.Invalid.class,
