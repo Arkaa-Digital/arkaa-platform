@@ -29,21 +29,21 @@ public class PatientRegistration {
     }
   }
 
-<<<<<<< HEAD
   /** No patient the caller may see has this id; deliberately says nothing more. */
   public static final class NotFound extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     NotFound() {
       super("PATIENT_NOT_FOUND");
-=======
+    }
+  }
+
   /** A record of the tenant matches on a verified identifier; the match itself is not revealed. */
   public static final class DuplicateRefused extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     DuplicateRefused() {
       super("PATIENT_DUPLICATE");
->>>>>>> feature/CORE-037-patient-registration
     }
   }
 
