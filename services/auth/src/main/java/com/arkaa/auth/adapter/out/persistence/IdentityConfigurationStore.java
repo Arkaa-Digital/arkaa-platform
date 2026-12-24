@@ -3,6 +3,7 @@ package com.arkaa.auth.adapter.out.persistence;
 import com.arkaa.auth.application.IdentityProviders;
 import com.arkaa.auth.application.IdentityProviders.Provider;
 import com.arkaa.auth.application.IdentitySettings;
+import com.arkaa.auth.application.UserDirectory;
 import com.arkaa.auth.domain.PasswordPolicy;
 import com.arkaa.auth.domain.ProviderConfiguration;
 import com.arkaa.auth.domain.SignInOptions;
@@ -26,7 +27,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * reads the client secret table.
  */
 public final class IdentityConfigurationStore
-    implements IdentitySettings.Store, IdentityProviders.Store, IdentityProviders.SignInSettings {
+    implements IdentitySettings.Store,
+        IdentityProviders.Store,
+        IdentityProviders.SignInSettings,
+        UserDirectory.Audit {
   private static final String PROVIDER_COLUMNS =
       """
       p.id, p.display_name, p.provider_type, p.issuer, p.client_id, p.allowed_domains,
@@ -306,6 +310,31 @@ public final class IdentityConfigurationStore
         .stream()
         .findFirst()
         .orElse(null);
+  }
+
+  /** Audits a user account action; the record names the action and outcome, never a secret. */
+  @Override
+  public void record(
+      UUID tenant, UUID actor, UUID user, UserDirectory.Action action, boolean requested) {
+    Objects.requireNonNull(tenant);
+    Objects.requireNonNull(actor, "An audit actor is required");
+    Objects.requireNonNull(user);
+    Objects.requireNonNull(action);
+    write.executeWithoutResult(status -> {
+      tenantScope(tenant);
+      jdbc.update(
+          """
+          INSERT INTO auth_service.audit_log (
+            id, tenant_id, created_by, entity_type, entity_id, action, after_value)
+          VALUES (?, ?, ?, 'USER_ACCOUNT', ?, ?, ?::jsonb)
+          """,
+          ids.generate(),
+          tenant,
+          actor,
+          user,
+          requested ? action.name() : action.name() + "_FAILED",
+          requested ? "{\"outcome\":\"REQUESTED\"}" : "{\"outcome\":\"FAILED\"}");
+    });
   }
 
   private void auditProvider(

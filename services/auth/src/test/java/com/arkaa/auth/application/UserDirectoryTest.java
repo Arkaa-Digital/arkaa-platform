@@ -97,6 +97,21 @@ class UserDirectoryTest {
     assertTrue(accounts.applied.isEmpty());
   }
 
+  @Test
+  void act_thatFailsInTheDirectoryIsRecordedAsFailed() {
+    var user = accounts.add(TENANT, account("Kavya Nair", "kavya", true, false));
+    accounts.unavailable = true;
+
+    assertThrows(
+        IllegalStateException.class,
+        () -> directory.act(TENANT, ACTOR, user.id(), Action.PASSWORD_RESET));
+    assertEquals(
+        List.of(
+            "PASSWORD_RESET " + TENANT + " " + ACTOR + " " + user.id(),
+            "FAILED PASSWORD_RESET " + TENANT + " " + ACTOR + " " + user.id()),
+        accounts.audit);
+  }
+
   private static Account account(String name, String username, boolean enabled, boolean locked) {
     return new Account(
         UUID.randomUUID(), name, username, username + "@example.in", null, enabled, locked);
@@ -108,6 +123,7 @@ class UserDirectoryTest {
     private final List<Account> rows = new ArrayList<>();
     final List<String> audit = new ArrayList<>();
     final List<Action> applied = new ArrayList<>();
+    boolean unavailable;
 
     Account add(UUID tenant, Account account) {
       tenants.add(tenant);
@@ -134,12 +150,15 @@ class UserDirectoryTest {
 
     @Override
     public void apply(UUID tenant, UUID id, Action action) {
+      if (unavailable) {
+        throw new IllegalStateException("directory unavailable");
+      }
       applied.add(action);
     }
 
     @Override
-    public void record(UUID tenant, UUID actor, UUID user, Action action) {
-      audit.add(action + " " + tenant + " " + actor + " " + user);
+    public void record(UUID tenant, UUID actor, UUID user, Action action, boolean requested) {
+      audit.add((requested ? "" : "FAILED ") + action + " " + tenant + " " + actor + " " + user);
     }
   }
 }

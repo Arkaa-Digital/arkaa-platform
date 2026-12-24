@@ -48,8 +48,15 @@ public final class UserDirectory {
     if (action == Action.DISABLE && actor.equals(user)) {
       throw new SelfDisableRefused();
     }
-    accounts.apply(tenant, user, action);
-    audit.record(tenant, actor, user, action);
+    // Recorded before the directory is changed, so no change is ever left unaudited; a failed
+    // change is recorded as failed.
+    audit.record(tenant, actor, user, action, true);
+    try {
+      accounts.apply(tenant, user, action);
+    } catch (RuntimeException failed) {
+      audit.record(tenant, actor, user, action, false);
+      throw failed;
+    }
   }
 
   public enum Action {
@@ -128,7 +135,8 @@ public final class UserDirectory {
   }
 
   public interface Audit {
-    void record(UUID tenant, UUID actor, UUID user, Action action);
+    /** Records an account action without secrets; {@code requested} is false once it failed. */
+    void record(UUID tenant, UUID actor, UUID user, Action action, boolean requested);
   }
 
   public static final class UserNotFound extends RuntimeException {
