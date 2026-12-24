@@ -275,6 +275,8 @@ paths:
           description: Tenant-wide permission is required
         '404':
           description: Not found in the authenticated tenant
+        '503':
+          description: The account directory is unavailable; nothing was changed
   /api/v1/identity/users/{id}/password-reset:
     parameters:
     - *id002
@@ -289,6 +291,8 @@ paths:
           description: Tenant-wide permission is required
         '404':
           description: Not found in the authenticated tenant
+        '503':
+          description: The account directory is unavailable; nothing was changed
   /api/v1/identity/users/{id}/enable:
     parameters:
     - *id002
@@ -303,12 +307,15 @@ paths:
           description: Tenant-wide permission is required
         '404':
           description: Not found in the authenticated tenant
+        '503':
+          description: The account directory is unavailable; nothing was changed
   /api/v1/identity/users/{id}/disable:
     parameters:
     - *id002
     post:
       summary: Disable a user
-      description: Requires tenant-wide ADMIN.IDENTITY.MANAGE. Audited without secrets.
+      description: Requires tenant-wide ADMIN.IDENTITY.MANAGE. Audited without secrets. An administrator cannot
+        disable their own account.
       security: *id001
       responses:
         '204':
@@ -317,6 +324,10 @@ paths:
           description: Tenant-wide permission is required
         '404':
           description: Not found in the authenticated tenant
+        '503':
+          description: The account directory is unavailable; nothing was changed
+        '409':
+          description: An administrator cannot disable their own account
   /api/v1/identity/users/{id}/unlock:
     parameters:
     - *id002
@@ -331,6 +342,8 @@ paths:
           description: Tenant-wide permission is required
         '404':
           description: Not found in the authenticated tenant
+        '503':
+          description: The account directory is unavailable; nothing was changed
 components:
   securitySchemes:
     bearer:

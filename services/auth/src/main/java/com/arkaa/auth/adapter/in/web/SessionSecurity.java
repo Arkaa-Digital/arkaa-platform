@@ -54,6 +54,16 @@ class SessionSecurity {
                 .authenticated()
                 .requestMatchers(HttpMethod.DELETE, "/api/v1/identity/providers/*")
                 .authenticated()
+                .requestMatchers(
+                    HttpMethod.GET, "/api/v1/identity/users", "/api/v1/identity/users/*")
+                .authenticated()
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/v1/identity/users/*/password-reset",
+                    "/api/v1/identity/users/*/enable",
+                    "/api/v1/identity/users/*/disable",
+                    "/api/v1/identity/users/*/unlock")
+                .authenticated()
                 .anyRequest()
                 .denyAll())
         .oauth2ResourceServer(resource ->

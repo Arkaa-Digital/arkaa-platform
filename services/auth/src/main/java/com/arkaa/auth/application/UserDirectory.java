@@ -54,7 +54,11 @@ public final class UserDirectory {
     try {
       accounts.apply(tenant, user, action);
     } catch (RuntimeException failed) {
-      audit.record(tenant, actor, user, action, false);
+      try {
+        audit.record(tenant, actor, user, action, false);
+      } catch (RuntimeException auditFailed) {
+        failed.addSuppressed(auditFailed);
+      }
       throw failed;
     }
   }

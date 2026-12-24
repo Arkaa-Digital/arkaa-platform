@@ -112,6 +112,26 @@ class UserDirectoryTest {
         accounts.audit);
   }
 
+  @Test
+  void act_keepsTheDirectoryFailureWhenTheFailedAuditCannotBeWritten() {
+    var user = accounts.add(TENANT, account("Kavya Nair", "kavya", true, false));
+    accounts.unavailable = true;
+    var failing =
+        new UserDirectory(
+            accounts,
+            (tenant, actor, target, action, requested) -> {
+              if (!requested) {
+                throw new IllegalArgumentException("audit store unavailable");
+              }
+            });
+
+    var thrown =
+        assertThrows(
+            IllegalStateException.class,
+            () -> failing.act(TENANT, ACTOR, user.id(), Action.ENABLE));
+    assertEquals(1, thrown.getSuppressed().length);
+  }
+
   private static Account account(String name, String username, boolean enabled, boolean locked) {
     return new Account(
         UUID.randomUUID(), name, username, username + "@example.in", null, enabled, locked);
