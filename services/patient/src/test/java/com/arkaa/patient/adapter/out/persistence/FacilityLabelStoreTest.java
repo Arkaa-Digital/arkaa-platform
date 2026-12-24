@@ -29,8 +29,10 @@ class FacilityLabelStoreTest {
     source.setURL(DATABASE.getJdbcUrl());
     source.setUser(DATABASE.getUsername());
     source.setPassword(DATABASE.getPassword());
-    ServiceMigrations.migrate(source, "patient_service");
     var admin = new JdbcTemplate(source);
+    admin.execute("create role patient_service_app nologin");
+    admin.execute("create role patient_service_owner superuser nologin");
+    ServiceMigrations.migrate(source, "patient_service");
     admin.execute("create role patient_label_consumer login password 'synthetic'");
     admin.execute("grant usage on schema patient_service to patient_label_consumer");
     admin.execute(
