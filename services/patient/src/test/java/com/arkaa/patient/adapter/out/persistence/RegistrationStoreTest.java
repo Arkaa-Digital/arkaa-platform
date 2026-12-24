@@ -8,6 +8,8 @@ import com.arkaa.patient.adapter.out.privacy.IdentifierProtector;
 import com.arkaa.patient.application.Directory.Context;
 import com.arkaa.patient.application.Registration;
 import com.arkaa.platform.persistence.ServiceMigrations;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.time.LocalDate;
 import java.util.List;
@@ -114,19 +116,23 @@ class RegistrationStoreTest {
     return connection;
   }
 
-  private static JdbcTemplate prepareDatabase() {
+  private static JdbcTemplate prepareDatabase() throws Exception {
     var source = new PGSimpleDataSource();
     source.setURL(DATABASE.getJdbcUrl());
     source.setUser(DATABASE.getUsername());
     source.setPassword(DATABASE.getPassword());
-    ServiceMigrations.migrate(source, "patient_service");
     var admin = new JdbcTemplate(source);
-    // Mirrors config/provision-service-schemas.sql for the application role.
-    admin.execute("create role pat_runtime login password 'synthetic'");
-    admin.execute("grant usage on schema patient_service to pat_runtime");
-    admin.execute(
-        "grant select, insert, update on all tables in schema patient_service to pat_runtime");
-    admin.execute("revoke insert on patient_service.patient_uhid_series from pat_runtime");
+    String provisioning =
+        Files.readString(Path.of("..", "..", "config", "provision-service-schemas.sql"));
+    admin.execute(provisioning);
+    var owner = new PGSimpleDataSource();
+    owner.setURL(DATABASE.getJdbcUrl());
+    owner.setUser(DATABASE.getUsername());
+    owner.setPassword(DATABASE.getPassword());
+    owner.setOptions("-c role=patient_service_owner");
+    ServiceMigrations.migrate(owner, "patient_service");
+    admin.execute(provisioning);
+    admin.execute("create role pat_runtime login password 'synthetic' in role patient_service_app");
     admin.update(
         """
         insert into patient_service.patient_uhid_series
