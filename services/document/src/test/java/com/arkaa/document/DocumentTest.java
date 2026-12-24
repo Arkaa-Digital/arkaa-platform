@@ -17,6 +17,8 @@ import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
 
 class DocumentTest {
+  private static final Map<String, String> UHID = Map.of("uhid", "100322");
+
   @Test
   void printsRegistrationCardWithScannableVerificationUrl() throws Exception {
     var url = URI.create("https://example.test/api/document/v1/verifications/abcdefghijklmnopqrst");
@@ -34,6 +36,27 @@ class DocumentTest {
       var page = new PDFRenderer(pdf).renderImageWithDPI(0, 144);
       var bitmap = new BinaryBitmap(new HybridBinarizer(new BufferedImageLuminanceSource(page)));
       assertEquals(url.toString(), new QRCodeReader().decode(bitmap).getText());
+    }
+  }
+
+  @Test
+  void printsTheRegistrationCardAtCr80AndTheSecondCardOnA6() throws Exception {
+    var url = URI.create("https://example.test/api/document/v1/verifications/abcdefghijklmnopqrst");
+    var card =
+        new PdfRenderer()
+            .render(new Published(null, "CARD", 1, "<p>{{uhid}}</p>", "", "CR80"), UHID, url);
+    try (var pdf = Loader.loadPDF(card)) {
+      var box = pdf.getPage(0).getMediaBox();
+      assertEquals(85.6 / 25.4 * 72, box.getWidth(), 1.0);
+      assertEquals(54 / 25.4 * 72, box.getHeight(), 1.0);
+    }
+    var paper =
+        new PdfRenderer()
+            .render(new Published(null, "CARD", 1, "<p>{{uhid}}</p>", "", "A6"), UHID, url);
+    try (var pdf = Loader.loadPDF(paper)) {
+      var box = pdf.getPage(0).getMediaBox();
+      assertEquals(105 / 25.4 * 72, box.getWidth(), 1.0);
+      assertEquals(148 / 25.4 * 72, box.getHeight(), 1.0);
     }
   }
 }
