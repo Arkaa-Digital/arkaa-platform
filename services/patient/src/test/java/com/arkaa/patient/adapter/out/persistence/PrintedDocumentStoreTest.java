@@ -37,6 +37,7 @@ class PrintedDocumentStoreTest {
     var source =
         new DriverManagerDataSource(
             DATABASE.getJdbcUrl(), DATABASE.getUsername(), DATABASE.getPassword());
+    new JdbcTemplate(source).execute("create role patient_service_app nologin");
     ServiceMigrations.migrate(source, "patient_service");
     db = new JdbcTemplate(source);
     store = new PrintedDocumentStore(JdbcClient.create(source));
