@@ -315,11 +315,21 @@ public final class IdentityConfigurationStore
   /** Audits a user account action; the record names the action and outcome, never a secret. */
   @Override
   public void record(
-      UUID tenant, UUID actor, UUID user, UserDirectory.Action action, boolean requested) {
+      UUID tenant,
+      UUID actor,
+      UUID user,
+      UserDirectory.Action action,
+      UserDirectory.Outcome outcome,
+      UUID request) {
     Objects.requireNonNull(tenant);
     Objects.requireNonNull(actor, "An audit actor is required");
     Objects.requireNonNull(user);
     Objects.requireNonNull(action);
+    Objects.requireNonNull(outcome);
+    var after =
+        request == null
+            ? "{\"outcome\":\"" + outcome.name() + "\"}"
+            : "{\"outcome\":\"" + outcome.name() + "\",\"request\":\"" + request + "\"}";
     write.executeWithoutResult(status -> {
       tenantScope(tenant);
       jdbc.update(
@@ -332,8 +342,8 @@ public final class IdentityConfigurationStore
           tenant,
           actor,
           user,
-          requested ? action.name() : action.name() + "_FAILED",
-          requested ? "{\"outcome\":\"REQUESTED\"}" : "{\"outcome\":\"FAILED\"}");
+          outcome == UserDirectory.Outcome.FAILED ? action.name() + "_FAILED" : action.name(),
+          after);
     });
   }
 

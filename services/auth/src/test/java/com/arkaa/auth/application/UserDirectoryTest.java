@@ -1,6 +1,8 @@
 package com.arkaa.auth.application;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -122,10 +124,14 @@ class UserDirectoryTest {
     assertTrue(created.enabled());
     assertEquals(List.of(Action.ENABLE, Action.PASSWORD_RESET), accounts.applied);
     assertEquals(4, accounts.audit.size());
-    assertTrue(accounts.audit.get(0).startsWith("CREATE " + TENANT + " " + ACTOR + " "));
+    var request = accounts.requests.get(0);
+    assertNotNull(request);
+    assertNotEquals(created.id(), request);
+    assertEquals("CREATE " + TENANT + " " + ACTOR + " " + request, accounts.audit.get(0));
+    assertEquals(List.of(request, request, request, request), accounts.requests);
     assertEquals(
         List.of(
-            "CREATE " + TENANT + " " + ACTOR + " " + created.id(),
+            "DONE CREATE " + TENANT + " " + ACTOR + " " + created.id(),
             "ENABLE " + TENANT + " " + ACTOR + " " + created.id(),
             "PASSWORD_RESET " + TENANT + " " + ACTOR + " " + created.id()),
         accounts.audit.subList(1, 4));
@@ -144,7 +150,7 @@ class UserDirectoryTest {
     var failing =
         new UserDirectory(
             accounts,
-            (tenant, actor, target, action, requested) -> {
+            (tenant, actor, target, action, outcome, request) -> {
               throw new IllegalStateException("audit store unavailable");
             });
 
@@ -178,7 +184,10 @@ class UserDirectoryTest {
         UserDirectory.UserExists.class,
         () -> directory.create(TENANT, ACTOR, new UserDirectory.NewUser("Ravi", "ravi", "r@x.in")));
     assertEquals(2, accounts.audit.size());
-    assertTrue(accounts.audit.get(1).startsWith("FAILED CREATE "));
+    var request = accounts.requests.get(0);
+    assertEquals(List.of(request, request), accounts.requests);
+    assertEquals("CREATE " + TENANT + " " + ACTOR + " " + request, accounts.audit.get(0));
+    assertEquals("FAILED CREATE " + TENANT + " " + ACTOR + " " + request, accounts.audit.get(1));
     assertTrue(accounts.applied.isEmpty());
   }
 
@@ -232,8 +241,8 @@ class UserDirectoryTest {
     var failing =
         new UserDirectory(
             accounts,
-            (tenant, actor, target, action, requested) -> {
-              if (!requested) {
+            (tenant, actor, target, action, outcome, request) -> {
+              if (outcome == UserDirectory.Outcome.FAILED) {
                 throw new IllegalArgumentException("audit store unavailable");
               }
             });
@@ -254,6 +263,7 @@ class UserDirectoryTest {
     private final List<UUID> tenants = new ArrayList<>();
     private final List<Account> rows = new ArrayList<>();
     final List<String> audit = new ArrayList<>();
+    final List<UUID> requests = new ArrayList<>();
     final List<Action> applied = new ArrayList<>();
     boolean unavailable;
     Action failOn;
@@ -316,8 +326,16 @@ class UserDirectoryTest {
     }
 
     @Override
-    public void record(UUID tenant, UUID actor, UUID user, Action action, boolean requested) {
-      audit.add((requested ? "" : "FAILED ") + action + " " + tenant + " " + actor + " " + user);
+    public void record(
+        UUID tenant,
+        UUID actor,
+        UUID user,
+        Action action,
+        UserDirectory.Outcome outcome,
+        UUID request) {
+      var prefix = outcome == UserDirectory.Outcome.REQUESTED ? "" : outcome + " ";
+      audit.add(prefix + action + " " + tenant + " " + actor + " " + user);
+      requests.add(request);
     }
   }
 }

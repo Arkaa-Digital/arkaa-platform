@@ -90,18 +90,18 @@ public final class UserDirectory {
     if (action == Action.DISABLE && actor.equals(user)) {
       throw new SelfDisableRefused();
     }
-    change(tenant, actor, user, action);
+    change(tenant, actor, user, action, null);
   }
 
   // Recorded before the directory is changed, so no change is ever left unaudited; a failed
-  // change is recorded as failed.
-  private void change(UUID tenant, UUID actor, UUID user, Action action) {
-    audit.record(tenant, actor, user, action, true);
+  // change is recorded as failed. The request id, when given, joins the rows of one create.
+  private void change(UUID tenant, UUID actor, UUID user, Action action, UUID request) {
+    audit.record(tenant, actor, user, action, Outcome.REQUESTED, request);
     try {
       accounts.apply(tenant, user, action);
     } catch (RuntimeException failed) {
       try {
-        audit.record(tenant, actor, user, action, false);
+        audit.record(tenant, actor, user, action, Outcome.FAILED, request);
       } catch (RuntimeException auditFailed) {
         failed.addSuppressed(auditFailed);
       }
@@ -112,37 +112,39 @@ public final class UserDirectory {
   /**
    * Creates an account that must set its own password at first sign-in; no password is chosen,
    * returned or logged here. The account gets no facility or role: assignment is a separate audited
-   * step. The request is audited before the directory is called (under a request id, as the
-   * account id is not known yet); the account is created disabled, audited under its id, and only
-   * then enabled and sent the set-password e-mail. If any step after creation fails, the account
-   * is disabled again (audited) and {@link CreatedIncomplete} says that it exists.
+   * step. The request is audited as requested before the directory is called (under a request id,
+   * as the account id is not known yet); a refused create is audited as failed under the same id.
+   * The account is created disabled and audited as done under its id, carrying the request id so
+   * both rows join; only then is it enabled and sent the set-password e-mail. If any step after
+   * creation fails, the account is disabled again (audited) and {@link CreatedIncomplete} says that
+   * it exists.
    */
   public Account create(UUID tenant, UUID actor, NewUser user) {
     Objects.requireNonNull(tenant);
     Objects.requireNonNull(actor);
     Objects.requireNonNull(user);
     var request = UUID.randomUUID();
-    audit.record(tenant, actor, request, Action.CREATE, true);
+    audit.record(tenant, actor, request, Action.CREATE, Outcome.REQUESTED, request);
     UUID id;
     try {
       id = accounts.create(tenant, user);
     } catch (RuntimeException failed) {
       try {
-        audit.record(tenant, actor, request, Action.CREATE, false);
+        audit.record(tenant, actor, request, Action.CREATE, Outcome.FAILED, request);
       } catch (RuntimeException auditFailed) {
         failed.addSuppressed(auditFailed);
       }
       throw failed;
     }
     try {
-      audit.record(tenant, actor, id, Action.CREATE, true);
-      change(tenant, actor, id, Action.ENABLE);
-      change(tenant, actor, id, Action.PASSWORD_RESET);
+      audit.record(tenant, actor, id, Action.CREATE, Outcome.DONE, request);
+      change(tenant, actor, id, Action.ENABLE, request);
+      change(tenant, actor, id, Action.PASSWORD_RESET, request);
     } catch (RuntimeException failed) {
       var incomplete = new CreatedIncomplete();
       incomplete.addSuppressed(failed);
       try {
-        change(tenant, actor, id, Action.DISABLE);
+        change(tenant, actor, id, Action.DISABLE, request);
       } catch (RuntimeException disableFailed) {
         incomplete.addSuppressed(disableFailed);
       }
@@ -157,6 +159,13 @@ public final class UserDirectory {
     ENABLE,
     DISABLE,
     UNLOCK
+  }
+
+  /** Outcome of an audited step: asked for, done, or failed. */
+  public enum Outcome {
+    REQUESTED,
+    DONE,
+    FAILED
   }
 
   public record Account(
@@ -281,8 +290,11 @@ public final class UserDirectory {
   }
 
   public interface Audit {
-    /** Records an account action without secrets; {@code requested} is false once it failed. */
-    void record(UUID tenant, UUID actor, UUID user, Action action, boolean requested);
+    /**
+     * Records an account action and its outcome without secrets; {@code request} (may be null)
+     * joins the rows of one create, whose first row is keyed by the request id itself.
+     */
+    void record(UUID tenant, UUID actor, UUID user, Action action, Outcome outcome, UUID request);
   }
 
   public static final class UserNotFound extends RuntimeException {

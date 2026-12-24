@@ -3,6 +3,7 @@ package com.arkaa.auth.adapter.in.web;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -83,8 +84,8 @@ class UserDirectoryControllerTest {
                   return NEW_USER;
                 }
               },
-              (tenant, actor, user, action, requested) ->
-                  audited.add(action + " " + user + " " + requested)),
+              (tenant, actor, user, action, outcome, request) ->
+                  audited.add(action + " " + user + " " + outcome)),
           new TenantAdministration(
               (tenant, user) -> TENANT.equals(tenant) ? List.of(FACILITY) : List.of(),
               new EffectivePermissions(
@@ -267,9 +268,17 @@ class UserDirectoryControllerTest {
     var user = (UserDirectoryController.UserBody) response.getBody();
     assertEquals("ravi", user.username());
     assertEquals(List.of(), user.facilityIds());
-    assertEquals(List.of("CREATE ravi", "PASSWORD_RESET " + NEW_USER), applied);
     assertEquals(
-        List.of("CREATE " + NEW_USER + " true", "PASSWORD_RESET " + NEW_USER + " true"), audited);
+        List.of("CREATE ravi", "ENABLE " + NEW_USER, "PASSWORD_RESET " + NEW_USER), applied);
+    assertEquals(4, audited.size());
+    assertTrue(audited.get(0).matches("CREATE [0-9a-f-]{36} REQUESTED"));
+    assertFalse(audited.get(0).contains(NEW_USER.toString()));
+    assertEquals(
+        List.of(
+            "CREATE " + NEW_USER + " DONE",
+            "ENABLE " + NEW_USER + " REQUESTED",
+            "PASSWORD_RESET " + NEW_USER + " REQUESTED"),
+        audited.subList(1, 4));
   }
 
   @Test
@@ -325,7 +334,14 @@ class UserDirectoryControllerTest {
     unavailable = true;
     assertEquals(503, api.create(session(TENANT), plain).getStatusCode().value());
     assertTrue(applied.isEmpty());
-    assertTrue(audited.isEmpty());
+    // Refusals before the directory call leave no row; the duplicate (409) and the unavailable
+    // directory (503) each leave the request and its failure.
+    assertEquals(4, audited.size());
+    for (int i = 0; i < 4; i += 2) {
+      var request = audited.get(i).split(" ")[1];
+      assertEquals("CREATE " + request + " REQUESTED", audited.get(i));
+      assertEquals("CREATE " + request + " FAILED", audited.get(i + 1));
+    }
   }
 
   private void failIfUnavailable() {

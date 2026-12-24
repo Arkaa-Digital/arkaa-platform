@@ -119,19 +119,32 @@ class IdentityConfigurationStoreTest {
   void userAccountActions_areAuditedForTheTenantWithoutSecrets() {
     var tenant = UUID.randomUUID();
     var user = UUID.randomUUID();
-    store.record(tenant, ACTOR, user, UserDirectory.Action.UNLOCK, true);
-    store.record(tenant, ACTOR, user, UserDirectory.Action.PASSWORD_RESET, false);
+    var request = UUID.randomUUID();
+    store.record(
+        tenant, ACTOR, user, UserDirectory.Action.UNLOCK, UserDirectory.Outcome.REQUESTED, null);
+    store.record(
+        tenant,
+        ACTOR,
+        user,
+        UserDirectory.Action.PASSWORD_RESET,
+        UserDirectory.Outcome.FAILED,
+        null);
+    store.record(
+        tenant, ACTOR, user, UserDirectory.Action.CREATE, UserDirectory.Outcome.DONE, request);
 
     var rows =
         admin.queryForList(
             "select entity_type, entity_id, created_by, action, after_value::text as after"
                 + " from auth_service.audit_log where tenant_id = ? order by action",
             tenant);
-    assertEquals(2, rows.size());
-    assertEquals("PASSWORD_RESET_FAILED", rows.get(0).get("action"));
-    assertEquals("UNLOCK", rows.get(1).get("action"));
-    assertEquals("{\"outcome\": \"FAILED\"}", rows.get(0).get("after"));
-    assertEquals("{\"outcome\": \"REQUESTED\"}", rows.get(1).get("after"));
+    assertEquals(3, rows.size());
+    assertEquals("CREATE", rows.get(0).get("action"));
+    assertEquals("PASSWORD_RESET_FAILED", rows.get(1).get("action"));
+    assertEquals("UNLOCK", rows.get(2).get("action"));
+    assertEquals(
+        "{\"outcome\": \"DONE\", \"request\": \"" + request + "\"}", rows.get(0).get("after"));
+    assertEquals("{\"outcome\": \"FAILED\"}", rows.get(1).get("after"));
+    assertEquals("{\"outcome\": \"REQUESTED\"}", rows.get(2).get("after"));
     for (var row : rows) {
       assertEquals("USER_ACCOUNT", row.get("entity_type"));
       assertEquals(user, row.get("entity_id"));
@@ -139,7 +152,14 @@ class IdentityConfigurationStoreTest {
     }
     assertThrows(
         NullPointerException.class,
-        () -> store.record(tenant, null, user, UserDirectory.Action.ENABLE, true));
+        () ->
+            store.record(
+                tenant,
+                null,
+                user,
+                UserDirectory.Action.ENABLE,
+                UserDirectory.Outcome.REQUESTED,
+                null));
   }
 
   @Test
