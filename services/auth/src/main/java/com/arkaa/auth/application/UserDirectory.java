@@ -99,6 +99,14 @@ public final class UserDirectory {
     audit.record(tenant, actor, user, action, Outcome.REQUESTED, request);
     try {
       accounts.apply(tenant, user, action);
+    } catch (SessionsNotEnded notEnded) {
+      // The account is disabled; only its open sessions remain. Recorded as such, never as failed.
+      try {
+        audit.record(tenant, actor, user, action, Outcome.INCOMPLETE, request);
+      } catch (RuntimeException auditFailed) {
+        notEnded.addSuppressed(auditFailed);
+      }
+      throw notEnded;
     } catch (RuntimeException failed) {
       try {
         audit.record(tenant, actor, user, action, Outcome.FAILED, request);
@@ -161,11 +169,15 @@ public final class UserDirectory {
     UNLOCK
   }
 
-  /** Outcome of an audited step: asked for, done, or failed. */
+  /**
+   * Outcome of an audited step: asked for, done, failed, or done only in part (an account disabled
+   * whose open sessions could not be ended).
+   */
   public enum Outcome {
     REQUESTED,
     DONE,
-    FAILED
+    FAILED,
+    INCOMPLETE
   }
 
   public record Account(
@@ -324,7 +336,7 @@ public final class UserDirectory {
 
   /**
    * The account was disabled but its open sessions could not be ended; disabling it again ends
-   * them. The action is audited as failed, as it did not complete.
+   * them. The action is audited as incomplete: the account is disabled, its sessions are not ended.
    */
   public static final class SessionsNotEnded extends RuntimeException {
     public SessionsNotEnded() {

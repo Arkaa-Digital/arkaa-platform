@@ -359,7 +359,7 @@ class UserDirectoryControllerTest {
         "IDENTITY-SESSIONS-NOT-ENDED",
         ((ProblemDetail) response.getBody()).getProperties().get("code"));
     assertEquals(
-        List.of("DISABLE " + KAVYA + " REQUESTED", "DISABLE " + KAVYA + " FAILED"), audited);
+        List.of("DISABLE " + KAVYA + " REQUESTED", "DISABLE " + KAVYA + " INCOMPLETE"), audited);
   }
 
   private void failIfUnavailable() {

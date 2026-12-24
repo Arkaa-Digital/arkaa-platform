@@ -342,7 +342,11 @@ public final class IdentityConfigurationStore
           tenant,
           actor,
           user,
-          outcome == UserDirectory.Outcome.FAILED ? action.name() + "_FAILED" : action.name(),
+          switch (outcome) {
+            case FAILED -> action.name() + "_FAILED";
+            case INCOMPLETE -> action.name() + "_INCOMPLETE";
+            default -> action.name();
+          },
           after);
     });
   }

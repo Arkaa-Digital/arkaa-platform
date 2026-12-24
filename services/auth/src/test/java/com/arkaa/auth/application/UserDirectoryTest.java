@@ -177,6 +177,29 @@ class UserDirectoryTest {
   }
 
   @Test
+  void disable_whoseSessionsCannotBeEndedIsRecordedAsIncompleteNotFailed() {
+    var user = accounts.add(TENANT, account("Kavya Nair", "kavya", true, false));
+    var notEnded =
+        new UserDirectory(
+            new DelegatingAccounts(accounts) {
+              @Override
+              public void apply(UUID tenant, UUID id, Action action) {
+                throw new UserDirectory.SessionsNotEnded();
+              }
+            },
+            accounts);
+
+    assertThrows(
+        UserDirectory.SessionsNotEnded.class,
+        () -> notEnded.act(TENANT, ACTOR, user.id(), Action.DISABLE));
+    assertEquals(
+        List.of(
+            "DISABLE " + TENANT + " " + ACTOR + " " + user.id(),
+            "INCOMPLETE DISABLE " + TENANT + " " + ACTOR + " " + user.id()),
+        accounts.audit);
+  }
+
+  @Test
   void create_whenTheDirectoryRefusesRecordsTheRequestAsFailed() {
     accounts.add(TENANT, account("Ravi Shah", "ravi", true, false));
 
@@ -252,6 +275,39 @@ class UserDirectoryTest {
             IllegalStateException.class,
             () -> failing.act(TENANT, ACTOR, user.id(), Action.ENABLE));
     assertEquals(1, thrown.getSuppressed().length);
+  }
+
+  private static class DelegatingAccounts implements UserDirectory.Accounts {
+    private final UserDirectory.Accounts inner;
+
+    DelegatingAccounts(UserDirectory.Accounts inner) {
+      this.inner = inner;
+    }
+
+    @Override
+    public List<Account> all(UUID tenant) {
+      return inner.all(tenant);
+    }
+
+    @Override
+    public Optional<Account> find(UUID tenant, UUID id) {
+      return inner.find(tenant, id);
+    }
+
+    @Override
+    public boolean locked(UUID tenant, UUID id) {
+      return inner.locked(tenant, id);
+    }
+
+    @Override
+    public void apply(UUID tenant, UUID id, Action action) {
+      inner.apply(tenant, id, action);
+    }
+
+    @Override
+    public UUID create(UUID tenant, UserDirectory.NewUser user) {
+      return inner.create(tenant, user);
+    }
   }
 
   private static Account account(String name, String username, boolean enabled, boolean locked) {
