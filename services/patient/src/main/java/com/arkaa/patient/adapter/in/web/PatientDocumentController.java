@@ -2,6 +2,7 @@ package com.arkaa.patient.adapter.in.web;
 
 import com.arkaa.patient.adapter.out.document.DocumentServiceClient.TemplateMissing;
 import com.arkaa.patient.application.RegistrationDocuments;
+import com.arkaa.patient.application.RegistrationDocuments.AlreadyIssued;
 import com.arkaa.patient.application.RegistrationDocuments.DocumentServiceUnavailable;
 import com.arkaa.patient.application.RegistrationDocuments.Issued;
 import com.arkaa.patient.application.RegistrationDocuments.PatientNotActive;
@@ -13,6 +14,7 @@ import com.arkaa.platform.security.RequiresPermission;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -108,6 +110,19 @@ public class PatientDocumentController {
   @ExceptionHandler(PatientNotActive.class)
   ProblemDetail notActive() {
     return problem(HttpStatus.CONFLICT, "PATIENT_NOT_ACTIVE", "Only an active patient is printed");
+  }
+
+  @ExceptionHandler(AlreadyIssued.class)
+  ProblemDetail alreadyIssued(AlreadyIssued replay) {
+    var problem = problem(HttpStatus.CONFLICT, "DOCUMENT_ALREADY_ISSUED", null);
+    problem.setProperty("documentId", replay.documentId());
+    problem.setProperty("reprintNo", replay.reprintNo());
+    return problem;
+  }
+
+  @ExceptionHandler(DuplicateKeyException.class)
+  ProblemDetail concurrentReplay() {
+    return problem(HttpStatus.CONFLICT, "DOCUMENT_ALREADY_ISSUED", null);
   }
 
   @ExceptionHandler(RefusedException.class)

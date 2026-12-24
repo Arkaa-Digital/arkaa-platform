@@ -86,6 +86,11 @@ class PrintedDocumentStoreTest {
     return id;
   }
 
+  /** The same caller with a new Idempotency-Key. */
+  private static Context fresh(Context c) {
+    return new Context(c.tenant(), c.facility(), c.actor(), UUID.randomUUID());
+  }
+
   private static Context context(UUID tenant) {
     return new Context(tenant, FACILITY, ACTOR, UUID.randomUUID());
   }
@@ -161,7 +166,7 @@ class PrintedDocumentStoreTest {
             store.lock(c, id, "PATIENT_CARD");
             var last = store.lastReprint(c, id, "PATIENT_CARD");
             var next = last.isEmpty() ? new Issue(0, null, null) : new Issue(1, Reason.LOST, null);
-            store.record(c, id, "PATIENT_CARD", UUID.randomUUID(), next);
+            store.record(fresh(c), id, "PATIENT_CARD", UUID.randomUUID(), next);
             return next.reprintNo();
           });
         };
@@ -186,9 +191,10 @@ class PrintedDocumentStoreTest {
   void printedDocumentsAreListedNewestFirstForTheTenantOnly() {
     var id = patient();
     var c = context(TENANT);
-    store.record(c, id, "PATIENT_CARD", UUID.randomUUID(), new Issue(0, null, null));
-    store.record(c, id, "PATIENT_REG_SLIP", UUID.randomUUID(), new Issue(0, null, null));
-    store.record(c, id, "PATIENT_CARD", UUID.randomUUID(), new Issue(1, Reason.DAMAGED, null));
+    store.record(fresh(c), id, "PATIENT_CARD", UUID.randomUUID(), new Issue(0, null, null));
+    store.record(fresh(c), id, "PATIENT_REG_SLIP", UUID.randomUUID(), new Issue(0, null, null));
+    store.record(
+        fresh(c), id, "PATIENT_CARD", UUID.randomUUID(), new Issue(1, Reason.DAMAGED, null));
     var all = store.printed(c, id, null, 10);
     assertEquals(
         List.of("PATIENT_CARD#1", "PATIENT_REG_SLIP#0", "PATIENT_CARD#0"),
@@ -210,12 +216,28 @@ class PrintedDocumentStoreTest {
   }
 
   @Test
+  void anIssueIsFoundAgainOnlyByItsActorAndIdempotencyKey() {
+    var id = patient();
+    var c = context(TENANT);
+    var document = UUID.randomUUID();
+    assertTrue(store.issuedWith(c).isEmpty());
+    store.record(c, id, "PATIENT_CARD", document, new Issue(0, null, null));
+    assertEquals(document, store.issuedWith(c).orElseThrow().documentId());
+    var other = new Context(TENANT, FACILITY, UUID.randomUUID(), c.key());
+    assertTrue(store.issuedWith(other).isEmpty());
+    assertTrue(store.issuedWith(context(TENANT)).isEmpty());
+    assertThrows(
+        DataIntegrityViolationException.class,
+        () -> store.record(c, id, "PATIENT_REG_SLIP", UUID.randomUUID(), new Issue(0, null, null)));
+  }
+
+  @Test
   void reprintsAreNumberedAndAudited() {
     var id = patient();
     var c = context(TENANT);
     assertEquals(OptionalInt.empty(), store.lastReprint(c, id, "PATIENT_CARD"));
-    store.record(c, id, "PATIENT_CARD", UUID.randomUUID(), new Issue(0, null, null));
-    store.record(c, id, "PATIENT_CARD", UUID.randomUUID(), new Issue(1, Reason.LOST, null));
+    store.record(fresh(c), id, "PATIENT_CARD", UUID.randomUUID(), new Issue(0, null, null));
+    store.record(fresh(c), id, "PATIENT_CARD", UUID.randomUUID(), new Issue(1, Reason.LOST, null));
     store.audit(c, id, "PATIENT_CARD", new Issue(1, Reason.LOST, null));
     assertEquals(OptionalInt.of(1), store.lastReprint(c, id, "PATIENT_CARD"));
     assertEquals(OptionalInt.empty(), store.lastReprint(c, id, "PATIENT_REG_SLIP"));
@@ -255,12 +277,16 @@ class PrintedDocumentStoreTest {
   void theDatabaseRefusesAReprintWithoutReasonOrTwice() {
     var id = patient();
     var c = context(TENANT);
-    store.record(c, id, "PATIENT_CARD", UUID.randomUUID(), new Issue(0, null, null));
+    store.record(fresh(c), id, "PATIENT_CARD", UUID.randomUUID(), new Issue(0, null, null));
     assertThrows(
         DataIntegrityViolationException.class,
-        () -> store.record(c, id, "PATIENT_CARD", UUID.randomUUID(), new Issue(1, null, null)));
+        () ->
+            store.record(
+                fresh(c), id, "PATIENT_CARD", UUID.randomUUID(), new Issue(1, null, null)));
     assertThrows(
         DataIntegrityViolationException.class,
-        () -> store.record(c, id, "PATIENT_CARD", UUID.randomUUID(), new Issue(0, null, null)));
+        () ->
+            store.record(
+                fresh(c), id, "PATIENT_CARD", UUID.randomUUID(), new Issue(0, null, null)));
   }
 }

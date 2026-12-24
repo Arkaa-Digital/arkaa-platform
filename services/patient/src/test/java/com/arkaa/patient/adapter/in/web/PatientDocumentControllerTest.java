@@ -3,6 +3,7 @@ package com.arkaa.patient.adapter.in.web;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.arkaa.patient.application.RegistrationDocuments.AlreadyIssued;
 import com.arkaa.patient.application.RegistrationDocuments.Printed;
 import com.arkaa.patient.domain.PrintedDocumentPolicy.Refusal;
 import com.arkaa.patient.domain.PrintedDocumentPolicy.RefusedException;
@@ -31,6 +32,16 @@ class PatientDocumentControllerTest {
         "REPRINT_REASON_REQUIRED");
     assertProblem(controller.templateMissing(), 422, "DOCUMENT_TEMPLATE_MISSING");
     assertProblem(controller.rejected(), 400, "PAT-REQUEST-REJECTED");
+    assertProblem(controller.concurrentReplay(), 409, "DOCUMENT_ALREADY_ISSUED");
+  }
+
+  @Test
+  void aRepeatedRequestNamesTheDocumentAlreadyIssued() {
+    var document = UUID.randomUUID();
+    var problem = controller.alreadyIssued(new AlreadyIssued(document, 1));
+    assertProblem(problem, 409, "DOCUMENT_ALREADY_ISSUED");
+    assertEquals(document, problem.getProperties().get("documentId"));
+    assertEquals(1, problem.getProperties().get("reprintNo"));
   }
 
   @Test

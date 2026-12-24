@@ -17,6 +17,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
@@ -59,6 +60,9 @@ public final class RegistrationDocuments {
     /** Printed documents of a visible patient, newest first, older than {@code before}. */
     List<Printed> printed(Context c, UUID patient, UUID before, int limit);
 
+    /** The document this actor already issued with the request's Idempotency-Key, if any. */
+    Optional<Printed> issuedWith(Context c);
+
     /** Durable audit entry for a read of the printed documents. */
     void auditRead(Context c, UUID patient);
   }
@@ -100,6 +104,29 @@ public final class RegistrationDocuments {
   public static final class PatientNotActive extends RuntimeException {
     public PatientNotActive() {
       super("PATIENT_NOT_ACTIVE");
+    }
+  }
+
+  /**
+   * Answered as 409 DOCUMENT_ALREADY_ISSUED: the Idempotency-Key was already used by this user;
+   * nothing is printed, recorded or announced again.
+   */
+  public static final class AlreadyIssued extends RuntimeException {
+    private final UUID documentId;
+    private final int reprintNo;
+
+    public AlreadyIssued(UUID documentId, int reprintNo) {
+      super("DOCUMENT_ALREADY_ISSUED");
+      this.documentId = documentId;
+      this.reprintNo = reprintNo;
+    }
+
+    public UUID documentId() {
+      return documentId;
+    }
+
+    public int reprintNo() {
+      return reprintNo;
     }
   }
 
@@ -153,14 +180,19 @@ public final class RegistrationDocuments {
     if (!TYPES.contains(type)) {
       throw new IllegalArgumentException("Unknown document type");
     }
-    if (patient == null || !store.visible(c, patient)) {
-      throw new PatientNotFound();
-    }
-    if (!store.active(c, patient)) {
-      throw new PatientNotActive();
-    }
+    // Visibility is read inside the transaction: the tenant is set only when one begins.
     return transactions.execute(status -> {
+      if (patient == null || !store.visible(c, patient)) {
+        throw new PatientNotFound();
+      }
+      if (!store.active(c, patient)) {
+        throw new PatientNotActive();
+      }
       store.lock(c, patient, type);
+      var replay = store.issuedWith(c);
+      if (replay.isPresent()) {
+        throw new AlreadyIssued(replay.get().documentId(), replay.get().reprintNo());
+      }
       var issue =
           PrintedDocumentPolicy.next(store.lastReprint(c, patient, type), reason, reasonText);
       var rendered = renderer.render(c, patient, type, issue.reprintNo());
@@ -175,14 +207,16 @@ public final class RegistrationDocuments {
   public Page printed(RequestDataScope user, UUID key, UUID patient, String cursor) {
     var c = context(user, key, "PAT.PATIENT.READ");
     UUID before = decode(cursor);
-    if (patient == null || !store.visible(c, patient)) {
-      throw new PatientNotFound();
-    }
-    var rows = store.printed(c, patient, before, PAGE + 1);
-    var items = List.copyOf(rows.subList(0, Math.min(PAGE, rows.size())));
-    store.auditRead(c, patient);
-    String next = rows.size() > PAGE ? encode(items.getLast().id()) : null;
-    return new Page(items, next);
+    return transactions.execute(status -> {
+      if (patient == null || !store.visible(c, patient)) {
+        throw new PatientNotFound();
+      }
+      var rows = store.printed(c, patient, before, PAGE + 1);
+      var items = List.copyOf(rows.subList(0, Math.min(PAGE, rows.size())));
+      store.auditRead(c, patient);
+      String next = rows.size() > PAGE ? encode(items.getLast().id()) : null;
+      return new Page(items, next);
+    });
   }
 
   private EventEnvelope issued(Context c, UUID patient, String type, int reprintNo) {

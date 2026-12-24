@@ -70,11 +70,10 @@ public class DocumentConfiguration {
   }
 
   /**
-   * Public, unauthenticated answer: genuine or not, the document type, the hospital and the issue
-   * date only. The document number is never shown, as it may identify a patient (PAT-101 Q4).
+   * Public, unauthenticated answer: genuine or not, the hospital and the issue date only
+   * (AC-PAT1-02). The document number and type are never shown (PAT-101 Q4).
    */
-  public record PublicVerification(
-      String status, String documentType, String hospital, OffsetDateTime issuedAt) {}
+  public record PublicVerification(String status, String hospital, OffsetDateTime issuedAt) {}
 
   @RestController
   public record VerificationEndpoint(DocumentStore store) {
@@ -84,8 +83,7 @@ public class DocumentConfiguration {
       return ResponseEntity.ofNullable(
           found == null
               ? null
-              : new PublicVerification(
-                  found.status(), found.documentType(), found.hospital(), found.issuedAt()));
+              : new PublicVerification(found.status(), found.hospital(), found.issuedAt()));
     }
   }
 }

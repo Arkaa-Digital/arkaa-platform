@@ -204,10 +204,16 @@ paths:
               schema: {$ref: '#/components/schemas/PatientDocumentIssued'}
         '403':
           description: PAT.CARD.PRINT is required
+        '400':
+          description: PAT-REQUEST-REJECTED, an unknown document type or a malformed request
         '404':
           description: PATIENT_NOT_FOUND, also for a patient of another tenant or a hidden record
+        '409':
+          description: >-
+            PATIENT_NOT_ACTIVE, or DOCUMENT_ALREADY_ISSUED when this user already used the
+            Idempotency-Key; the problem carries documentId and reprintNo and nothing is printed again
         '422':
-          description: REPRINT_REASON_REQUIRED or DOCUMENT_TEMPLATE_MISSING
+          description: REPRINT_REASON_REQUIRED, REASON_TEXT_TOO_LONG or DOCUMENT_TEMPLATE_MISSING
         '503':
           description: DOCUMENT_SERVICE_UNAVAILABLE; the patient stays registered, print later from details
     get:
@@ -227,6 +233,8 @@ paths:
                 properties:
                   items: {type: array, maxItems: 50, items: {$ref: '#/components/schemas/PatientDocument'}}
                   nextCursor: {type: [string, 'null']}
+        '400':
+          description: PAT-REQUEST-REJECTED, a cursor that was not issued by this endpoint
         '403':
           description: PAT.PATIENT.READ is required
         '404':

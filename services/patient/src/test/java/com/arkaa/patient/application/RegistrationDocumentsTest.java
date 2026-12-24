@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.arkaa.kernel.domain.FacilityContext;
 import com.arkaa.kernel.domain.TenantContext;
 import com.arkaa.patient.application.Directory.Context;
+import com.arkaa.patient.application.RegistrationDocuments.AlreadyIssued;
 import com.arkaa.patient.application.RegistrationDocuments.DocumentServiceUnavailable;
 import com.arkaa.patient.application.RegistrationDocuments.PatientNotActive;
 import com.arkaa.patient.application.RegistrationDocuments.PatientNotFound;
@@ -26,11 +27,13 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
 
 class RegistrationDocumentsTest
     implements RegistrationDocuments.Store, RegistrationDocuments.Renderer, EventPublisher {
@@ -42,12 +45,34 @@ class RegistrationDocumentsTest
       new RegistrationDocuments(
           this,
           this,
-          TransactionOperations.withoutTransaction(),
+          this::inTransaction,
           this,
           Clock.fixed(NOW, ZoneOffset.UTC));
   private final List<EventEnvelope> published = new ArrayList<>();
   private final List<Printed> issued = new ArrayList<>();
   private final List<String> reads = new ArrayList<>();
+  private boolean open;
+  private Printed replay;
+
+  private <T> T inTransaction(TransactionCallback<T> work) {
+    open = true;
+    try {
+      return work.doInTransaction(new SimpleTransactionStatus());
+    } finally {
+      open = false;
+    }
+  }
+
+  /** The tenant is set only inside a transaction, so every read must run in one. */
+  private void requireTransaction() {
+    if (!open) throw new AssertionError("read outside the tenant transaction");
+  }
+
+  @Override
+  public Optional<Printed> issuedWith(Context c) {
+    requireTransaction();
+    return Optional.ofNullable(replay);
+  }
   private final List<String> recorded = new ArrayList<>();
   private final List<String> audited = new ArrayList<>();
   private OptionalInt last = OptionalInt.empty();
@@ -67,11 +92,13 @@ class RegistrationDocumentsTest
 
   @Override
   public boolean visible(Context c, UUID id) {
+    requireTransaction();
     return visible && c.tenant().equals(tenant) && id.equals(patient);
   }
 
   @Override
   public boolean active(Context c, UUID id) {
+    requireTransaction();
     return active;
   }
 
@@ -98,6 +125,7 @@ class RegistrationDocumentsTest
 
   @Override
   public List<Printed> printed(Context c, UUID id, UUID before, int limit) {
+    requireTransaction();
     reads.add("page:" + before + ":" + limit);
     return issued.stream()
         .filter(p -> before == null || p.id().compareTo(before) < 0)
@@ -107,6 +135,7 @@ class RegistrationDocumentsTest
 
   @Override
   public void auditRead(Context c, UUID id) {
+    requireTransaction();
     reads.add("audit:" + c.actor());
   }
 
@@ -258,5 +287,20 @@ class RegistrationDocumentsTest
         IllegalArgumentException.class,
         () -> service.printed(reader, key, patient, "not-a-cursor"));
     assertTrue(reads.isEmpty());
+  }
+
+  @Test
+  void aRepeatedIdempotencyKeyPrintsRecordsAndAnnouncesNothingAgain() {
+    replay = printedRow(2);
+    var refused =
+        assertThrows(
+            AlreadyIssued.class,
+            () -> service.issue(printer(), key, patient, CARD, Reason.LOST, null));
+    assertEquals(replay.documentId(), refused.documentId());
+    assertEquals(2, refused.reprintNo());
+    assertEquals(List.of("lock:PATIENT_CARD"), calls);
+    assertTrue(recorded.isEmpty());
+    assertTrue(audited.isEmpty());
+    assertTrue(published.isEmpty());
   }
 }

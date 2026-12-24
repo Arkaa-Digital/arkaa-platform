@@ -52,6 +52,7 @@ class DocumentVerificationTest {
     mvc.perform(get(PATH + code))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.documentNumber").doesNotExist())
+        .andExpect(jsonPath("$.documentType").doesNotExist())
         .andExpect(jsonPath("$.hospital").value("Demo Hospital"))
         .andExpect(jsonPath("$.fileId").doesNotExist())
         .andExpect(jsonPath("$.patientId").doesNotExist());

@@ -71,10 +71,9 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [status, documentType, hospital, issuedAt]
+                required: [status, hospital, issuedAt]
                 properties:
                   status: { type: string, enum: [Valid, Superseded] }
-                  documentType: { type: string }
                   hospital: { type: string }
                   issuedAt: { type: string, format: date-time }
         '404':

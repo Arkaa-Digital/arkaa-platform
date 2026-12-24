@@ -6,6 +6,8 @@ import com.arkaa.patient.application.RegistrationDocuments;
 import com.arkaa.patient.application.RegistrationDocuments.Printed;
 import com.arkaa.patient.domain.PrintedDocumentPolicy.Issue;
 import com.arkaa.patient.domain.RegistrationDocumentFields.Patient;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -113,8 +115,10 @@ public final class PrintedDocumentStore implements RegistrationDocuments.Store {
     jdbc.sql(
             """
             INSERT INTO patient_service.patient_printed_document(id,tenant_id,facility_id,patient_id,
-              document_type,document_id,reprint_no,reason_code,reason_text,created_by,updated_by)
-            VALUES(:id,:tenant,:facility,:patient,:type,:document,:reprint,:reason,:text,:actor,:actor)
+              document_type,document_id,reprint_no,reason_code,reason_text,request_id,created_by,
+              updated_by)
+            VALUES(:id,:tenant,:facility,:patient,:type,:document,:reprint,:reason,:text,:key,:actor,
+              :actor)
             """)
         .param("id", ids.generate())
         .param("tenant", c.tenant())
@@ -125,6 +129,7 @@ public final class PrintedDocumentStore implements RegistrationDocuments.Store {
         .param("reprint", issue.reprintNo())
         .param("reason", issue.reason() == null ? null : issue.reason().name())
         .param("text", issue.reasonText())
+        .param("key", c.key())
         .param("actor", c.actor())
         .update();
   }
@@ -162,16 +167,23 @@ public final class PrintedDocumentStore implements RegistrationDocuments.Store {
         .param("patient", patient)
         .param("before", before)
         .param("limit", limit)
-        .query((r, n) ->
-            new Printed(
-                r.getObject("id", UUID.class),
-                r.getObject("document_id", UUID.class),
-                r.getString("document_type"),
-                r.getInt("reprint_no"),
-                r.getString("reason_code"),
-                r.getObject("created_at", OffsetDateTime.class).toInstant(),
-                r.getObject("created_by", UUID.class)))
+        .query(PrintedDocumentStore::printedRow)
         .list();
+  }
+
+  @Override
+  public Optional<Printed> issuedWith(Context c) {
+    return jdbc.sql(
+            """
+            SELECT id,document_id,document_type,reprint_no,reason_code,created_at,created_by
+            FROM patient_service.patient_printed_document
+            WHERE tenant_id=:tenant AND created_by=:actor AND request_id=:key
+            """)
+        .param("tenant", c.tenant())
+        .param("actor", c.actor())
+        .param("key", c.key())
+        .query(PrintedDocumentStore::printedRow)
+        .optional();
   }
 
   @Override
@@ -190,5 +202,16 @@ public final class PrintedDocumentStore implements RegistrationDocuments.Store {
         .param("patients", "{" + patient + "}")
         .param("actor", c.actor())
         .update();
+  }
+
+  private static Printed printedRow(ResultSet r, int n) throws SQLException {
+    return new Printed(
+        r.getObject("id", UUID.class),
+        r.getObject("document_id", UUID.class),
+        r.getString("document_type"),
+        r.getInt("reprint_no"),
+        r.getString("reason_code"),
+        r.getObject("created_at", OffsetDateTime.class).toInstant(),
+        r.getObject("created_by", UUID.class));
   }
 }
