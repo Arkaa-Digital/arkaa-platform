@@ -14,6 +14,13 @@ channels:
     messages:
       encounterStarted: {$ref: '#/components/messages/EncounterStarted'}
       encounterFinished: {$ref: '#/components/messages/EncounterFinished'}
+  patientEvents:
+    address: patient.events
+    messages:
+      patientRegistered: {$ref: '#/components/messages/PatientRegistered'}
+      patientDeactivated: {$ref: '#/components/messages/PatientDeactivated'}
+      patientDeceased: {$ref: '#/components/messages/PatientDeceased'}
+      patientMerged: {$ref: '#/components/messages/PatientMerged'}
   orderEvents:
     address: order.events
     messages:
@@ -27,6 +34,14 @@ operations:
   publishPatientEvent:
     action: send
     channel: {$ref: '#/channels/patientEvents'}
+  receivePatientEvent:
+    action: receive
+    summary: The encounter service keeps patient_reference (inbox keyed by event id).
+    channel: {$ref: '#/channels/patientEvents'}
+  receiveEncounterEvent:
+    action: receive
+    summary: The order service keeps encounter_reference (inbox keyed by event id).
+    channel: {$ref: '#/channels/encounterEvents'}
   publishOrderEvent:
     action: send
     channel: {$ref: '#/channels/orderEvents'}
@@ -59,6 +74,38 @@ components:
           - $ref: '#/components/messages/PlatformEvent/payload'
           - properties:
               type: {const: organisation.facility.deactivated.v1}
+    PatientRegistered:
+      name: pat.patient.registered.v1
+      summary: A patient was registered; subject and data.patientId are the patient id. Identifiers only.
+      payload:
+        allOf:
+          - $ref: '#/components/messages/PlatformEvent/payload'
+          - properties:
+              type: {const: pat.patient.registered.v1}
+    PatientDeactivated:
+      name: pat.patient.deactivated.v1
+      summary: A patient record was deactivated; same data as pat.patient.registered.v1.
+      payload:
+        allOf:
+          - $ref: '#/components/messages/PlatformEvent/payload'
+          - properties:
+              type: {const: pat.patient.deactivated.v1}
+    PatientDeceased:
+      name: pat.patient.deceased.v1
+      summary: A patient was recorded as deceased; same data as pat.patient.registered.v1.
+      payload:
+        allOf:
+          - $ref: '#/components/messages/PlatformEvent/payload'
+          - properties:
+              type: {const: pat.patient.deceased.v1}
+    PatientMerged:
+      name: pat.patient.merged.v1
+      summary: A duplicate record was merged; data.patientId is the merged record, data.survivorId the kept one.
+      payload:
+        allOf:
+          - $ref: '#/components/messages/PlatformEvent/payload'
+          - properties:
+              type: {const: pat.patient.merged.v1}
     EncounterStarted:
       name: enc.encounter.started.v1
       summary: An encounter started; data carries encounterId, patientId, encounterType and status.
