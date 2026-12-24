@@ -41,7 +41,13 @@ public final class IdentityProviders {
     }
     var provider = new Provider(UUID.randomUUID(), withSecretSet(configuration), false, false);
     store.save(tenant, actor, "PROVIDER_CREATED", provider);
-    vault.keep(tenant, actor, provider.id(), secret);
+    try {
+      vault.keep(tenant, actor, provider.id(), secret);
+    } catch (RuntimeException failed) {
+      // A provider is never left without its secret: the stored row is removed again (audited).
+      store.discard(tenant, actor, provider.id());
+      throw failed;
+    }
     return provider;
   }
 

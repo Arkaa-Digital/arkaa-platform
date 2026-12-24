@@ -141,8 +141,10 @@ public final class PublicDiscovery implements Predicate<String> {
           && Arrays.equals(raw, 4, 12, new byte[8], 0, 8)) {
         return embeddedPublic(raw, 12);
       }
+      // Global unicast only; 2001:db8::/32 is documentation and Teredo (2001::/32) hides an IPv4.
       return (first & 0xe0) == 0x20
-          && !(first == 0x20 && second == 0x01 && raw[2] == 0x0d && raw[3] == (byte) 0xb8);
+          && !(first == 0x20 && second == 0x01 && raw[2] == 0x0d && raw[3] == (byte) 0xb8)
+          && !(first == 0x20 && second == 0x01 && raw[2] == 0 && raw[3] == 0);
     }
     return false;
   }

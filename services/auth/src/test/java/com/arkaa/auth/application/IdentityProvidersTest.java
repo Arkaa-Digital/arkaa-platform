@@ -29,6 +29,8 @@ class IdentityProvidersTest {
   private final List<String> audit = new ArrayList<>();
   private SignInOptions.Settings signIn = SignInOptions.Settings.defaults();
   private boolean discoveryWorks = true;
+  private boolean vaultFails;
+  private boolean storeFails;
 
   private final IdentityProviders providers =
       new IdentityProviders(
@@ -36,6 +38,9 @@ class IdentityProvidersTest {
           new IdentityProviders.SecretVault() {
             @Override
             public void keep(UUID tenant, UUID actor, UUID provider, ClientSecret secret) {
+              if (vaultFails) {
+                throw new IllegalStateException("vault unavailable");
+              }
               vault.put(tenant + "/" + provider, secret.reveal());
             }
 
@@ -59,6 +64,29 @@ class IdentityProvidersTest {
     assertEquals(1, audit.size());
     assertTrue(audit.getFirst().startsWith("PROVIDER_CREATED|" + TENANT + "|" + ACTOR));
     assertTrue(audit.stream().noneMatch(line -> line.contains(SECRET)));
+  }
+
+  @Test
+  void create_removesTheProviderAgainWhenTheSecretCannotBeKept() {
+    vaultFails = true;
+
+    assertThrows(
+        IllegalStateException.class,
+        () -> providers.create(TENANT, ACTOR, config(), ClientSecret.of(SECRET)));
+    assertTrue(rows.isEmpty());
+    assertEquals(2, audit.size());
+    assertTrue(audit.get(1).startsWith("PROVIDER_DELETED|" + TENANT + "|" + ACTOR));
+  }
+
+  @Test
+  void create_keepsNoSecretWhenTheProviderCannotBeStored() {
+    storeFails = true;
+
+    assertThrows(
+        IllegalStateException.class,
+        () -> providers.create(TENANT, ACTOR, config(), ClientSecret.of(SECRET)));
+    assertTrue(rows.isEmpty());
+    assertTrue(vault.isEmpty());
   }
 
   @Test
@@ -242,6 +270,9 @@ class IdentityProvidersTest {
 
     @Override
     public void save(UUID tenant, UUID actor, String action, Provider provider) {
+      if (storeFails) {
+        throw new IllegalStateException("store unavailable");
+      }
       var before = rows.put(tenant + "/" + provider.id(), provider);
       audit.add(action + "|" + tenant + "|" + actor + "|" + before + "|" + provider);
     }

@@ -69,7 +69,8 @@ class PublicDiscoveryTest {
             "::10.0.0.1",
             "64:ff9b::10.0.0.1",
             "2002:a00:1::",
-            "2001:db8::1")) {
+            "2001:db8::1",
+            "2001:0:4136:e378:8000:63bf:3fff:fdd2")) {
       assertFalse(discovery(internal, "{\"issuer\":\"x\"}").test("https://idp.example.com"));
     }
     assertTrue(fetched.isEmpty());
