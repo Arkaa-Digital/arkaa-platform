@@ -18,11 +18,10 @@ import org.springframework.web.client.RestClientResponseException;
 
 /**
  * PAT-101: asks the document service (POST /api/document/v1/documents) to render a registration
- * document. Calls carry a service credential for the caller's tenant and facility, never the
- * user's token. The read timeout stays below the patient database statement and
- * idle-in-transaction timeouts, as the call runs inside the transaction holding the reprint lock.
- * Any failure to obtain a rendered document answers DOCUMENT_SERVICE_UNAVAILABLE, so nothing is
- * recorded.
+ * document. Calls carry a service credential for the caller's tenant and facility, never the user's
+ * token. The read timeout stays below the patient database statement and idle-in-transaction
+ * timeouts, as the call runs inside the transaction holding the reprint lock. Any failure to obtain
+ * a rendered document answers DOCUMENT_SERVICE_UNAVAILABLE, so nothing is recorded.
  */
 public final class DocumentServiceClient {
   static final String PATH = "/api/document/v1/documents";
