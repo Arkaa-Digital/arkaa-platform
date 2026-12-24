@@ -52,6 +52,10 @@
       <version>${project.version}</version><scope>test</scope>
     </dependency>
     <dependency>
+      <groupId>com.arkaa</groupId><artifactId>order</artifactId>
+      <version>${project.version}</version><scope>test</scope>
+    </dependency>
+    <dependency>
       <groupId>com.arkaa</groupId><artifactId>encounter</artifactId>
       <version>${project.version}</version><scope>test</scope>
     </dependency>
