@@ -12,8 +12,8 @@ import org.springframework.security.access.AccessDeniedException;
 /**
  * PAT-101: service-to-service document generation (POST /api/document/v1/documents). The caller
  * needs DOC.DOCUMENT.GENERATE at facility or tenant scope; the document is rendered from the active
- * template of the caller's selected facility only, never of a facility named in the request.
- * Fields are printed as given, so callers send masked identifiers only.
+ * template of the caller's selected facility only, never of a facility named in the request. Fields
+ * are printed as given, so callers send masked identifiers only.
  */
 public class DocumentGeneration {
   public static final String PERMISSION = "DOC.DOCUMENT.GENERATE";
@@ -77,10 +77,11 @@ public class DocumentGeneration {
     require(text(r.documentNumber(), 80), "documentNumber");
     require(text(r.hospital(), 200), "hospital");
     require(r.fields() != null && r.fields().size() <= 50, "fields");
-    r.fields().forEach((name, value) -> {
-      require(name != null && FIELD.matcher(name).matches(), "fields");
-      require(value != null && value.length() <= 500, "fields");
-    });
+    r.fields()
+        .forEach((name, value) -> {
+          require(name != null && FIELD.matcher(name).matches(), "fields");
+          require(value != null && value.length() <= 500, "fields");
+        });
   }
 
   private static boolean text(String value, int max) {

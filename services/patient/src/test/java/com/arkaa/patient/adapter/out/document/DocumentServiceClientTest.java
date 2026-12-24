@@ -1,9 +1,10 @@
 package com.arkaa.patient.adapter.out.document;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
@@ -58,8 +59,8 @@ class DocumentServiceClientTest {
         .andExpect(header("Idempotency-Key", key.toString()))
         .andExpect(header("X-Tenant-Id", tenant.toString()))
         .andExpect(header("X-Facility-Id", facility.toString()))
-        .andExpect(jsonPath("$.templateCode").value("PATIENT_CARD"))
-        .andExpect(jsonPath("$.fields.aadhaar").value("XXXX XXXX 1234"))
+        .andExpect(content().string(containsString("\"templateCode\":\"PATIENT_CARD\"")))
+        .andExpect(content().string(containsString("\"aadhaar\":\"XXXX XXXX 1234\"")))
         .andRespond(
             withSuccess(
                 "{\"documentId\":\"" + document + "\",\"downloadUrl\":\"https://files.test/d\"}",
