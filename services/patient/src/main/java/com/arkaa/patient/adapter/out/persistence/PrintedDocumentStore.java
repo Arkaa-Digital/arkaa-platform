@@ -66,17 +66,16 @@ public final class PrintedDocumentStore implements RegistrationDocuments.Store {
         .param("tenant", c.tenant())
         .param("facility", c.facility())
         .param("patient", patient)
-        .query(
-            (r, n) ->
-                new Patient(
-                    r.getString("uhid"),
-                    r.getString("full_name"),
-                    r.getObject("years", Integer.class),
-                    r.getBoolean("age_estimated"),
-                    r.getString("gender"),
-                    r.getString("masked_mobile"),
-                    r.getString("aadhaar_masked"),
-                    r.getString("abha_masked")))
+        .query((r, n) ->
+            new Patient(
+                r.getString("uhid"),
+                r.getString("full_name"),
+                r.getObject("years", Integer.class),
+                r.getBoolean("age_estimated"),
+                r.getString("gender"),
+                r.getString("masked_mobile"),
+                r.getString("aadhaar_masked"),
+                r.getString("abha_masked")))
         .optional();
   }
 

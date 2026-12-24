@@ -141,11 +141,10 @@ class PrintedDocumentStoreTest {
   void theIssueLockIsHeldUntilTheTransactionEnds() {
     var id = patient();
     var c = context(TENANT);
-    transactions.executeWithoutResult(
-        status -> {
-          store.lock(c, id, "PATIENT_CARD");
-          assertEquals(1, advisoryLocks());
-        });
+    transactions.executeWithoutResult(status -> {
+      store.lock(c, id, "PATIENT_CARD");
+      assertEquals(1, advisoryLocks());
+    });
     assertEquals(0, advisoryLocks());
   }
 
