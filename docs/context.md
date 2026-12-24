@@ -146,6 +146,25 @@ An unverified assignment returns HTTP 422 with problem code PRC-ASSIGNMENT-UNVER
 The response omits identifiers and does not disclose which evidence exists.
 Assignments are historical records and do not authorize clinical operations.
 
+CORE-019 serves search, duplicates, export and imports under `/api/v1/patients`.
+Migrate `patient_service` and reapply runtime grants. Supply `arkaa.patient.key-version`,
+`encryption-key` and `search-key` under the same prefix with distinct 32-byte
+base64 keys. All operations use the signed tenant and selected facility.
+Search and duplicate checks require `PAT.PATIENT.READ`. CSV export also requires
+`PAT.PATIENT.EXPORT`. Use a facility or tenant grant and an Idempotency-Key per
+request. Follow nextCursor or X-Next-Cursor for subsequent pages. The append-only
+patient_access table records the actor, operation and subject keys before release.
+
+Only a trusted administrator can classify a record STANDARD. Unknown, restricted,
+VIP and medico-legal records stay hidden, including active protective flags.
+No patient access exception is enabled. The import endpoint accepts a normalized
+adult row from `arkaa.patient.pipeline-actor` with `PAT.PATIENT.IMPORT` and a
+matching unexpired patient_import_allocation. The trusted number allocator
+provisions that reservation for the facility, pipeline actor and request key.
+Imports remain unclassified and initiate neither billing nor a visit.
+File parsing belongs to the import pipeline. Manual registration is required
+for ambiguous matches and minors.
+
 Next: see issues labelled `status:ready`.
 
 CORE-034 exposes `GET /api/v1/me` in the compact runtime. Set

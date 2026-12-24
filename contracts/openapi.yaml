@@ -3,6 +3,120 @@ info:
   title: Arkaa resource server security
   version: 1.0.0
 paths:
+  /api/v1/patients/search:
+    post:
+      summary: Facility patient search
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PatientFilter'}
+      responses:
+        '200':
+          description: Visible demographic rows and next cursor
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/PatientSummary'}}
+                  nextCursor: {type: [string, 'null']}
+        '400':
+          description: Invalid request
+        '403':
+          description: Permission or trusted source missing
+        '409':
+          description: Conflicting registration
+  /api/v1/patients/duplicates:
+    post:
+      summary: Facility patient duplicates
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DuplicateQuery'}
+      responses:
+        '200':
+          description: Visible candidates with scores
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    patient: {$ref: '#/components/schemas/PatientSummary'}
+                    match:
+                      type: object
+                      properties:
+                        score: {type: integer}
+                        result: {enum: [ALLOW, REVIEW, BLOCK]}
+        '400':
+          description: Invalid request
+        '403':
+          description: Permission or trusted source missing
+        '409':
+          description: Conflicting registration
+  /api/v1/patients/export:
+    post:
+      summary: Facility patient export
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PatientFilter'}
+      responses:
+        '200':
+          description: CSV page without identity numbers. Next cursor in X-Next-Cursor.
+          headers:
+            X-Next-Cursor:
+              schema: {type: string}
+          content:
+            text/csv:
+              schema: {type: string}
+        '400':
+          description: Invalid request
+        '403':
+          description: Permission or trusted source missing
+        '409':
+          description: Conflicting registration
+  /api/v1/patients/imports:
+    post:
+      summary: Facility patient imports
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PatientImport'}
+      responses:
+        '200':
+          description: Normalized pipeline row committed
+        '400':
+          description: Invalid request
+        '403':
+          description: Permission or trusted source missing
+        '409':
+          description: Conflicting registration
   /api/v1/me:
     get:
       summary: Bootstrap assigned facilities with empty permissions before selection
@@ -474,6 +588,50 @@ components:
       bearerFormat: JWT
       description: Keycloak access token signed by the configured issuer for this resource audience.
   schemas:
+    PatientSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid, description: Internal record reference}
+        name: {type: string}
+        age: {type: [integer, 'null']}
+        gender: {type: string}
+        bloodGroup: {type: [string, 'null']}
+        status: {type: string}
+        registered: {type: string, format: date-time}
+        emergency: {type: boolean}
+    PatientFilter:
+      type: object
+      required: [searchType, limit]
+      properties:
+        searchType: {enum: [ALL, UHID, MOBILE, AADHAAR, PAN, PASSPORT]}
+        query: {type: string, maxLength: 150}
+        status: {enum: [ACTIVE, INACTIVE]}
+        from: {type: string, format: date-time}
+        to: {type: string, format: date-time, description: Exclusive}
+        gender: {enum: [MALE, FEMALE, OTHER]}
+        emergency: {type: boolean}
+        selected: {type: array, maxItems: 100, items: {type: string, format: uuid}}
+        limit: {type: integer, minimum: 1, maximum: 100}
+        cursor: {type: string}
+    DuplicateQuery:
+      type: object
+      properties:
+        mobile: {type: string}
+        name: {type: string}
+        dateOfBirth: {type: string, format: date}
+    PatientImport:
+      type: object
+      required: [uhid, firstName, gender, mobile, dateOfBirth]
+      properties:
+        uhid: {type: string}
+        firstName: {type: string}
+        gender: {enum: [MALE, FEMALE, OTHER]}
+        mobile: {type: string}
+        dateOfBirth: {type: string, format: date}
+        aadhaar: {type: string, writeOnly: true}
+        pan: {type: string, writeOnly: true}
+        passport: {type: string, writeOnly: true}
     SettingVersion:
       type: object
       required: [id, effectiveFrom, value, cleared]

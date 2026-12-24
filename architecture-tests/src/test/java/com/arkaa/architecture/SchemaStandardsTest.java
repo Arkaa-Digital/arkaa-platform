@@ -1,10 +1,16 @@
 package com.arkaa.architecture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arkaa.auth.adapter.out.persistence.PermissionAccounts;
+import com.arkaa.patient.adapter.out.persistence.PatientStore;
+import com.arkaa.patient.adapter.out.persistence.RegistrationExportReader;
+import com.arkaa.patient.adapter.out.privacy.IdentifierProtector;
+import com.arkaa.patient.application.Directory;
+import com.arkaa.patient.application.RegistrationExport;
 import com.arkaa.platform.persistence.ServiceMigrations;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -38,6 +44,7 @@ class SchemaStandardsTest {
           "order_service",
           "organisation_service",
           "practitioner_service",
+          "patient_service",
           "workflow_service");
 
   @Test
@@ -73,6 +80,27 @@ class SchemaStandardsTest {
     }
     jdbc.execute(provisioning);
     verifyIdentityScope(jdbc);
+    verifyPatientScope(source);
+    assertEquals(
+        5,
+        jdbc.queryForObject(
+            """
+            SELECT count(*) FROM information_schema.tables
+            WHERE table_schema = 'patient_service' AND table_name IN
+              ('patient_master', 'patient_relation', 'patient_flag', 'patient_document', 'patient_registration')
+            """,
+            Integer.class));
+    assertEquals(
+        4,
+        jdbc.queryForObject(
+            """
+            SELECT count(*) FROM information_schema.columns
+            WHERE table_schema = 'patient_service' AND data_type = 'bytea'
+              AND ((table_name = 'patient_master' AND column_name IN
+                    ('aadhaar_number', 'pan_number', 'passport_number'))
+                   OR (table_name = 'patient_document' AND column_name = 'document_number'))
+            """,
+            Integer.class));
     for (String schema : SCHEMAS) {
       String app = schema + "_app";
       assertEquals(
@@ -296,6 +324,212 @@ class SchemaStandardsTest {
             tenant,
             user));
     assertTrue(accounts.find(tenant, facility, subject).isEmpty());
+  }
+
+  private static void verifyPatientScope(PGSimpleDataSource source) {
+    new JdbcTemplate(source)
+        .execute(
+            (org.springframework.jdbc.core.ConnectionCallback<Void>)
+                connection -> {
+                  var tenant = java.util.UUID.randomUUID();
+                  var facility = java.util.UUID.randomUUID();
+                  var actor = java.util.UUID.randomUUID();
+                  connection.setAutoCommit(false);
+                  try (var settings =
+                      connection.prepareStatement("SELECT set_config('app.tenant_id', ?, true)")) {
+                    try (var statement = connection.createStatement()) {
+                      statement.execute("SET LOCAL ROLE patient_service_app");
+                    }
+                    settings.setString(1, tenant.toString());
+                    settings.execute();
+                    try (var insert =
+                        connection.prepareStatement(
+                            """
+                            INSERT INTO patient_service.patient_master
+                              (id, tenant_id, facility_id, registered_facility_id, uhid, first_name, age_years,
+                               gender, primary_mobile, registration_source, status, created_by, updated_by)
+                            VALUES (?, ?, ?, ?, 'FIXTURE', 'Fixture', 30, 'OTHER', '0000000000',
+                                    'COUNTER', 'ACTIVE', ?, ?)
+                            """)) {
+                      insert.setObject(1, java.util.UUID.randomUUID());
+                      insert.setObject(2, tenant);
+                      insert.setObject(3, facility);
+                      insert.setObject(4, facility);
+                      insert.setObject(5, actor);
+                      insert.setObject(6, actor);
+                      assertEquals(1, insert.executeUpdate());
+                    }
+                    assertEquals(1, visiblePatients(connection));
+                    try (var statement = connection.createStatement();
+                        var rows =
+                            statement.executeQuery(
+                                "SELECT disclosure_classification FROM patient_service.patient_master")) {
+                      assertTrue(rows.next());
+                      assertEquals("UNKNOWN", rows.getString(1));
+                    }
+                    var beforeClassification = connection.setSavepoint();
+                    try (var statement = connection.createStatement()) {
+                      var failure =
+                          assertThrows(
+                              java.sql.SQLException.class,
+                              () ->
+                                  statement.executeUpdate(
+                                      """
+                                      UPDATE patient_service.patient_master
+                                      SET disclosure_classification = 'STANDARD'
+                                      """));
+                      assertEquals("42501", failure.getSQLState());
+                    }
+                    connection.rollback(beforeClassification);
+                    try (var statement = connection.createStatement()) {
+                      statement.execute("SET LOCAL ROLE patient_service_owner");
+                      statement.executeUpdate(
+                          "UPDATE patient_service.patient_master SET disclosure_classification = 'STANDARD'");
+                      statement.execute("SET LOCAL ROLE patient_service_app");
+                      var reader =
+                          new RegistrationExportReader(
+                              org.springframework.jdbc.core.simple.JdbcClient.create(
+                                  new JdbcTemplate(
+                                      new org.springframework.jdbc.datasource
+                                          .SingleConnectionDataSource(connection, true))));
+                      var scope = new RegistrationExport.Scope(tenant, facility, actor);
+                      var secondKey = new byte[32];
+                      secondKey[0] = 1;
+                      var store =
+                          new PatientStore(
+                              org.springframework.jdbc.core.simple.JdbcClient.create(
+                                  new JdbcTemplate(
+                                      new org.springframework.jdbc.datasource
+                                          .SingleConnectionDataSource(connection, true))),
+                              new IdentifierProtector("test", new byte[32], secondKey));
+                      var context =
+                          new Directory.Context(
+                              tenant, facility, actor, java.util.UUID.randomUUID());
+                      var all =
+                          new Directory.Filter(
+                              "ALL", null, null, null, null, null, null, null, 10, null);
+                      var duplicate = new Directory.Duplicate(null, "fixture", null);
+                      var listed = store.search(context, all);
+                      assertEquals(1, listed.size());
+                      assertEquals(
+                          30, store.candidates(context, duplicate).getFirst().scored().score());
+                      store.audit(context, "EXPORT", List.of(listed.getFirst().id()));
+                      assertTrue(
+                          store
+                              .search(
+                                  new Directory.Context(
+                                      tenant, java.util.UUID.randomUUID(), actor, context.key()),
+                                  all)
+                              .isEmpty());
+                      var projected = reader.read(scope, null, 1);
+                      assertEquals(
+                          List.of(
+                              new RegistrationExport.Demographic(
+                                  "Fixture", null, null, null, "OTHER")),
+                          projected.rows());
+                      assertTrue(reader.read(scope, projected.next(), 1).rows().isEmpty());
+                      assertTrue(
+                          reader
+                              .read(
+                                  new RegistrationExport.Scope(
+                                      java.util.UUID.randomUUID(), facility, actor),
+                                  null,
+                                  1)
+                              .rows()
+                              .isEmpty());
+                      try (var page =
+                          connection.prepareStatement(
+                              "SELECT * FROM patient_service.fn_registration_export_page(?, NULL, NULL, ?)")) {
+                        page.setObject(1, facility);
+                        page.setInt(2, 1);
+                        try (var rows = page.executeQuery()) {
+                          assertTrue(rows.next());
+                          assertEquals("Fixture", rows.getString("first_name"));
+                          assertEquals(7, rows.getMetaData().getColumnCount());
+                        }
+                        page.setObject(1, java.util.UUID.randomUUID());
+                        try (var rows = page.executeQuery()) {
+                          assertFalse(rows.next());
+                        }
+                        page.setObject(1, facility);
+                        page.setInt(2, 101);
+                        try (var rows = page.executeQuery()) {
+                          assertFalse(rows.next());
+                        }
+                        statement.executeUpdate(
+                            "UPDATE patient_service.patient_master SET is_vip = true");
+                        assertTrue(store.search(context, all).isEmpty());
+                        assertTrue(store.candidates(context, duplicate).isEmpty());
+                        page.setInt(2, 1);
+                        try (var rows = page.executeQuery()) {
+                          assertFalse(rows.next());
+                        }
+                        var imported =
+                            new com.arkaa.patient.application.ImportRow(
+                                "NEW",
+                                "Synthetic",
+                                "OTHER",
+                                "6000000000",
+                                java.time.LocalDate.of(2000, 1, 1),
+                                null,
+                                "ZZZZZ0042X",
+                                null);
+                        assertFalse(store.allocated(context, imported));
+                        store.ingest(context, imported);
+                        assertTrue(store.search(context, all).isEmpty());
+                        statement.execute("SET LOCAL ROLE patient_service_owner");
+                        statement.executeUpdate(
+                            "UPDATE patient_service.patient_master SET disclosure_classification='STANDARD' WHERE uhid='NEW'");
+                        statement.execute("SET LOCAL ROLE patient_service_app");
+                        var byPan =
+                            new Directory.Filter(
+                                "PAN",
+                                "zzzzz0042x",
+                                "ACTIVE",
+                                null,
+                                null,
+                                "OTHER",
+                                false,
+                                null,
+                                10,
+                                null);
+                        var found = store.search(context, byPan);
+                        assertEquals(1, found.size());
+                        assertFalse(found.getFirst().csv().contains(imported.pan()));
+                        assertTrue(
+                            store
+                                .search(
+                                    context,
+                                    new Directory.Filter(
+                                        "ALL",
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        List.of(listed.getFirst().id()),
+                                        10,
+                                        null))
+                                .isEmpty());
+                      }
+                    }
+                    settings.setString(1, java.util.UUID.randomUUID().toString());
+                    settings.execute();
+                    assertEquals(0, visiblePatients(connection));
+                  } finally {
+                    connection.rollback();
+                  }
+                  return null;
+                });
+  }
+
+  private static int visiblePatients(java.sql.Connection connection) throws java.sql.SQLException {
+    try (var statement = connection.createStatement();
+        var rows = statement.executeQuery("SELECT count(*) FROM patient_service.patient_master")) {
+      rows.next();
+      return rows.getInt(1);
+    }
   }
 
   private static List<String> violations(JdbcTemplate jdbc, String schema) {
