@@ -52,8 +52,7 @@ public class Encounters {
   private final UuidV7 ids;
   private final AccessAudit audit;
 
-  Encounters(
-      EncounterRepository records, EventPublisher events, Clock clock, AccessAudit audit) {
+  Encounters(EncounterRepository records, EventPublisher events, Clock clock, AccessAudit audit) {
     this.records = records;
     this.events = events;
     this.clock = clock;

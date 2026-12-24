@@ -37,8 +37,7 @@ public class EncounterController {
 
   @GetMapping("/api/v1/encounters/{id}")
   ResponseEntity<EncounterView> find(
-      @PathVariable UUID id,
-      @RequestHeader(value = "traceparent", required = false) String trace) {
+      @PathVariable UUID id, @RequestHeader(value = "traceparent", required = false) String trace) {
     var scope = require(VIEW);
     return encounters
         .read(scope.tenant().tenantId(), scope.facility().facilityId(), id, trace)
@@ -93,8 +92,7 @@ public class EncounterController {
 
   @GetMapping("/api/v1/care-episodes/{id}")
   ResponseEntity<EpisodeView> episode(
-      @PathVariable UUID id,
-      @RequestHeader(value = "traceparent", required = false) String trace) {
+      @PathVariable UUID id, @RequestHeader(value = "traceparent", required = false) String trace) {
     var scope = require(VIEW);
     return encounters
         .readEpisode(scope.tenant().tenantId(), scope.facility().facilityId(), id, trace)
