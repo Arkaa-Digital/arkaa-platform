@@ -134,7 +134,8 @@ class PatientReferenceConsumerTest {
   private static void assertRefused(String role, String sql) {
     var failure =
         assertThrows(DataAccessException.class, () -> new JdbcTemplate(source(role)).execute(sql));
-    assertTrue(failure.getMessage().contains("permission denied"), failure.getMessage());
+    String reason = failure.getMostSpecificCause().getMessage();
+    assertTrue(reason.contains("permission denied"), reason);
   }
 
   private static PGSimpleDataSource source(String role) {
