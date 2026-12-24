@@ -164,12 +164,7 @@ public class Encounters {
 
   @Transactional
   public CareEpisode openEpisode(
-      UUID tenant,
-      UUID facility,
-      UUID actor,
-      UUID request,
-      CareEpisodeInput input,
-      String trace) {
+      UUID tenant, UUID facility, UUID actor, UUID request, CareEpisodeInput input, String trace) {
     var replay = records.findEpisodeByRequest(tenant, request);
     if (replay.isPresent()) return sameEpisode(replay.get(), facility, input);
     if (!records.activePatient(tenant, input.patientId())) {
