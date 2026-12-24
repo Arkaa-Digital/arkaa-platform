@@ -52,6 +52,30 @@ class PatientMigrationTest {
   }
 
   @Test
+  void anAadhaarDocumentNeverKeepsItsNumber() {
+    var rule =
+        db.queryForObject(
+            """
+            select pg_get_constraintdef(c.oid) from pg_constraint c
+            join pg_namespace n on n.oid = c.connamespace
+            where n.nspname = 'patient_service'
+              and c.conname = 'ck_patient_document__no_aadhaar_number'
+            """,
+            String.class);
+    assertTrue(rule.contains("'AADHAAR'"), rule);
+    assertTrue(rule.contains("document_number IS NULL"), rule);
+    assertEquals(
+        Boolean.TRUE,
+        db.queryForObject(
+            """
+            select c.relforcerowsecurity from pg_class c
+            join pg_namespace n on n.oid = c.relnamespace
+            where n.nspname = 'patient_service' and c.relname = 'patient_document'
+            """,
+            Boolean.class));
+  }
+
+  @Test
   void theMaskedDigitsAndLookupAreKeptTogether() {
     var rule =
         db.queryForObject(
