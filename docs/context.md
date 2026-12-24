@@ -252,6 +252,11 @@ identity service and its credentials and directory configuration. The existing
 demo session remains available without a manifest. The approved
 Phase 0 smoke scope excludes patient registration.
 
+CORE-040 adds the patient service to the compact runtime: `PAT` in the manifest
+starts it with its own database account (`arkaa.compact.services.patient.*`),
+events schema `patient_service` and topic `patient.events`, and routes
+`/api/v1/patients` and its sub-paths to it. Without `PAT` those paths answer 404.
+
 CORE-031 exposes effective settings and source levels by module or key. The
 override API derives its scope from the signed session and appends audited
 revisions for writes, clears and rollbacks. It rejects approval-required

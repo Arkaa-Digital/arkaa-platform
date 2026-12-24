@@ -183,6 +183,12 @@ class CompactRuntimeSmokeTest {
       assertEquals(
           404,
           get(client, root + "/api/workflow/v1/pipelines", session, tenant, facility).statusCode());
+      assertEquals(
+          404, get(client, root + "/api/v1/patients", session, tenant, facility).statusCode());
+      assertEquals(
+          404,
+          get(client, root + "/api/v1/patients/" + UUID.randomUUID(), session, tenant, facility)
+              .statusCode());
     } finally {
       issuerServer.stop(0);
     }

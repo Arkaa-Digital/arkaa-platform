@@ -19,6 +19,9 @@
       <groupId>com.arkaa</groupId><artifactId>workflow</artifactId><version>${project.version}</version>
     </dependency>
     <dependency>
+      <groupId>com.arkaa</groupId><artifactId>patient</artifactId><version>${project.version}</version>
+    </dependency>
+    <dependency>
       <groupId>tools.jackson.dataformat</groupId><artifactId>jackson-dataformat-yaml</artifactId>
     </dependency>
     <dependency>

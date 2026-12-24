@@ -13,7 +13,8 @@ class CompactManifestTest {
         Set.of(
             CompactManifest.Service.AUTH,
             CompactManifest.Service.ORGANISATION,
-            CompactManifest.Service.CONFIGURATION),
+            CompactManifest.Service.CONFIGURATION,
+            CompactManifest.Service.PATIENT),
         CompactManifest.parse(
                 """
                 profile: compact
