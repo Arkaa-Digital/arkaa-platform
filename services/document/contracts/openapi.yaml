@@ -3,6 +3,53 @@ info:
   title: Document verification
   version: 1.0.0
 paths:
+  /api/document/v1/documents:
+    post:
+      operationId: generateDocument
+      summary: Render a document from the active template of the selected facility (PAT-101)
+      description: >-
+        Service-to-service; the caller's tenant and facility come from the signed token. Fields are
+        printed as given, so callers send only masked identifiers. The verification page shows only
+        the status, the document type, the hospital and the issue date, never patient identifiers.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [templateCode, language, entityType, entityId, fields]
+              properties:
+                templateCode: { type: string, pattern: '^[A-Z][A-Z0-9_]{1,63}$' }
+                language: { type: string, pattern: '^[a-z]{2}(-[A-Z]{2})?$' }
+                entityType: { type: string, maxLength: 40 }
+                entityId: { type: string, format: uuid }
+                patientId: { type: [string, 'null'], format: uuid }
+                fields:
+                  type: object
+                  maxProperties: 50
+                  additionalProperties: { type: string, maxLength: 500 }
+      responses:
+        '201':
+          description: Rendered and stored; the download link is short-lived.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [documentId, downloadUrl]
+                properties:
+                  documentId: { type: string, format: uuid }
+                  downloadUrl: { type: string, format: uri }
+        '403':
+          description: The caller may not generate documents.
+        '422':
+          description: DOCUMENT_TEMPLATE_MISSING, no active template for the facility or tenant.
   /api/document/v1/verifications/{code}:
     get:
       operationId: verifyDocument
