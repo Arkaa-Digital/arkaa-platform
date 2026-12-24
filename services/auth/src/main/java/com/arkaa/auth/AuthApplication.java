@@ -4,12 +4,16 @@ import com.arkaa.auth.adapter.out.catalog.ModulePermissions;
 import com.arkaa.auth.adapter.out.identity.DirectoryHttpReader;
 import com.arkaa.auth.adapter.out.identity.IdentityDirectory;
 import com.arkaa.auth.adapter.out.identity.ReconciliationJob;
+import com.arkaa.auth.adapter.out.discovery.PublicDiscovery;
+import com.arkaa.auth.adapter.out.persistence.EncryptedProviderSecrets;
 import com.arkaa.auth.adapter.out.persistence.IdentityConfigurationStore;
 import com.arkaa.auth.adapter.out.persistence.PermissionAccounts;
 import com.arkaa.auth.application.EffectivePermissions;
 import com.arkaa.auth.application.FacilityAssignments;
+import com.arkaa.auth.application.IdentityProviders;
 import com.arkaa.auth.application.IdentitySettings;
 import com.arkaa.auth.application.TenantAdministration;
+import com.arkaa.auth.domain.ClientSecret;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.file.Files;
@@ -21,6 +25,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -62,6 +67,41 @@ public class AuthApplication {
   @Bean
   IdentitySettings identitySettings(IdentityConfigurationStore store) {
     return new IdentitySettings(store);
+  }
+
+  /**
+   * Provider secrets are kept only when a 256-bit key is configured; without one, adding a provider
+   * is refused before anything is stored.
+   */
+  @Bean
+  IdentityProviders.SecretVault providerSecrets(
+      DataSource source,
+      @Value("${arkaa.auth.identity.provider-secret-key:}") String key,
+      @Value("${arkaa.auth.identity.provider-secret-key-reference:}") String reference) {
+    if (key.isBlank()) {
+      return new IdentityProviders.SecretVault() {
+        @Override
+        public void keep(UUID tenant, UUID actor, UUID provider, ClientSecret secret) {
+          throw new IdentityProviders.SecretsUnavailable();
+        }
+
+        @Override
+        public void discard(UUID tenant, UUID provider) {}
+
+        @Override
+        public boolean ready() {
+          return false;
+        }
+      };
+    }
+    return new EncryptedProviderSecrets(
+        source, java.util.Base64.getDecoder().decode(key), reference);
+  }
+
+  @Bean
+  IdentityProviders identityProviders(
+      IdentityConfigurationStore store, IdentityProviders.SecretVault secrets) {
+    return new IdentityProviders(store, secrets, new PublicDiscovery(), store);
   }
 
   @Bean

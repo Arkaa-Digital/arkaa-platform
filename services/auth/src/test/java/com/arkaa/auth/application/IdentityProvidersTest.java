@@ -62,6 +62,36 @@ class IdentityProvidersTest {
   }
 
   @Test
+  void create_isRefusedBeforeAnythingIsStoredWhenSecretStorageIsNotReady() {
+    var unready =
+        new IdentityProviders(
+            new MemoryStore(),
+            new IdentityProviders.SecretVault() {
+              @Override
+              public void keep(UUID tenant, UUID actor, UUID provider, ClientSecret secret) {
+                vault.put(tenant + "/" + provider, secret.reveal());
+              }
+
+              @Override
+              public void discard(UUID tenant, UUID provider) {}
+
+              @Override
+              public boolean ready() {
+                return false;
+              }
+            },
+            issuer -> true,
+            tenant -> signIn);
+
+    assertThrows(
+        IdentityProviders.SecretsUnavailable.class,
+        () -> unready.create(TENANT, ACTOR, config(), ClientSecret.of(SECRET)));
+    assertTrue(rows.isEmpty());
+    assertTrue(vault.isEmpty());
+    assertTrue(audit.isEmpty());
+  }
+
+  @Test
   void enable_isRefusedUntilATestSucceeds() {
     var created = providers.create(TENANT, ACTOR, config(), ClientSecret.of(SECRET));
     assertThrows(

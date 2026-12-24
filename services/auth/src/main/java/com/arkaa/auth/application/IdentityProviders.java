@@ -36,6 +36,9 @@ public final class IdentityProviders {
       UUID tenant, UUID actor, ProviderConfiguration configuration, ClientSecret secret) {
     requireActor(actor);
     Objects.requireNonNull(secret, "A client secret is required");
+    if (!vault.ready()) {
+      throw new SecretsUnavailable();
+    }
     var provider = new Provider(UUID.randomUUID(), withSecretSet(configuration), false, false);
     store.save(tenant, actor, "PROVIDER_CREATED", provider);
     vault.keep(tenant, actor, provider.id(), secret);
@@ -151,6 +154,11 @@ public final class IdentityProviders {
     void keep(UUID tenant, UUID actor, UUID provider, ClientSecret secret);
 
     void discard(UUID tenant, UUID provider);
+
+    /** False when no encryption key is configured; providers are then not created at all. */
+    default boolean ready() {
+      return true;
+    }
   }
 
   @FunctionalInterface
@@ -161,6 +169,12 @@ public final class IdentityProviders {
   public static final class NotFound extends RuntimeException {
     public NotFound() {
       super("The identity provider was not found");
+    }
+  }
+
+  public static final class SecretsUnavailable extends IllegalStateException {
+    public SecretsUnavailable() {
+      super("Single sign-on providers cannot be added until secret storage is configured");
     }
   }
 
