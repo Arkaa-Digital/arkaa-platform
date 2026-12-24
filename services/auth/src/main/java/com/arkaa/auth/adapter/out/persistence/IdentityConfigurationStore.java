@@ -89,23 +89,24 @@ public final class IdentityConfigurationStore
     var policy = settings.passwordPolicy();
     write.executeWithoutResult(status -> {
       tenantScope(tenant);
-      var before = jdbc
-          .query(
-              """
-              SELECT sso_enabled, local_login_enabled, password_min_length,
-                     password_require_uppercase, password_require_lowercase,
-                     password_require_digit, password_require_special,
-                     password_history_count, password_max_age_days,
-                     password_lockout_threshold, session_idle_timeout_minutes
-              FROM auth_service.identity_setting
-              WHERE tenant_id = ? AND deleted_at IS NULL
-              FOR UPDATE
-              """,
-              (row, index) -> settings(row),
-              tenant)
-          .stream()
-          .findFirst()
-          .orElseGet(IdentitySettings.Settings::defaults);
+      var before =
+          jdbc
+              .query(
+                  """
+                  SELECT sso_enabled, local_login_enabled, password_min_length,
+                         password_require_uppercase, password_require_lowercase,
+                         password_require_digit, password_require_special,
+                         password_history_count, password_max_age_days,
+                         password_lockout_threshold, session_idle_timeout_minutes
+                  FROM auth_service.identity_setting
+                  WHERE tenant_id = ? AND deleted_at IS NULL
+                  FOR UPDATE
+                  """,
+                  (row, index) -> settings(row),
+                  tenant)
+              .stream()
+              .findFirst()
+              .orElseGet(IdentitySettings.Settings::defaults);
       jdbc.update(
           """
           INSERT INTO auth_service.identity_setting (
@@ -164,11 +165,11 @@ public final class IdentityConfigurationStore
   static String json(IdentitySettings.Settings settings) {
     var policy = settings.passwordPolicy();
     return """
-        {"ssoEnabled":%s,"localLoginEnabled":%s,"passwordMinLength":%d,\
-        "passwordRequireUppercase":%s,"passwordRequireLowercase":%s,\
-        "passwordRequireDigit":%s,"passwordRequireSpecial":%s,"passwordHistoryCount":%d,\
-        "passwordMaxAgeDays":%d,"passwordLockoutThreshold":%d,"sessionIdleTimeoutMinutes":%d}\
-        """
+    {"ssoEnabled":%s,"localLoginEnabled":%s,"passwordMinLength":%d,\
+    "passwordRequireUppercase":%s,"passwordRequireLowercase":%s,\
+    "passwordRequireDigit":%s,"passwordRequireSpecial":%s,"passwordHistoryCount":%d,\
+    "passwordMaxAgeDays":%d,"passwordLockoutThreshold":%d,"sessionIdleTimeoutMinutes":%d}\
+    """
         .formatted(
             settings.signIn().ssoEnabled(),
             settings.signIn().localLoginEnabled(),
