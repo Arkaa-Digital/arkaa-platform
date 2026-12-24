@@ -73,6 +73,13 @@ public class PatientController {
     operations.ingest(RequestDataScope.require(), key, input);
   }
 
+  @ExceptionHandler(PatientRegistration.DuplicateRefused.class)
+  ProblemDetail duplicate() {
+    var problem = ProblemDetail.forStatus(HttpStatus.CONFLICT);
+    problem.setProperty("code", "PATIENT_DUPLICATE");
+    return problem;
+  }
+
   @ExceptionHandler(PatientRegistration.SeriesMissing.class)
   ProblemDetail seriesMissing() {
     var problem = ProblemDetail.forStatus(HttpStatus.UNPROCESSABLE_CONTENT);

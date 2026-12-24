@@ -63,7 +63,10 @@ BEGIN
                 ELSIF service_schema = 'patient_service' AND relation.relname = 'patient_import_allocation' THEN
                     GRANT SELECT ON patient_service.patient_import_allocation TO patient_service_app;
                 ELSIF service_schema = 'patient_service' AND relation.relname = 'patient_uhid_series' THEN
-                    GRANT SELECT, UPDATE ON patient_service.patient_uhid_series TO patient_service_app;
+                    GRANT SELECT, UPDATE (next_value, updated_by) ON patient_service.patient_uhid_series
+                        TO patient_service_app;
+                ELSIF service_schema = 'patient_service' AND relation.relname = 'patient_duplicate_candidate' THEN
+                    GRANT SELECT, INSERT ON patient_service.patient_duplicate_candidate TO patient_service_app;
                 ELSIF relation.relname IN ('audit_log', 'patient_access') THEN
                     EXECUTE format('GRANT SELECT, INSERT ON TABLE %I.%I TO %I',
                                    service_schema, relation.relname, app_role);

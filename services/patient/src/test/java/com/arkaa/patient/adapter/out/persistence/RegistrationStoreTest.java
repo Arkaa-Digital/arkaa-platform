@@ -36,6 +36,12 @@ class RegistrationStoreTest {
   private static final UUID BARE_FACILITY = UUID.randomUUID();
   private static final UUID ACTOR = UUID.randomUUID();
   private static final LocalDate BORN = LocalDate.of(1990, 5, 1);
+  private static final String SERIES =
+      """
+      insert into patient_service.patient_uhid_series
+        (id, tenant_id, facility_id, prefix, created_by, updated_by)
+      values (gen_random_uuid(), ?, ?, 'OPD', ?, ?)
+      """;
 
   @Test
   void allocatesUhidsRegistersFindsSuspectsAndAnswersRepeatedRequests() throws Exception {
@@ -88,12 +94,19 @@ class RegistrationStoreTest {
               Integer.class,
               again));
       var runtime = new JdbcTemplate(single);
-      String insert = "insert into patient_service.patient_uhid_series (id) values (null)";
-      var refused = assertThrows(DataAccessException.class, () -> runtime.update(insert));
-      assertTrue(
-          refused.getMostSpecificCause().getMessage().contains("permission denied"),
-          refused.getMostSpecificCause().getMessage());
+      refused(runtime, "insert into patient_service.patient_uhid_series (id) values (null)");
+      refused(runtime, "update patient_service.patient_uhid_series set prefix = 'IPD'");
+      refused(runtime, "delete from patient_service.patient_duplicate_candidate");
+      assertThrows(
+          DuplicateKeyException.class,
+          () -> admin.update(SERIES, TENANT, BARE_FACILITY, ACTOR, ACTOR));
     }
+  }
+
+  private static void refused(JdbcTemplate runtime, String sql) {
+    var failure = assertThrows(DataAccessException.class, () -> runtime.update(sql));
+    String reason = failure.getMostSpecificCause().getMessage();
+    assertTrue(reason.contains("permission denied"), reason);
   }
 
   private static byte[] key(int seed) {
@@ -133,16 +146,7 @@ class RegistrationStoreTest {
     ServiceMigrations.migrate(owner, "patient_service");
     admin.execute(provisioning);
     admin.execute("create role pat_runtime login password 'synthetic' in role patient_service_app");
-    admin.update(
-        """
-        insert into patient_service.patient_uhid_series
-          (id, tenant_id, facility_id, prefix, created_by, updated_by)
-        values (gen_random_uuid(), ?, ?, 'OPD', ?, ?)
-        """,
-        TENANT,
-        FACILITY,
-        ACTOR,
-        ACTOR);
+    admin.update(SERIES, TENANT, FACILITY, ACTOR, ACTOR);
     return admin;
   }
 }
