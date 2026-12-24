@@ -43,11 +43,7 @@ class RegistrationDocumentsTest
   private static final Instant NOW = Instant.parse("2026-12-25T04:00:00Z");
   private final RegistrationDocuments service =
       new RegistrationDocuments(
-          this,
-          this,
-          this::inTransaction,
-          this,
-          Clock.fixed(NOW, ZoneOffset.UTC));
+          this, this, this::inTransaction, this, Clock.fixed(NOW, ZoneOffset.UTC));
   private final List<EventEnvelope> published = new ArrayList<>();
   private final List<Printed> issued = new ArrayList<>();
   private final List<String> reads = new ArrayList<>();
@@ -73,6 +69,7 @@ class RegistrationDocumentsTest
     requireTransaction();
     return Optional.ofNullable(replay);
   }
+
   private final List<String> recorded = new ArrayList<>();
   private final List<String> audited = new ArrayList<>();
   private OptionalInt last = OptionalInt.empty();
