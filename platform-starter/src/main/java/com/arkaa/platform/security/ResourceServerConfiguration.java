@@ -1,6 +1,5 @@
 package com.arkaa.platform.security;
 
-import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
@@ -58,10 +57,12 @@ public class ResourceServerConfiguration {
   /** Service clients allowed per operation; none unless configured (CORE-045). */
   @Bean
   ServiceClientAllowList arkaaServiceClients(Environment environment) {
-    return ServiceClientAllowList.parse(
+    var configured =
         Binder.get(environment)
-            .bind("arkaa.security.service-clients", Bindable.mapOf(String.class, String.class))
-            .orElse(Map.of()));
+            .bind("arkaa.security.service-clients", Bindable.mapOf(String.class, String.class));
+    return configured.isBound()
+        ? ServiceClientAllowList.parse(configured.get())
+        : ServiceClientAllowList.NONE;
   }
 
   @Bean
