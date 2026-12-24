@@ -8,6 +8,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -99,6 +100,9 @@ class EncounterTest {
               .statusCode());
 
       String finish = opUrl + "/finish";
+      String completed = "{\"status\":\"COMPLETED\"}";
+      assertEquals(404, send(client, "POST", finish, "other", completed, key()).statusCode());
+      assertEquals(404, send(client, "POST", finish, "elsewhere", completed, key()).statusCode());
       assertEquals(
           422,
           send(client, "POST", finish, "editor", "{\"status\":\"IN_PROGRESS\"}", key())
@@ -132,7 +136,11 @@ class EncounterTest {
       var linked =
           send(client, "POST", encounters, "editor", input(PATIENT, "DAYCARE", episodeId), key());
       assertEquals(201, linked.statusCode(), linked.body());
-      String close = episodes + "/" + episodeId + "/close";
+      String episodeUrl = episodes + "/" + episodeId;
+      assertEquals(200, send(client, "GET", episodeUrl, "editor", "", key()).statusCode());
+      assertEquals(404, send(client, "GET", episodeUrl, "elsewhere", "", key()).statusCode());
+      String close = episodeUrl + "/close";
+      assertEquals(404, send(client, "POST", close, "other", "", key()).statusCode());
       assertEquals(200, send(client, "POST", close, "editor", "", key()).statusCode());
       assertEquals(409, send(client, "POST", close, "editor", "", key(), "\"1\"").statusCode());
       var afterClose =
@@ -140,17 +148,35 @@ class EncounterTest {
       assertEquals(422, afterClose.statusCode());
       assertTrue(afterClose.body().contains("ENC-EPISODE-INVALID"));
 
+      assertEquals(4, events(admin, "enc.encounter.%"));
+      // Audit: 1 encounter read, 3 starts, 1 finish, 1 episode read, 1 open and 1 close.
+      assertEquals(8, events(admin, "enc.audit.recorded.v1"));
       assertEquals(
-          4,
-          admin.queryForObject(
-              "select count(*) from encounter_service.outbox_event", Integer.class));
+          List.of("CREATE", "UPDATE", "VIEW"),
+          admin.queryForList(
+              """
+              select distinct payload->'data'->'data'->>'action'
+              from encounter_service.outbox_event
+              where payload->>'type' = 'enc.audit.recorded.v1' order by 1
+              """,
+              String.class));
       assertEquals(
-          0,
-          admin.queryForObject(
-              "select count(*) from encounter_service.outbox_event where payload::text like ?",
-              Integer.class,
-              "%Example%"));
+          List.of("encounterId", "encounterType", "patientId", "status"),
+          admin.queryForList(
+              """
+              select distinct jsonb_object_keys(payload->'data'->'data')
+              from encounter_service.outbox_event where payload->>'type' like 'enc.encounter.%'
+              order by 1
+              """,
+              String.class));
     }
+  }
+
+  private static int events(JdbcTemplate admin, String type) {
+    return admin.queryForObject(
+        "select count(*) from encounter_service.outbox_event where payload->>'type' like ?",
+        Integer.class,
+        type);
   }
 
   private static String input(UUID patient, String type, String episode) {

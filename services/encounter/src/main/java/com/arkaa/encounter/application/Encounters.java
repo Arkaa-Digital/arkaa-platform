@@ -50,12 +50,40 @@ public class Encounters {
   private final EventPublisher events;
   private final Clock clock;
   private final UuidV7 ids;
+  private final AccessAudit audit;
 
-  Encounters(EncounterRepository records, EventPublisher events, Clock clock) {
+  Encounters(
+      EncounterRepository records, EventPublisher events, Clock clock, AccessAudit audit) {
     this.records = records;
     this.events = events;
     this.clock = clock;
     this.ids = new UuidV7(clock);
+    this.audit = audit;
+  }
+
+  /** Reads are audited, so they run in a writable transaction. */
+  @Transactional
+  public Optional<Encounter> read(UUID tenant, UUID facility, UUID id, String trace) {
+    var found = find(tenant, facility, id);
+    found.ifPresent(e -> audit.record("VIEW", subject(e, trace), Map.of(), Map.of(), "read"));
+    return found;
+  }
+
+  @Transactional
+  public Optional<CareEpisode> readEpisode(UUID tenant, UUID facility, UUID id, String trace) {
+    var found = findEpisode(tenant, facility, id);
+    found.ifPresent(e -> audit.record("VIEW", subject(e, trace), Map.of(), Map.of(), "read"));
+    return found;
+  }
+
+  private AccessAudit.Subject subject(Encounter e, String trace) {
+    return new AccessAudit.Subject(
+        "ENCOUNTER", e.id(), e.facilityId(), e.details().patientId(), traceId(trace));
+  }
+
+  private AccessAudit.Subject subject(CareEpisode e, String trace) {
+    return new AccessAudit.Subject(
+        "CARE_EPISODE", e.id(), e.facilityId(), e.details().patientId(), traceId(trace));
   }
 
   public Optional<Encounter> find(UUID tenant, UUID facility, UUID id) {
@@ -65,6 +93,8 @@ public class Encounters {
   @Transactional
   public Encounter start(
       UUID tenant, UUID facility, UUID actor, UUID request, EncounterInput input, String trace) {
+    var replay = records.findByRequest(tenant, request);
+    if (replay.isPresent()) return same(replay.get(), facility, input);
     if (!records.activePatient(tenant, input.patientId())) {
       throw new Refused("ENC-PATIENT-UNKNOWN", "The patient is not known to this facility");
     }
@@ -85,10 +115,16 @@ public class Encounters {
     var id = ids.generate();
     var created = records.insert(tenant, facility, actor, id, request, input, clock.instant());
     if (created.isPresent()) {
-      publish(created.get(), "enc.encounter.started.v1", trace);
-      return created.get();
+      var e = created.get();
+      publish(e, "enc.encounter.started.v1", trace);
+      audit.record(
+          "CREATE", subject(e, trace), Map.of(), Map.of("status", e.status().name()), "start");
+      return e;
     }
-    var prior = records.findByRequest(tenant, request).orElseThrow();
+    return same(records.findByRequest(tenant, request).orElseThrow(), facility, input);
+  }
+
+  private static Encounter same(Encounter prior, UUID facility, EncounterInput input) {
     if (!prior.details().equals(input) || !prior.facilityId().equals(facility)) {
       throw new Conflict("The request key belongs to another encounter");
     }
@@ -114,6 +150,12 @@ public class Encounters {
             .finish(tenant, actor, id, version, status, clock.instant())
             .orElseThrow(() -> new Conflict("The encounter changed; reload it"));
     publish(finished, "enc.encounter.finished.v1", trace);
+    audit.record(
+        "UPDATE",
+        subject(finished, trace),
+        Map.of("status", current.get().status().name()),
+        Map.of("status", finished.status().name()),
+        "finish");
     return Optional.of(finished);
   }
 
@@ -124,14 +166,24 @@ public class Encounters {
   @Transactional
   public CareEpisode openEpisode(
       UUID tenant, UUID facility, UUID actor, UUID request, CareEpisodeInput input) {
+    var replay = records.findEpisodeByRequest(tenant, request);
+    if (replay.isPresent()) return sameEpisode(replay.get(), facility, input);
     if (!records.activePatient(tenant, input.patientId())) {
       throw new Refused("ENC-PATIENT-UNKNOWN", "The patient is not known to this facility");
     }
     var created =
         records.insertEpisode(
             tenant, facility, actor, ids.generate(), request, input, clock.instant());
-    if (created.isPresent()) return created.get();
-    var prior = records.findEpisodeByRequest(tenant, request).orElseThrow();
+    if (created.isPresent()) {
+      var e = created.get();
+      audit.record("CREATE", subject(e, null), Map.of(), Map.of("status", e.status()), "open");
+      return e;
+    }
+    return sameEpisode(
+        records.findEpisodeByRequest(tenant, request).orElseThrow(), facility, input);
+  }
+
+  private static CareEpisode sameEpisode(CareEpisode prior, UUID facility, CareEpisodeInput input) {
     if (!prior.details().equals(input) || !prior.facilityId().equals(facility)) {
       throw new Conflict("The request key belongs to another care episode");
     }
@@ -146,18 +198,28 @@ public class Encounters {
     if (!"OPEN".equals(current.get().status())) {
       throw new Conflict("The care episode is already closed");
     }
-    return Optional.of(
+    var closed =
         records
             .closeEpisode(tenant, actor, id, version, clock.instant())
-            .orElseThrow(() -> new Conflict("The care episode changed; reload it")));
+            .orElseThrow(() -> new Conflict("The care episode changed; reload it"));
+    audit.record(
+        "UPDATE",
+        subject(closed, null),
+        Map.of("status", "OPEN"),
+        Map.of("status", closed.status()),
+        "close");
+    return Optional.of(closed);
+  }
+
+  private String traceId(String trace) {
+    return trace != null && trace.matches(TRACE)
+        ? trace.substring(3, 35)
+        : ids.generate().toString().replace("-", "");
   }
 
   private void publish(Encounter encounter, String type, String trace) {
     var scope = PersistenceContext.require();
-    String traceId =
-        trace != null && trace.matches(TRACE)
-            ? trace.substring(3, 35)
-            : ids.generate().toString().replace("-", "");
+    String traceId = traceId(trace);
     events.publish(
         new EventEnvelope(
             ids.generate(),

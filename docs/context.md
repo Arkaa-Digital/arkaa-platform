@@ -138,14 +138,6 @@ CORE-018 registers profiles without employment. GET and POST /api/v1/practitione
 use tenant PRC.S01.VIEW and PRC.S02.EDIT. Trusted organisation and credentialing imports must
 maintain department_location and credential_approval (one record per approved interval, soft-delete
 to revoke). The application has read-only access to these inputs. Missing evidence rejects assignment.
-
-CORE-020 encounter service (`encounter_service`, services/encounter): POST and GET /api/v1/encounters,
-POST /api/v1/encounters/{id}/finish, and the same for /api/v1/care-episodes, with facility-scoped
-ENC.ENCOUNTER.VIEW and ENC.ENCOUNTER.MANAGE (no role has them by default). Only patients in the
-read-only patient_reference table can have encounters; patient events from CORE-019 must fill it.
-One open IP encounter per patient; finished encounters and closed episodes never change. Starting and
-finishing publish enc.encounter.started.v1 and enc.encounter.finished.v1 with identifiers only. The
-order envelope (orderable items, service orders) follows in a second pull request.
 An unverified assignment returns HTTP 422 with problem code PRC-ASSIGNMENT-UNVERIFIED.
 The response omits identifiers and does not disclose which evidence exists.
 Assignments are historical records and do not authorize clinical operations.
@@ -239,3 +231,13 @@ retries. A missing credential prevents delivery. Credential issuance and the rec
 operation still need production wiring. The receiving use case checks that the
 verified grant matches the run and step and passes the original actor and stable
 key to its audited storage port.
+
+CORE-020 encounter service (`encounter_service`, services/encounter): POST and GET /api/v1/encounters,
+POST /api/v1/encounters/{id}/finish, and the same for /api/v1/care-episodes, with facility-scoped
+ENC.ENCOUNTER.VIEW and ENC.ENCOUNTER.MANAGE (no role has them by default). Only patients in the
+read-only patient_reference table can have encounters; patient events from CORE-019 must fill it.
+One open IP encounter per patient; finished encounters and closed episodes never change. Starting and
+finishing publish enc.encounter.started.v1 and enc.encounter.finished.v1 with identifiers only. The
+order envelope (orderable items, service orders) follows in a second pull request.
+Reads, starts, finishes, opening and closing are recorded in the access and change audit
+(enc.audit.recorded.v1 through the outbox, identifiers and status only).

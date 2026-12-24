@@ -19,6 +19,9 @@
       <groupId>org.springframework.modulith</groupId><artifactId>spring-modulith-starter-jdbc</artifactId><version>${spring-modulith.version}</version>
     </dependency>
     <dependency>
+      <groupId>com.arkaa</groupId><artifactId>audit</artifactId><version>${project.version}</version>
+    </dependency>
+    <dependency>
       <groupId>com.arkaa</groupId><artifactId>platform-starter</artifactId><version>${project.version}</version>
     </dependency>
     <dependency>

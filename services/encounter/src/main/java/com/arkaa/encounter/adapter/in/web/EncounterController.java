@@ -36,10 +36,12 @@ public class EncounterController {
   }
 
   @GetMapping("/api/v1/encounters/{id}")
-  ResponseEntity<EncounterView> find(@PathVariable UUID id) {
+  ResponseEntity<EncounterView> find(
+      @PathVariable UUID id,
+      @RequestHeader(value = "traceparent", required = false) String trace) {
     var scope = require(VIEW);
     return encounters
-        .find(scope.tenant().tenantId(), scope.facility().facilityId(), id)
+        .read(scope.tenant().tenantId(), scope.facility().facilityId(), id, trace)
         .map(e -> ok(HttpStatus.OK, e.version(), EncounterView.from(e)))
         .orElseGet(() -> ResponseEntity.notFound().build());
   }
@@ -90,10 +92,12 @@ public class EncounterController {
   }
 
   @GetMapping("/api/v1/care-episodes/{id}")
-  ResponseEntity<EpisodeView> episode(@PathVariable UUID id) {
+  ResponseEntity<EpisodeView> episode(
+      @PathVariable UUID id,
+      @RequestHeader(value = "traceparent", required = false) String trace) {
     var scope = require(VIEW);
     return encounters
-        .findEpisode(scope.tenant().tenantId(), scope.facility().facilityId(), id)
+        .readEpisode(scope.tenant().tenantId(), scope.facility().facilityId(), id, trace)
         .map(e -> ok(HttpStatus.OK, e.version(), EpisodeView.from(e)))
         .orElseGet(() -> ResponseEntity.notFound().build());
   }
