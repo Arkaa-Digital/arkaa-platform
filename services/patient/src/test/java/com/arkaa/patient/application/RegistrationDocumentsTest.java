@@ -8,6 +8,7 @@ import com.arkaa.kernel.domain.FacilityContext;
 import com.arkaa.kernel.domain.TenantContext;
 import com.arkaa.patient.application.Directory.Context;
 import com.arkaa.patient.application.RegistrationDocuments.DocumentServiceUnavailable;
+import com.arkaa.patient.application.RegistrationDocuments.PatientNotActive;
 import com.arkaa.patient.application.RegistrationDocuments.PatientNotFound;
 import com.arkaa.patient.domain.PrintedDocumentPolicy.Issue;
 import com.arkaa.patient.domain.PrintedDocumentPolicy.Reason;
@@ -33,6 +34,8 @@ class RegistrationDocumentsTest
   private final List<String> audited = new ArrayList<>();
   private OptionalInt last = OptionalInt.empty();
   private boolean visible = true;
+  private boolean active = true;
+  private final List<String> calls = new ArrayList<>();
   private boolean rendererDown;
 
   private RequestDataScope user(Map<String, Scope> grants) {
@@ -50,7 +53,18 @@ class RegistrationDocumentsTest
   }
 
   @Override
+  public boolean active(Context c, UUID id) {
+    return active;
+  }
+
+  @Override
+  public void lock(Context c, UUID id, String type) {
+    calls.add("lock:" + type);
+  }
+
+  @Override
   public OptionalInt lastReprint(Context c, UUID id, String type) {
+    calls.add("last:" + type);
     return last;
   }
 
@@ -66,6 +80,7 @@ class RegistrationDocumentsTest
 
   @Override
   public RegistrationDocuments.Rendered render(Context c, UUID id, String type, int reprintNo) {
+    calls.add("render:" + type);
     if (rendererDown) throw new DocumentServiceUnavailable();
     return new RegistrationDocuments.Rendered(UUID.randomUUID(), "https://files.example/d");
   }
@@ -125,5 +140,21 @@ class RegistrationDocumentsTest
         () -> service.issue(printer(), key, patient, "PATIENT_REG_SLIP", null, null));
     assertTrue(recorded.isEmpty());
     assertTrue(audited.isEmpty());
+  }
+
+  @Test
+  void anInactivePatientIsNotActiveAndNothingIsRenderedOrRecorded() {
+    active = false;
+    assertThrows(
+        PatientNotActive.class, () -> service.issue(printer(), key, patient, CARD, null, null));
+    assertTrue(calls.isEmpty());
+    assertTrue(recorded.isEmpty());
+    assertTrue(audited.isEmpty());
+  }
+
+  @Test
+  void theReprintNumberIsReadUnderTheLockBeforeRendering() {
+    service.issue(printer(), key, patient, CARD, null, null);
+    assertEquals(List.of("lock:PATIENT_CARD", "last:PATIENT_CARD", "render:PATIENT_CARD"), calls);
   }
 }

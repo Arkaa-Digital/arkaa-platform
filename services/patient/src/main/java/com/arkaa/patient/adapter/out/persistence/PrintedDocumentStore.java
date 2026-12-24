@@ -34,6 +34,31 @@ public final class PrintedDocumentStore implements RegistrationDocuments.Store {
   }
 
   @Override
+  public boolean active(Context c, UUID patient) {
+    Long count =
+        jdbc.sql(
+                """
+                SELECT count(*) FROM patient_service.visible_patient
+                WHERE tenant_id=:tenant AND facility_id=:facility AND id=:patient
+                  AND status='ACTIVE'
+                """)
+            .param("tenant", c.tenant())
+            .param("facility", c.facility())
+            .param("patient", patient)
+            .query(Long.class)
+            .single();
+    return count > 0;
+  }
+
+  @Override
+  public void lock(Context c, UUID patient, String type) {
+    jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
+        .param("key", "patient_printed_document:" + c.tenant() + ":" + patient + ":" + type)
+        .query()
+        .singleRow();
+  }
+
+  @Override
   public OptionalInt lastReprint(Context c, UUID patient, String type) {
     Integer last =
         jdbc.sql(

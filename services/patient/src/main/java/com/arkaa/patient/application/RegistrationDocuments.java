@@ -15,7 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * PAT-101: issues a registration card or slip for a patient visible at the selected facility. The
  * document is rendered first; only a rendered document is recorded and audited, so a failed render
- * leaves the registration unchanged and the user prints later from the details.
+ * leaves the registration unchanged and the user prints later from the details. Only an active
+ * patient is printed for, and the reprint number is taken under a per-patient, per-type lock so a
+ * rendered document is never refused by a concurrent issue when it is recorded.
  */
 public class RegistrationDocuments {
   static final Set<String> TYPES = Set.of("PATIENT_CARD", "PATIENT_REG_SLIP");
@@ -24,6 +26,15 @@ public class RegistrationDocuments {
   public interface Store {
     /** True only for a patient of the caller's tenant that the caller may see. */
     boolean visible(Context c, UUID patient);
+
+    /** True only for a visible patient whose status is ACTIVE. */
+    boolean active(Context c, UUID patient);
+
+    /**
+     * Serialises issues of one document type for one patient until the transaction ends, so the
+     * reprint number read next cannot be taken by a concurrent issue after rendering.
+     */
+    void lock(Context c, UUID patient, String type);
 
     OptionalInt lastReprint(Context c, UUID patient, String type);
 
@@ -46,6 +57,13 @@ public class RegistrationDocuments {
   public static final class PatientNotFound extends RuntimeException {
     public PatientNotFound() {
       super("PATIENT_NOT_FOUND");
+    }
+  }
+
+  /** Answered as 409 PATIENT_NOT_ACTIVE: the record is inactive; nothing is printed. */
+  public static final class PatientNotActive extends RuntimeException {
+    public PatientNotActive() {
+      super("PATIENT_NOT_ACTIVE");
     }
   }
 
@@ -87,6 +105,10 @@ public class RegistrationDocuments {
     if (patient == null || !store.visible(c, patient)) {
       throw new PatientNotFound();
     }
+    if (!store.active(c, patient)) {
+      throw new PatientNotActive();
+    }
+    store.lock(c, patient, type);
     var issue = PrintedDocumentPolicy.next(store.lastReprint(c, patient, type), reason, reasonText);
     var rendered = renderer.render(c, patient, type, issue.reprintNo());
     store.record(c, patient, type, rendered.documentId(), issue);

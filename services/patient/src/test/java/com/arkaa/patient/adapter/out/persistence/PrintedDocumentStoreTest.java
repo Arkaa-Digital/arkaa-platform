@@ -94,6 +94,27 @@ class PrintedDocumentStoreTest {
   }
 
   @Test
+  void onlyAnActivePatientIsActive() {
+    var id = patient();
+    assertTrue(store.active(context(TENANT), id));
+    assertFalse(store.active(context(UUID.randomUUID()), id));
+    db.update("update patient_service.patient_master set status = 'INACTIVE' where id = ?", id);
+    assertTrue(store.visible(context(TENANT), id));
+    assertFalse(store.active(context(TENANT), id));
+  }
+
+  @Test
+  void theIssueLockIsHeldUntilTheTransactionEnds() {
+    var id = patient();
+    var c = context(TENANT);
+    store.lock(c, id, "PATIENT_CARD");
+    assertEquals(
+        0,
+        db.queryForObject(
+            "select count(*) from pg_locks where locktype = 'advisory'", Integer.class));
+  }
+
+  @Test
   void reprintsAreNumberedAndAudited() {
     var id = patient();
     var c = context(TENANT);
