@@ -7,6 +7,7 @@ import com.arkaa.document.application.DocumentService;
 import com.arkaa.document.application.DocumentService.PdfStorage;
 import java.net.URI;
 import java.time.Clock;
+import java.time.OffsetDateTime;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -62,11 +63,23 @@ public class DocumentConfiguration {
         .build();
   }
 
+  /**
+   * Public, unauthenticated answer: genuine or not, the document type, the hospital and the issue
+   * date only. The document number is never shown, as it may identify a patient (PAT-101 Q4).
+   */
+  public record PublicVerification(
+      String status, String documentType, String hospital, OffsetDateTime issuedAt) {}
+
   @RestController
   public record VerificationEndpoint(DocumentStore store) {
     @GetMapping(VERIFY_PATH + "{code}")
-    public ResponseEntity<Verification> verify(@PathVariable("code") String code) {
-      return ResponseEntity.ofNullable(store.verify(code));
+    public ResponseEntity<PublicVerification> verify(@PathVariable("code") String code) {
+      Verification found = store.verify(code);
+      return ResponseEntity.ofNullable(
+          found == null
+              ? null
+              : new PublicVerification(
+                  found.status(), found.documentType(), found.hospital(), found.issuedAt()));
     }
   }
 }

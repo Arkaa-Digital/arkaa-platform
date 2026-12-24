@@ -51,7 +51,7 @@ class DocumentVerificationTest {
                 OffsetDateTime.parse("2026-12-07T10:00:00Z")));
     mvc.perform(get(PATH + code))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.documentNumber").value("CARD-001"))
+        .andExpect(jsonPath("$.documentNumber").doesNotExist())
         .andExpect(jsonPath("$.hospital").value("Demo Hospital"))
         .andExpect(jsonPath("$.fileId").doesNotExist())
         .andExpect(jsonPath("$.patientId").doesNotExist());

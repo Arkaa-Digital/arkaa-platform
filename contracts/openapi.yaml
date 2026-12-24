@@ -707,7 +707,7 @@ components:
       enum: [PATIENT_CARD, PATIENT_REG_SLIP]
     PatientDocumentReason:
       type: string
-      enum: [LOST, DAMAGED, DETAILS_CHANGED, OTHER]
+      enum: [LOST, DAMAGED, OTHER]
     PatientDocumentRequest:
       type: object
       additionalProperties: false
@@ -715,7 +715,7 @@ components:
       properties:
         documentType: {$ref: '#/components/schemas/PatientDocumentType'}
         reasonCode: {$ref: '#/components/schemas/PatientDocumentReason'}
-        reasonText: {type: string, maxLength: 200, description: Required when reasonCode is OTHER}
+        reasonText: {type: string, maxLength: 200, description: 'Required when reasonCode is OTHER, 5 to 200 characters'}
     PatientDocumentIssued:
       type: object
       additionalProperties: false

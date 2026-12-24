@@ -37,7 +37,7 @@ class PrintedDocumentPolicyTest {
     var blank =
         assertThrows(
             RefusedException.class,
-            () -> PrintedDocumentPolicy.next(OptionalInt.of(0), Reason.OTHER, "  "));
+            () -> PrintedDocumentPolicy.next(OptionalInt.of(0), Reason.OTHER, "  abc "));
     assertEquals(Refusal.REPRINT_REASON_REQUIRED, blank.refusal());
     var tooLong =
         assertThrows(

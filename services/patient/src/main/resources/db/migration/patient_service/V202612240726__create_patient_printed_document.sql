@@ -23,11 +23,11 @@ CREATE TABLE patient_printed_document (
     CONSTRAINT ck_patient_printed_document__document_type
         CHECK (document_type IN ('PATIENT_CARD', 'PATIENT_REG_SLIP')),
     CONSTRAINT ck_patient_printed_document__reason_code
-        CHECK (reason_code IS NULL OR reason_code IN ('LOST', 'DAMAGED', 'DETAILS_CHANGED', 'OTHER')),
+        CHECK (reason_code IS NULL OR reason_code IN ('LOST', 'DAMAGED', 'OTHER')),
     CONSTRAINT ck_patient_printed_document__reprint_reason CHECK (
         (reprint_no = 0 AND reason_code IS NULL AND reason_text IS NULL)
         OR (reprint_no > 0 AND reason_code IS NOT NULL
-            AND (reason_code <> 'OTHER' OR (reason_text IS NOT NULL AND length(btrim(reason_text)) > 0)))
+            AND (reason_code <> 'OTHER' OR (reason_text IS NOT NULL AND length(btrim(reason_text)) BETWEEN 5 AND 200)))
     ),
     CONSTRAINT ck_patient_printed_document__deleted_consistency
         CHECK ((deleted_at IS NULL) = (deleted_by IS NULL))

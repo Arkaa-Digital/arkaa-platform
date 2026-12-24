@@ -7,12 +7,12 @@ import java.util.OptionalInt;
  * reason, is numbered after the last issue and is audited. Free text is kept only for "other".
  */
 public final class PrintedDocumentPolicy {
+  static final int MIN_REASON_TEXT = 5;
   static final int MAX_REASON_TEXT = 200;
 
   public enum Reason {
     LOST,
     DAMAGED,
-    DETAILS_CHANGED,
     OTHER
   }
 
@@ -55,7 +55,7 @@ public final class PrintedDocumentPolicy {
     String text = null;
     if (reason == Reason.OTHER) {
       text = reasonText == null ? "" : reasonText.strip();
-      if (text.isEmpty()) {
+      if (text.length() < MIN_REASON_TEXT) {
         throw new RefusedException(Refusal.REPRINT_REASON_REQUIRED);
       }
       if (text.length() > MAX_REASON_TEXT) {
