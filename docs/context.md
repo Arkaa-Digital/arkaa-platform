@@ -128,7 +128,9 @@ The organisation executable exposes the current tenant profile and facility admi
 Migrate `organisation_service` and grant the runtime tenant-scoped access to profiles,
 facilities and the event outbox. Facility codes are immutable. Deactivation preserves the
 record and its effective date. Tenant onboarding and occupancy-dependent bed changes
-remain separate workflows.
+remain separate workflows. The service relays its outbox per tenant under a fixed system
+actor; it lists tenants through `organisation_service.list_tenant_ids()`, which returns ids
+only and is executable by `organisation_service_app` alone (CORE-044).
 
 CORE-033 in progress: service schemas use the `<name>_service` suffix and migration
 baselines use timestamped names. Tenant policies use table-specific names, and
