@@ -4,6 +4,8 @@ DECLARE
     service_schema text;
     owner_role text;
     app_role text;
+    reference_role text;
+    reference_table text;
     relation record;
 BEGIN
     REVOKE CREATE ON SCHEMA public FROM PUBLIC;
@@ -76,6 +78,42 @@ BEGIN
             AND to_regprocedure('document_service.verify_document(text)') IS NOT NULL THEN
             GRANT EXECUTE ON FUNCTION document_service.verify_document(text) TO document_service_app;
         END IF;
+    END LOOP;
+
+    -- Event consumers that keep read-only reference tables (CORE-036) write through their own role:
+    -- the reference table and the inbox only, never the application tables.
+    FOREACH service_schema IN ARRAY ARRAY['encounter_service', 'order_service'] LOOP
+        reference_role := service_schema || '_reference';
+        reference_table := CASE service_schema
+            WHEN 'encounter_service' THEN 'patient_reference' ELSE 'encounter_reference' END;
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = reference_role) THEN
+            EXECUTE format('CREATE ROLE %I NOLOGIN NOBYPASSRLS', reference_role);
+        END IF;
+        IF EXISTS (
+            SELECT 1 FROM pg_roles
+            WHERE rolname = reference_role
+              AND (rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole OR rolreplication)
+        ) THEN
+            RAISE EXCEPTION 'Service roles must not have cluster privileges for %', service_schema;
+        END IF;
+        EXECUTE format('ALTER ROLE %I SET search_path TO %I', reference_role, service_schema);
+        EXECUTE format('REVOKE ALL ON SCHEMA %I FROM %I', service_schema, reference_role);
+        EXECUTE format('GRANT USAGE ON SCHEMA %I TO %I', service_schema, reference_role);
+        FOR relation IN
+            SELECT c.relname
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = service_schema AND c.relkind IN ('r', 'p')
+        LOOP
+            EXECUTE format('REVOKE ALL ON TABLE %I.%I FROM %I',
+                           service_schema, relation.relname, reference_role);
+            IF relation.relname = reference_table THEN
+                EXECUTE format('GRANT SELECT, INSERT, UPDATE ON TABLE %I.%I TO %I',
+                               service_schema, relation.relname, reference_role);
+            ELSIF relation.relname = 'processed_event' THEN
+                EXECUTE format('GRANT SELECT, INSERT ON TABLE %I.%I TO %I',
+                               service_schema, relation.relname, reference_role);
+            END IF;
+        END LOOP;
     END LOOP;
 END;
 $$;
