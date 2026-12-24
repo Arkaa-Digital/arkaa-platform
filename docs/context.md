@@ -306,5 +306,14 @@ CORE-020 order service (`order_service`, services/order): POST and GET /api/v1/o
 encounter in the read-only encounter_reference table (filled from encounter events) and active items;
 only a placed order can be cancelled, with a reason. ord.order.placed.v1 and ord.order.cancelled.v1
 carry identifiers only, never the clinical note.
-Until CORE-036 (arkaa-platform#84) adds the event consumers, nothing fills patient_reference or
-encounter_reference outside tests, so encounters and orders are refused in a deployment.
+CORE-036 reference consumers: in distributed runtimes that set `arkaa.reference-consumer.datasource.url`,
+`username` and `password`, the encounter service keeps patient_reference from `patient.events`
+(pat.patient.registered, deactivated, deceased and merged .v1) and the order service keeps
+encounter_reference from `encounter.events` (started, finished). Grant the consumer's login role
+membership of `encounter_service_reference` or `order_service_reference` (created by
+config/provision-service-schemas.sql): it may write only the reference table and the inbox
+(processed_event); the `_app` roles stay read-only on the reference tables. Each event is applied once
+per event id; statuses only move forward (patient ACTIVE, INACTIVE, DECEASED, MERGED; encounter OPEN,
+FINISHED), so repeated and out-of-order events converge. Malformed events go straight to the
+`<topic>-dlt` topic; other failures retry for up to 10 minutes first. The patient service does not
+publish the patient events yet; until it does, patient_reference stays empty outside tests.
