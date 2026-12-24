@@ -7,7 +7,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Instant;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.access.AccessDeniedException;
@@ -17,6 +19,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 final class DataScopeFilter extends OncePerRequestFilter {
   private static final Logger AUDIT = LoggerFactory.getLogger("arkaa.audit.service-call");
+  private static final Pattern IDENTIFIER =
+      Pattern.compile("(?<=/)(?:[0-9a-fA-F-]{8,}|[0-9]+|[^/]*%[^/]*)(?=/|$)");
   private final ServiceClientAllowList serviceClients;
 
   DataScopeFilter(ServiceClientAllowList serviceClients) {
@@ -60,12 +64,12 @@ final class DataScopeFilter extends OncePerRequestFilter {
             serviceClients);
     String client = ServiceTokens.client(jwt.getToken());
     AUDIT.info(
-        "service call client={} tenant={} facility={} method={} path={} at={}",
+        "service call client={} tenant={} facility={} operations={} route={} at={}",
         client,
         scope.tenant().tenantId(),
         scope.facility().facilityId(),
-        request.getMethod(),
-        request.getRequestURI(),
+        new TreeSet<>(scope.permissions().keySet()),
+        route(request.getMethod(), request.getRequestURI()),
         Instant.now());
     try {
       ScopedValue.where(ServiceCaller.CURRENT, client)
@@ -78,6 +82,11 @@ final class DataScopeFilter extends OncePerRequestFilter {
     } catch (Exception failure) {
       throw new ServletException(failure);
     }
+  }
+
+  /** The route without identifiers, so the audit log never stores a patient or record id. */
+  static String route(String method, String uri) {
+    return method + " " + IDENTIFIER.matcher(uri).replaceAll("{id}");
   }
 
   private static String single(HttpServletRequest request, String name) {
