@@ -15,13 +15,17 @@ import org.springframework.security.access.AccessDeniedException;
  * PAT-101: service-to-service document generation (POST /api/document/v1/documents). The caller
  * needs DOC.DOCUMENT.GENERATE at facility or tenant scope; the document is rendered from the active
  * template of the caller's selected facility only, never of a facility named in the request. Fields
- * are printed as given, so callers send masked identifiers only.
+ * are printed as given, so callers send masked identifiers only; a field named for Aadhaar or ABHA
+ * that still holds a full 12 or 14 digit number is refused, so the masking rule (AC-PAT1-01..03)
+ * also holds at the printer.
  */
 public class DocumentGeneration {
   public static final String PERMISSION = "DOC.DOCUMENT.GENERATE";
   private static final Pattern TEMPLATE = Pattern.compile("^[A-Z][A-Z0-9_]{1,63}$");
   private static final Pattern LANGUAGE = Pattern.compile("^[a-z]{2}(-[A-Z]{2})?$");
   private static final Pattern FIELD = Pattern.compile("^[A-Za-z][A-Za-z0-9_]{0,63}$");
+  private static final Pattern NATIONAL_ID_FIELD = Pattern.compile("(?i).*(aadhaar|aadhar|abha).*");
+  private static final Pattern FULL_NUMBER = Pattern.compile("\\d{12,}");
 
   public record Request(
       String templateCode,
@@ -87,7 +91,16 @@ public class DocumentGeneration {
         .forEach((name, value) -> {
           require(name != null && FIELD.matcher(name).matches(), "fields");
           require(value != null && value.length() <= 500, "fields");
+          require(masked(name, value), "fields");
         });
+  }
+
+  /** Aadhaar (12 digits) and ABHA numbers (14 digits) may only be printed masked. */
+  static boolean masked(String name, String value) {
+    if (!NATIONAL_ID_FIELD.matcher(name).matches()) {
+      return true;
+    }
+    return !FULL_NUMBER.matcher(value.replaceAll("[\\s-]", "")).find();
   }
 
   private static boolean text(String value, int max) {

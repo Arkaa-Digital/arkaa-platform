@@ -88,6 +88,38 @@ class DocumentGenerationTest {
   }
 
   @Test
+  void refusesUnmaskedAadhaarOrAbhaNumbersBeforeRendering() {
+    var u = user(Map.of(DocumentGeneration.PERMISSION, Scope.TENANT));
+    List<Map<String, String>> unmasked =
+        List.of(
+            Map.of("aadhaar", "2345 6789 0123"),
+            Map.of("aadhaar", "234567890123"),
+            Map.of("guardianAadhaar", "2345-6789-0123"),
+            Map.of("abha", "91-1234-5678-9012"),
+            Map.of("ABHA_NUMBER", "91123456789012"));
+    for (var fields : unmasked) {
+      assertThrows(
+          InvalidRequest.class,
+          () -> generation.generate(u, UUID.randomUUID(), request("PATIENT_REG_SLIP", fields)));
+    }
+    verifyNoInteractions(documents);
+  }
+
+  @Test
+  void acceptsMaskedAadhaarAndAbhaAndLongNumbersInOtherFields() {
+    var u = user(Map.of(DocumentGeneration.PERMISSION, Scope.TENANT));
+    var generated = new Generated(UUID.randomUUID(), "code", URI.create("https://files.test/x"));
+    when(documents.generate(eq("PATIENT_REG_SLIP"), eq("en"), eq(facility), any()))
+        .thenReturn(generated);
+    var fields = new HashMap<String, String>();
+    fields.put("aadhaar", "XXXX XXXX 0123");
+    fields.put("abha", "XX-XXXX-XXXX-9012");
+    fields.put("mobile", "+91 98765 43210");
+    assertEquals(
+        generated, generation.generate(u, UUID.randomUUID(), request("PATIENT_REG_SLIP", fields)));
+  }
+
+  @Test
   void refusesInvalidRequestsBeforeRendering() {
     var u = user(Map.of(DocumentGeneration.PERMISSION, Scope.TENANT));
     var card = request("PATIENT_CARD", Map.of());
