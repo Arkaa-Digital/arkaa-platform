@@ -239,8 +239,18 @@ vault, and disabling or deleting the last working provider is refused while loca
 login is off. Settings, providers and encrypted client secrets have tenant-isolated tables
 (row-level security, audit columns); secrets sit in their own table that no read
 path selects. Client secrets are encrypted with AES-GCM bound to tenant and provider; the
-vault has no read operation for the API. The HTTP adapter, user endpoints and
-live sign-in integration remain pending.
+vault has no read operation for the API. The service serves `/api/v1/identity/settings`
+(GET, PUT) and `/api/v1/identity/providers` (list, create, update, test, enable, disable,
+delete); every route takes tenant and actor only from the signed session and needs tenant-wide
+ADMIN.IDENTITY.READ or ADMIN.IDENTITY.MANAGE. Updating a provider's type, issuer, client or
+secret clears its test result and disables it until it is tested again. The provider test
+fetches the discovery document or metadata only from HTTPS hosts whose every resolved address
+is public, with no redirects and a 256 KiB limit. Set `arkaa.auth.identity.provider-secret-key`
+(base64, 256-bit) and `arkaa.auth.identity.provider-secret-key-reference`; without a key,
+adding a provider or a new secret is refused before anything is stored. The secret is written
+after the provider row in a separate transaction, so a vault failure can leave a provider with
+no secret; it stays disabled and untested. User endpoints and live sign-in integration remain
+pending.
 
 CORE-028 work in progress runs published workflow versions through tenant-scoped
 connector ports. Run and step records use encrypted checkpoints and stable
