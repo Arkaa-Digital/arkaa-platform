@@ -2,7 +2,9 @@ package com.arkaa.auth.adapter.in.web;
 
 import com.arkaa.auth.application.EffectivePermissions;
 import com.arkaa.auth.application.FacilityAssignments;
+import com.arkaa.auth.application.FacilityLabels;
 import com.arkaa.auth.application.FacilityRoleGrants;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -26,23 +28,26 @@ final class EffectivePermissionController {
   private final FacilityAssignments assignments;
   private final FacilityRoleGrants grants;
   private final FacilityTokens tokens;
+  private final FacilityLabels labels;
 
   EffectivePermissionController(
       EffectivePermissions permissions,
       FacilityAssignments assignments,
       FacilityRoleGrants grants,
-      FacilityTokens tokens) {
+      FacilityTokens tokens,
+      FacilityLabels labels) {
     this.permissions = permissions;
     this.assignments = assignments;
     this.grants = grants;
     this.tokens = tokens;
+    this.labels = labels;
   }
 
   @GetMapping("/api/v1/me")
   ResponseEntity<?> bootstrap(@AuthenticationPrincipal Jwt jwt) {
     var tenant = tenant(jwt);
     var user = UUID.fromString(Objects.requireNonNull(jwt.getSubject()));
-    var facilities = assignments.assigned(tenant, user);
+    var facilities = available(tenant, user);
     if (facilities.isEmpty() || !permissions.identityEnabled(tenant, user)) return denied();
     return ok(
         Map.of(
@@ -60,7 +65,9 @@ final class EffectivePermissionController {
                     Objects.requireNonNullElse(
                         jwt.getClaimAsString("tenant_name"), tenant.toString())),
             "facilities",
-                facilities.stream().map(id -> Map.of("id", id, "name", id.toString())).toList(),
+                facilities.entrySet().stream()
+                    .map(entry -> Map.of("id", entry.getKey(), "name", entry.getValue()))
+                    .toList(),
             "permissions", List.of(),
             "licensedModules",
                 Objects.requireNonNullElse(
@@ -74,7 +81,7 @@ final class EffectivePermissionController {
     var tenant = tenant(jwt);
     var user = UUID.fromString(Objects.requireNonNull(jwt.getSubject()));
     if (selection.facilityId() == null
-        || !assignments.assigned(tenant, user).contains(selection.facilityId())
+        || !available(tenant, user).containsKey(selection.facilityId())
         || !permissions.identityEnabled(tenant, user)
         || tokens.expired(jwt)) return denied();
     return ok(Map.of("facilityToken", tokens.issue(jwt, selection.facilityId())));
@@ -105,6 +112,23 @@ final class EffectivePermissionController {
     if (!permissions.identityEnabled(tenant, user)) return denied();
     var roles = grants.activeRoles(tenant, facility, user);
     return roles.isEmpty() ? denied() : ok(roles);
+  }
+
+  /**
+   * Assigned facilities with their names, in assignment order. A facility whose label says it is
+   * deactivated is left out; one without a label keeps its ID as the name.
+   */
+  private Map<UUID, String> available(UUID tenant, UUID user) {
+    var assigned = assignments.assigned(tenant, user);
+    var known =
+        assigned.isEmpty() ? Map.<UUID, FacilityLabels.Label>of() : labels.labels(tenant, assigned);
+    var result = new LinkedHashMap<UUID, String>();
+    for (var id : assigned) {
+      var label = known.get(id);
+      if (label == null) result.put(id, id.toString());
+      else if (label.active()) result.put(id, label.name());
+    }
+    return result;
   }
 
   private static UUID tenant(Jwt jwt) {

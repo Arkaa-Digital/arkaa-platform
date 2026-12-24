@@ -4,9 +4,13 @@ import com.arkaa.auth.application.EffectivePermissions.Account;
 import com.arkaa.auth.application.EffectivePermissions.AccountLookup;
 import com.arkaa.auth.application.EffectivePermissions.Grant;
 import com.arkaa.auth.application.FacilityAssignments;
+import com.arkaa.auth.application.FacilityLabels;
 import com.arkaa.auth.application.FacilityRoleGrants;
 import com.arkaa.kernel.domain.UuidV7;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -17,7 +21,7 @@ import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 public final class PermissionAccounts
-    implements AccountLookup, FacilityAssignments, FacilityRoleGrants {
+    implements AccountLookup, FacilityAssignments, FacilityLabels, FacilityRoleGrants {
   private static final int MAX_PERMISSIONS = 10_000;
   private static final String ACCESS =
       """
@@ -63,6 +67,30 @@ public final class PermissionAccounts
           }
           return Optional.of(
               new Account(true, List.of(new Grant(facility, true, Set.copyOf(codes)))));
+        }));
+  }
+
+  @Override
+  public Map<UUID, Label> labels(UUID tenant, Collection<UUID> facilities) {
+    if (facilities.isEmpty()) {
+      return Map.of();
+    }
+    return Objects.requireNonNull(
+        read.execute(status -> {
+          tenantScope(tenant);
+          var result = new HashMap<UUID, Label>();
+          jdbc.query(
+              """
+              SELECT id, name, active FROM auth_service.facility_label
+              WHERE tenant_id = ? AND id = ANY (?) AND deleted_at IS NULL
+              """,
+              row -> {
+                result.put(
+                    row.getObject(1, UUID.class), new Label(row.getString(2), row.getBoolean(3)));
+              },
+              tenant,
+              facilities.toArray(UUID[]::new));
+          return Map.copyOf(result);
         }));
   }
 
