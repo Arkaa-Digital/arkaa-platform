@@ -14,6 +14,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public final class NumberSeriesStore {
   /** Series kept per GST registration: gap-free, financial-year, resolved from the facility. */
   private static final Set<String> GST_SERIES = Set.of("INVOICE", "BILL_OF_SUPPLY", "CREDIT_NOTE");
+
   private static final String UHID = "UHID";
   private final JdbcOperations jdbc;
   private final ConfigurationStore settings;
