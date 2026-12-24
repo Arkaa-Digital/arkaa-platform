@@ -117,8 +117,7 @@ class UserDirectoryTest {
         UUID.randomUUID(), name, username, username + "@example.in", null, enabled, locked);
   }
 
-  private static final class MemoryAccounts
-      implements UserDirectory.Accounts, UserDirectory.Audit {
+  private static final class MemoryAccounts implements UserDirectory.Accounts, UserDirectory.Audit {
     private final List<UUID> tenants = new ArrayList<>();
     private final List<Account> rows = new ArrayList<>();
     final List<String> audit = new ArrayList<>();
