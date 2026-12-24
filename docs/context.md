@@ -97,6 +97,10 @@ invoice series and facility registration mappings through trusted billing config
 the allocation runtime reads those mappings and updates only counters and the ledger.
 Facilities in one tenant with the same registration share the financial-year sequence.
 Cancellation records the reason while preserving the allocation.
+CFG-101: `BILL_OF_SUPPLY` and `CREDIT_NOTE` series also belong to a GST registration, with the
+same tenant-wide, gap-free, financial-year rules as `INVOICE`; each needs the invoice series of that
+registration in the same tenant, a registration has one series per code across tenants, and their
+numbers are limited to 16 characters (letters, digits, `-` and `/`).
 `GlobalIndicatorLookup` serves selectable values with tenant display overrides.
 Use a read-only tenant transaction for the five-minute cache. Phase 0 detail
 seeds are demo-only. Enable them explicitly for demo environments.
