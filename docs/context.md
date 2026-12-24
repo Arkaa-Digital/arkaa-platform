@@ -177,7 +177,8 @@ cannot happen until identity numbers are accepted. Registration is audited as RE
 only) through the outbox to `patient.events`; Aadhaar, PAN and passport are not accepted here.
 CORE-038: `GET /api/v1/patients/{id}` (`PAT.PATIENT.READ`) answers a patient visible at the facility,
 or one the caller registered there that is not yet classified (never VIP or medico-legal); anything
-else is 404 `PATIENT_NOT_FOUND`. Reads are audited as READ; the mobile is masked.
+else is 404 `PATIENT_NOT_FOUND`. Reads are audited as READ; the mobile is masked. List and duplicate
+rows carry the UHID.
 
 Next: see issues labelled `status:ready`.
 

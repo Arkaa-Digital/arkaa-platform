@@ -25,13 +25,14 @@ public final class PatientStore implements Directory {
 
   private static final String FIELDS =
       """
-      id,full_name,coalesce(extract(year from age(current_date,date_of_birth))::int,age_years) AS years,
+      id,uhid,full_name,coalesce(extract(year from age(current_date,date_of_birth))::int,age_years) AS years,
       gender,blood_group,status,created_at,is_emergency
       """;
 
   private static Row read(ResultSet r) throws SQLException {
     return new Row(
         r.getObject("id", UUID.class),
+        r.getString("uhid"),
         r.getString("full_name"),
         r.getObject("years", Integer.class),
         r.getString("gender"),

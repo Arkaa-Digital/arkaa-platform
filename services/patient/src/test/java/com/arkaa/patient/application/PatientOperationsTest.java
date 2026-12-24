@@ -22,7 +22,7 @@ class PatientOperationsTest implements Directory {
   private final Filter filter =
       new Filter("ALL", null, null, null, null, null, null, null, 1, null);
   private final Row row =
-      new Row(actor, "Example", 30, "OTHER", null, "ACTIVE", Instant.EPOCH, false);
+      new Row(actor, "OPD00000001", "Example", 30, "OTHER", null, "ACTIVE", Instant.EPOCH, false);
   private String audit;
   private boolean failed;
 
