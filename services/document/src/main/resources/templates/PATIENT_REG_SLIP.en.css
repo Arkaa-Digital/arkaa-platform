@@ -1,0 +1,10 @@
+@page { margin: 12mm; }
+body { font-family: sans-serif; font-size: 10pt; color: #111; }
+h1 { font-size: 14pt; margin: 0 0 2mm; }
+h2 { font-size: 11pt; font-weight: normal; margin: 0 0 6mm; }
+.fields { border-collapse: collapse; margin-bottom: 6mm; }
+.fields th { text-align: left; font-weight: normal; color: #555; padding: 1mm 6mm 1mm 0; }
+.fields td { padding: 1mm 0; }
+.barcode { display: block; width: 60mm; height: 12mm; margin-bottom: 4mm; }
+.note, .number { font-size: 8pt; color: #555; }
+body > img[width="72"] { width: 24mm; height: 24mm; }

@@ -3,10 +3,12 @@ package com.arkaa.document.adapter;
 import static com.arkaa.document.application.DocumentService.VERIFY_PATH;
 
 import com.arkaa.document.adapter.DocumentStore.Verification;
+import com.arkaa.document.application.DocumentGeneration;
 import com.arkaa.document.application.DocumentService;
 import com.arkaa.document.application.DocumentService.PdfStorage;
 import java.net.URI;
 import java.time.Clock;
+import java.time.OffsetDateTime;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -25,7 +27,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 @Configuration(proxyBeanMethods = false)
-@Import(DocumentConfiguration.VerificationEndpoint.class)
+@Import({DocumentConfiguration.VerificationEndpoint.class, GenerationEndpoint.class})
 public class DocumentConfiguration {
   @Bean
   DocumentService documentService(
@@ -48,6 +50,11 @@ public class DocumentConfiguration {
   }
 
   @Bean
+  DocumentGeneration documentGeneration(DocumentService documents) {
+    return new DocumentGeneration(documents);
+  }
+
+  @Bean
   DocumentStore documentStore(JdbcClient sql) {
     return new DocumentStore(sql);
   }
@@ -62,11 +69,21 @@ public class DocumentConfiguration {
         .build();
   }
 
+  /**
+   * Public, unauthenticated answer: genuine or not, the hospital and the issue date only
+   * (AC-PAT1-02). The document number and type are never shown (PAT-101 Q4).
+   */
+  public record PublicVerification(String status, String hospital, OffsetDateTime issuedAt) {}
+
   @RestController
   public record VerificationEndpoint(DocumentStore store) {
     @GetMapping(VERIFY_PATH + "{code}")
-    public ResponseEntity<Verification> verify(@PathVariable("code") String code) {
-      return ResponseEntity.ofNullable(store.verify(code));
+    public ResponseEntity<PublicVerification> verify(@PathVariable("code") String code) {
+      Verification found = store.verify(code);
+      return ResponseEntity.ofNullable(
+          found == null
+              ? null
+              : new PublicVerification(found.status(), found.hospital(), found.issuedAt()));
     }
   }
 }

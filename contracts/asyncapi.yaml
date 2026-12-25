@@ -26,7 +26,14 @@ channels:
     messages:
       orderPlaced: {$ref: '#/components/messages/OrderPlaced'}
       orderCancelled: {$ref: '#/components/messages/OrderCancelled'}
+  patientEvents:
+    address: patient.events
+    messages:
+      patientDocumentIssued: {$ref: '#/components/messages/PatientDocumentIssued'}
 operations:
+  publishPatientEvent:
+    action: send
+    channel: {$ref: '#/channels/patientEvents'}
   receivePatientEvent:
     action: receive
     summary: The encounter service keeps patient_reference (inbox keyed by event id).
@@ -161,6 +168,14 @@ components:
           - $ref: '#/components/messages/PlatformEvent/payload'
           - properties:
               type: {const: ord.order.cancelled.v1}
+    PatientDocumentIssued:
+      name: pat.patient.document-issued.v1
+      summary: A registration card or slip was issued or reprinted; data carries patientId, documentType and reprintNo only.
+      payload:
+        allOf:
+          - $ref: '#/components/messages/PlatformEvent/payload'
+          - properties:
+              type: {const: pat.patient.document-issued.v1}
     PlatformEvent:
       contentType: application/cloudevents+json
       payload:
