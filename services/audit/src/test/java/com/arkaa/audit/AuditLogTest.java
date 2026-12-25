@@ -131,7 +131,7 @@ class AuditLogTest {
             actor,
             null,
             Map.of("TEN.ORG.EXPORT", com.arkaa.platform.security.RequestDataScope.Scope.FACILITY));
-    var api = new AuditApi(runtime, new AuditLog(runtime), (t, u) -> "Editor", () -> scope);
+    var api = new AuditQueries(runtime, new AuditLog(runtime), (t, u) -> "Editor", () -> scope);
     database.execute("call audit_service.create_month(date_trunc('month', now())::date)");
     inTenant(
         tenant,
@@ -139,7 +139,7 @@ class AuditLogTest {
         () -> {
           var result =
               api.export(
-                  new AuditApi.Export(
+                  new AuditQueries.Export(
                       "TEN.ORG",
                       "TEN",
                       "DEPARTMENT",
@@ -178,7 +178,8 @@ class AuditLogTest {
                 "AUD.LOG.VIEW",
                 com.arkaa.platform.security.RequestDataScope.Scope.TENANT));
     var api =
-        new AuditApi(runtime, log, (t, u) -> u.equals(actor) ? "Editor" : "Creator", () -> scope);
+        new AuditQueries(
+            runtime, log, (t, u) -> u.equals(actor) ? "Editor" : "Creator", () -> scope);
     inTenant(
         tenant,
         actor,
@@ -239,7 +240,7 @@ class AuditLogTest {
                   org.springframework.web.server.ResponseStatusException.class,
                   () ->
                       api.export(
-                          new AuditApi.Export(
+                          new AuditQueries.Export(
                               "TEN.ORG", "TEN", "DEPARTMENT", "PAGE", Map.of(), 1, null, "CSV")));
           assertEquals(403, denied.getStatusCode().value());
           assertEquals(
