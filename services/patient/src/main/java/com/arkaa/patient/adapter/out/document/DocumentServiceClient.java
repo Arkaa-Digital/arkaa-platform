@@ -60,8 +60,8 @@ public final class DocumentServiceClient {
   record Created(UUID documentId, URI downloadUrl) {}
 
   /**
-   * @param downloadHost the only host a returned download link may point to (CORE-046); when
-   *     blank, every link is refused and nothing is recorded
+   * @param downloadHost the only host a returned download link may point to (CORE-046); when blank,
+   *     every link is refused and nothing is recorded
    */
   public DocumentServiceClient(URI address, String downloadHost, Credentials credentials) {
     this(secureClient(address), downloadHost, credentials);
@@ -130,9 +130,7 @@ public final class DocumentServiceClient {
     } catch (RestClientException failure) {
       throw new DocumentServiceUnavailable();
     }
-    if (created == null
-        || created.documentId() == null
-        || !trustedLink(created.downloadUrl())) {
+    if (created == null || created.documentId() == null || !trustedLink(created.downloadUrl())) {
       throw new DocumentServiceUnavailable();
     }
     return new Rendered(created.documentId(), created.downloadUrl().toString());

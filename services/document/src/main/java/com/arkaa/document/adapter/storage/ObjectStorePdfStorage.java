@@ -11,8 +11,8 @@ import java.util.UUID;
 
 /**
  * Keeps rendered PDFs in the document service's private bucket through the file module's object
- * store adapter (signed upload) and answers a signed download link valid for 60 seconds
- * (CORE-046). Any storage failure throws, so the caller records no document.
+ * store adapter (signed upload) and answers a signed download link valid for 60 seconds (CORE-046).
+ * Any storage failure throws, so the caller records no document.
  */
 public final class ObjectStorePdfStorage implements PdfStorage {
   public static final String MIME = "application/pdf";

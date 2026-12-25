@@ -10,15 +10,19 @@ import org.junit.jupiter.api.Test;
 class StoragePropertiesTest {
   @Test
   void requiresAPrivateBucket() {
-    assertThrows(IllegalArgumentException.class, () -> new StorageProperties(null, null, null, false));
-    assertThrows(IllegalArgumentException.class, () -> new StorageProperties(" ", null, null, false));
+    assertThrows(
+        IllegalArgumentException.class, () -> new StorageProperties(null, null, null, false));
+    assertThrows(
+        IllegalArgumentException.class, () -> new StorageProperties(" ", null, null, false));
   }
 
   @Test
   void requiresAnHttpsEndpoint() {
     assertThrows(
         IllegalArgumentException.class,
-        () -> new StorageProperties("documents", "ap-south-1", URI.create("http://minio:9000"), true));
+        () ->
+            new StorageProperties(
+                "documents", "ap-south-1", URI.create("http://minio:9000"), true));
     var accepted =
         new StorageProperties("documents", "ap-south-1", URI.create("https://minio:9000"), true);
     assertEquals("documents", accepted.bucket());

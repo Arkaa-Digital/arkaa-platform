@@ -9,8 +9,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Import;
 
 /**
- * CORE-046: the document service as its own application, for the compact and distributed
- * runtimes. Generation is open only to the service clients allow-listed per operation.
+ * CORE-046: the document service as its own application, for the compact and distributed runtimes.
+ * Generation is open only to the service clients allow-listed per operation.
  */
 @SpringBootApplication
 @Import({

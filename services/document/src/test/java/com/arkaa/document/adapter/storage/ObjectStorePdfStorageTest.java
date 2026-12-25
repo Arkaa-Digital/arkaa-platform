@@ -42,7 +42,8 @@ class ObjectStorePdfStorageTest {
     public SignedUrl signGet(String key, String version, Duration ttl) {
       calls.add("get " + key);
       getTtl = ttl;
-      return new SignedUrl(URI.create(scheme + "://store.test/" + key + "?sig=down"), Map.of(), ttl);
+      return new SignedUrl(
+          URI.create(scheme + "://store.test/" + key + "?sig=down"), Map.of(), ttl);
     }
 
     @Override
@@ -58,33 +59,39 @@ class ObjectStorePdfStorageTest {
     var stored = new ObjectStorePdfStorage(store, (target, body) -> sent[0] = body).store(ID, PDF);
 
     assertEquals(ID, stored.id());
-    assertEquals(URI.create("https://store.test/documents/" + ID + ".pdf?sig=down"), stored.downloadUrl());
+    assertEquals(
+        URI.create("https://store.test/documents/" + ID + ".pdf?sig=down"), stored.downloadUrl());
     assertEquals(Duration.ofSeconds(60), store.getTtl);
     assertEquals(Duration.ofSeconds(60), store.putTtl);
     assertEquals("application/pdf", store.putMime);
     assertEquals(PDF.length, store.putSize);
     assertArrayEquals(PDF, sent[0]);
-    assertEquals(List.of("put documents/" + ID + ".pdf", "get documents/" + ID + ".pdf"), store.calls);
+    assertEquals(
+        List.of("put documents/" + ID + ".pdf", "get documents/" + ID + ".pdf"), store.calls);
   }
 
   @Test
   void uploadFailureAnswersNoLink() {
     var store = new FakeStore();
-    var storage = new ObjectStorePdfStorage(store, (target, body) -> {
-      throw new IOException("refused");
-    });
+    var storage =
+        new ObjectStorePdfStorage(
+            store,
+            (target, body) -> {
+              throw new IOException("refused");
+            });
     assertThrows(ObjectStorePdfStorage.StorageFailed.class, () -> storage.store(ID, PDF));
     assertNull(store.getTtl);
   }
 
   @Test
   void signingFailureIsAStorageFailure() {
-    var store = new FakeStore() {
-      @Override
-      public SignedUrl signPut(String key, String mime, long size, Duration ttl) {
-        throw new IllegalStateException("bucket unavailable");
-      }
-    };
+    var store =
+        new FakeStore() {
+          @Override
+          public SignedUrl signPut(String key, String mime, long size, Duration ttl) {
+            throw new IllegalStateException("bucket unavailable");
+          }
+        };
     var storage = new ObjectStorePdfStorage(store, (target, body) -> {});
     assertThrows(ObjectStorePdfStorage.StorageFailed.class, () -> storage.store(ID, PDF));
   }

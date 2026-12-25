@@ -112,7 +112,9 @@ class DocumentServiceClientTest {
     for (var address : refused) {
       assertThrows(
           IllegalArgumentException.class,
-          () -> new DocumentServiceClient(URI.create(address), "files.test", (t, f) -> Optional.of("x")));
+          () ->
+              new DocumentServiceClient(
+                  URI.create(address), "files.test", (t, f) -> Optional.of("x")));
     }
   }
 

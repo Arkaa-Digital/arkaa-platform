@@ -98,7 +98,8 @@ public class PatientApplication {
             throw new DocumentServiceUnavailable();
           };
     } else {
-      generator = new DocumentServiceClient(URI.create(address), downloadHost, credentials)::generate;
+      generator =
+          new DocumentServiceClient(URI.create(address), downloadHost, credentials)::generate;
     }
     var renderer = new DocumentRenderer(store::printable, new FacilityNames(jdbc), generator);
     return new RegistrationDocuments(

@@ -13,8 +13,8 @@ import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /**
- * CORE-046: rendered PDFs go to the document service's own private bucket through the file
- * module's object store adapter. No file service endpoint is called.
+ * CORE-046: rendered PDFs go to the document service's own private bucket through the file module's
+ * object store adapter. No file service endpoint is called.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(DocumentStorageConfiguration.StorageProperties.class)
