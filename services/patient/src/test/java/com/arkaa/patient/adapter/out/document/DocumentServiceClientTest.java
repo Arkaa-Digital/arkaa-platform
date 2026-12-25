@@ -123,6 +123,8 @@ class DocumentServiceClientTest {
     var c = client(Optional.of("service-token"));
     assertTrue(c.trustedLink(URI.create("https://files.test/d?sig=1")));
     assertTrue(c.trustedLink(URI.create("https://FILES.test/d")));
+    assertTrue(c.trustedLink(URI.create("https://files.test:443/d")));
+    assertFalse(c.trustedLink(URI.create("https://files.test:8443/d")));
     assertFalse(c.trustedLink(URI.create("https://other.test/d")));
     assertFalse(c.trustedLink(URI.create("https://files.test.other.test/d")));
     assertFalse(c.trustedLink(URI.create("https://user@files.test/d")));

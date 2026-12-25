@@ -73,12 +73,16 @@ public final class DocumentServiceClient {
     this.credentials = Objects.requireNonNull(credentials, "credentials");
   }
 
-  /** A download link is accepted only over HTTPS on the configured host, without user info. */
+  /**
+   * A download link is accepted only over HTTPS on the configured host and port 443, without user
+   * info.
+   */
   boolean trustedLink(URI link) {
     return link != null
         && !downloadHost.isEmpty()
         && "https".equals(link.getScheme())
         && link.getUserInfo() == null
+        && (link.getPort() == -1 || link.getPort() == 443)
         && link.getHost() != null
         && link.getHost().equalsIgnoreCase(downloadHost);
   }
