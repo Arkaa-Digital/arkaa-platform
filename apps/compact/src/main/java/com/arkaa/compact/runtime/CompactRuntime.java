@@ -2,6 +2,7 @@ package com.arkaa.compact.runtime;
 
 import com.arkaa.auth.AuthApplication;
 import com.arkaa.configuration.ConfigurationApplication;
+import com.arkaa.document.DocumentApplication;
 import com.arkaa.organisation.OrganisationApplication;
 import com.arkaa.patient.PatientApplication;
 import com.arkaa.workflow.WorkflowApplication;
@@ -50,6 +51,7 @@ public final class CompactRuntime implements AutoCloseable {
           case "configuration" -> CompactManifest.Service.CONFIGURATION;
           case "workflow" -> CompactManifest.Service.WORKFLOW;
           case "patient" -> CompactManifest.Service.PATIENT;
+          case "document" -> CompactManifest.Service.DOCUMENT;
           default -> throw new IllegalArgumentException("Unknown compact service route");
         };
     var application = running.get(service);
@@ -67,6 +69,7 @@ public final class CompactRuntime implements AutoCloseable {
           case CONFIGURATION -> ConfigurationApplication.class;
           case WORKFLOW -> WorkflowApplication.class;
           case PATIENT -> PatientApplication.class;
+          case DOCUMENT -> DocumentApplication.class;
         };
     String prefix = "arkaa.compact.services." + service.name().toLowerCase(Locale.ROOT) + ".";
     var options =
@@ -106,6 +109,10 @@ public final class CompactRuntime implements AutoCloseable {
     if (service == CompactManifest.Service.PATIENT) {
       // Identifier keys reach only the patient service (CORE-040).
       builder.environment(serviceEnvironment(environment, "arkaa.patient."));
+    }
+    if (service == CompactManifest.Service.DOCUMENT) {
+      // Storage and verification settings reach only the document service (CORE-046).
+      builder.environment(serviceEnvironment(environment, "arkaa.document."));
     }
     return (ServletWebServerApplicationContext) builder.run(options.toArray(String[]::new));
   }
