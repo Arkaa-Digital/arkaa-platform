@@ -87,9 +87,16 @@ class KeycloakSecurityTest {
       String outsideAudience = serviceToken(http, issuer, "arkaa-outside-service");
       var audit = new ListAppender<ILoggingEvent>();
       audit.start();
-      ((Logger) LoggerFactory.getLogger("arkaa.audit.service-call")).addAppender(audit);
-      var generated = generate(http, port, patientService, TENANT, FACILITY);
-      String entry = audit.list.getLast().getFormattedMessage();
+      var auditLog = (Logger) LoggerFactory.getLogger("arkaa.audit.service-call");
+      auditLog.addAppender(audit);
+      HttpResponse<String> generated;
+      String entry;
+      try {
+        generated = generate(http, port, patientService, TENANT, FACILITY);
+        entry = audit.list.getLast().getFormattedMessage();
+      } finally {
+        auditLog.detachAppender(audit);
+      }
       assertTrue(entry.contains("client=arkaa-patient-service tenant=" + TENANT), entry);
       assertTrue(entry.contains("facility=" + FACILITY), entry);
       assertTrue(entry.contains("operations=[DEMO.ITEM.GENERATE]"), entry);

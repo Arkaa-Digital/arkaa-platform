@@ -62,12 +62,14 @@ final class DataScopeFilter extends OncePerRequestFilter {
             single(request, "X-Facility-Id"),
             serviceClients);
     String client = ServiceTokens.client(jwt.getToken());
+    var completed = false;
     try {
       ScopedValue.where(ServiceCaller.CURRENT, client)
           .call(() -> {
             within(scope, request, response, chain);
             return null;
           });
+      completed = true;
     } catch (IOException | ServletException | RuntimeException failure) {
       throw failure;
     } catch (Exception failure) {
@@ -79,7 +81,7 @@ final class DataScopeFilter extends OncePerRequestFilter {
               scope,
               request.getMethod(),
               request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE),
-              response.getStatus(),
+              completed ? String.valueOf(response.getStatus()) : "error",
               Instant.now()));
     }
   }
@@ -87,14 +89,15 @@ final class DataScopeFilter extends OncePerRequestFilter {
   /**
    * The audit entry of a service call: client, tenant, facility, the client's allow-listed
    * operations, the matched route pattern (never the request path, so no patient or record value is
-   * written) and the time.
+   * written), the response status ({@code error} when the call threw before a status was set) and
+   * the time.
    */
   static String entry(
       String client,
       RequestDataScope scope,
       String method,
       Object pattern,
-      int status,
+      String status,
       Instant at) {
     return "service call client="
         + client

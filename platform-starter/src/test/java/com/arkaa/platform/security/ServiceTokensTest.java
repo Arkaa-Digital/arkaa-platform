@@ -110,7 +110,7 @@ class ServiceTokensTest {
     var scope = ServiceTokens.scope(token(b -> {}), TENANT, FACILITY, ALLOWED);
     var entry =
         DataScopeFilter.entry(
-            "arkaa-patient-service", scope, "POST", "/api/v1/patients/{id}/documents", 200, NOW);
+            "arkaa-patient-service", scope, "POST", "/api/v1/patients/{id}/documents", "200", NOW);
     assertEquals(
         "service call client=arkaa-patient-service tenant="
             + TENANT
@@ -120,8 +120,8 @@ class ServiceTokensTest {
             + " status=200 at=2026-12-25T00:00:00Z",
         entry);
     assertTrue(
-        DataScopeFilter.entry("arkaa-patient-service", scope, "GET", null, 404, NOW)
-            .contains("route=GET (no route)"));
+        DataScopeFilter.entry("arkaa-patient-service", scope, "GET", null, "error", NOW)
+            .contains("route=GET (no route) status=error at="));
   }
 
   @Test
