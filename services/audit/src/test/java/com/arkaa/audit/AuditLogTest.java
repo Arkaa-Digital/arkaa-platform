@@ -121,6 +121,20 @@ class AuditLogTest {
   }
 
   @Test
+  void rejectsExportRowData() {
+    var json = new tools.jackson.databind.json.JsonMapper();
+    assertThrows(
+        tools.jackson.core.JacksonException.class,
+        () ->
+            json.readValue(
+                """
+                {"screenId":"TEN.ORG","moduleCode":"TEN","entityType":"FACILITY","scope":"PAGE",
+                 "filters":{},"rowCount":1,"format":"CSV","rows":[{}]}
+                """,
+                AuditQueries.Export.class));
+  }
+
+  @Test
   void exportStoresOnlyApprovedMetadata() {
     var tenant = UUID.randomUUID();
     var actor = UUID.randomUUID();
