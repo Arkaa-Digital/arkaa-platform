@@ -128,6 +128,10 @@ public final class CompactRuntime implements AutoCloseable {
           "--spring.ssl.bundle.jks.compact-internal.keystore.location=file:" + tls.keyStore());
       options.add("--spring.ssl.bundle.jks.compact-internal.keystore.password=" + tls.password());
       options.add("--spring.ssl.bundle.jks.compact-internal.keystore.type=" + tls.type());
+      options.add(
+          "--spring.ssl.bundle.jks.compact-internal.truststore.location=file:" + tls.keyStore());
+      options.add("--spring.ssl.bundle.jks.compact-internal.truststore.password=" + tls.password());
+      options.add("--spring.ssl.bundle.jks.compact-internal.truststore.type=" + tls.type());
     }
     if (service == CompactManifest.Service.ORGANISATION) {
       options.add("--arkaa.events.schema=organisation_service");
@@ -141,6 +145,7 @@ public final class CompactRuntime implements AutoCloseable {
       String configured = environment.getProperty("arkaa.patient.document-service.url", "");
       if (documentServer != null && configured.isBlank()) {
         options.add("--arkaa.patient.document-service.url=" + address(documentServer.getPort()));
+        options.add("--arkaa.patient.document-service.ssl-bundle=compact-internal");
       }
     }
     var builder = new SpringApplicationBuilder(application).registerShutdownHook(false);

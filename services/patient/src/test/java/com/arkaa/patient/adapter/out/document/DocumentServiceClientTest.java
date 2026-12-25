@@ -16,16 +16,29 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import com.arkaa.patient.adapter.out.document.DocumentServiceClient.Request;
 import com.arkaa.patient.adapter.out.document.DocumentServiceClient.TemplateMissing;
 import com.arkaa.patient.application.RegistrationDocuments.DocumentServiceUnavailable;
+import com.sun.net.httpserver.HttpsConfigurator;
+import com.sun.net.httpserver.HttpsServer;
+import java.io.InputStream;
+import java.net.InetSocketAddress;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyStore;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManagerFactory;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 class DocumentServiceClientTest {
   private static final String BASE = "https://documents.test";
@@ -148,5 +161,77 @@ class DocumentServiceClientTest {
         DocumentServiceUnavailable.class,
         () -> client(Optional.of("service-token")).generate(tenant, facility, key, card()));
     server.verify();
+  }
+
+  @Test
+  void trustsAnInternalCertificateOnlyWhenGivenItsContext(@TempDir Path directory)
+      throws Exception {
+    var store = KeyStore.getInstance("PKCS12");
+    try (InputStream in = Files.newInputStream(internalKeyStore(directory))) {
+      store.load(in, "fixture".toCharArray());
+    }
+    var keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+    keys.init(store, "fixture".toCharArray());
+    var serverTls = SSLContext.getInstance("TLS");
+    serverTls.init(keys.getKeyManagers(), null, null);
+    var trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+    trust.init(store);
+    var clientTls = SSLContext.getInstance("TLS");
+    clientTls.init(null, trust.getTrustManagers(), null);
+
+    var https = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    https.setHttpsConfigurator(new HttpsConfigurator(serverTls));
+    https.createContext(
+        "/",
+        exchange -> {
+          exchange.sendResponseHeaders(204, -1);
+          exchange.close();
+        });
+    https.start();
+    try {
+      var address = URI.create("https://127.0.0.1:" + https.getAddress().getPort());
+      var trusted = DocumentServiceClient.secureClient(address, clientTls);
+      assertEquals(
+          HttpStatus.NO_CONTENT,
+          trusted.get().uri("/").retrieve().toBodilessEntity().getStatusCode());
+      var untrusted = DocumentServiceClient.secureClient(address, null);
+      assertThrows(
+          RestClientException.class, () -> untrusted.get().uri("/").retrieve().toBodilessEntity());
+    } finally {
+      https.stop(0);
+    }
+  }
+
+  /** A throw-away key store for 127.0.0.1, as the compact runtime's internal TLS uses. */
+  private static Path internalKeyStore(Path directory) throws Exception {
+    var store = directory.resolve("internal-tls.p12");
+    var keytool = Path.of(System.getProperty("java.home"), "bin", "keytool").toString();
+    var process =
+        new ProcessBuilder(
+                keytool,
+                "-genkeypair",
+                "-alias",
+                "compact-internal",
+                "-keyalg",
+                "EC",
+                "-groupname",
+                "secp256r1",
+                "-dname",
+                "CN=127.0.0.1",
+                "-ext",
+                "SAN=ip:127.0.0.1",
+                "-validity",
+                "1",
+                "-storetype",
+                "PKCS12",
+                "-keystore",
+                store.toString(),
+                "-storepass",
+                "fixture")
+            .redirectErrorStream(true)
+            .start();
+    String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+    assertEquals(0, process.waitFor(), output);
+    return store;
   }
 }
