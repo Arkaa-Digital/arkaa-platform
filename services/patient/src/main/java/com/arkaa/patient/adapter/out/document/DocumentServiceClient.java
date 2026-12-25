@@ -26,6 +26,7 @@ import org.springframework.web.client.RestClientResponseException;
 public final class DocumentServiceClient {
   static final String PATH = "/api/document/v1/documents";
   private final RestClient client;
+  private final String downloadHost;
   private final Credentials credentials;
 
   /** Signed service credential for one tenant and facility; empty when none can be issued. */
@@ -58,13 +59,28 @@ public final class DocumentServiceClient {
 
   record Created(UUID documentId, URI downloadUrl) {}
 
-  public DocumentServiceClient(URI address, Credentials credentials) {
-    this(secureClient(address), credentials);
+  /**
+   * @param downloadHost the only host a returned download link may point to (CORE-046); when
+   *     blank, every link is refused and nothing is recorded
+   */
+  public DocumentServiceClient(URI address, String downloadHost, Credentials credentials) {
+    this(secureClient(address), downloadHost, credentials);
   }
 
-  DocumentServiceClient(RestClient client, Credentials credentials) {
+  DocumentServiceClient(RestClient client, String downloadHost, Credentials credentials) {
     this.client = Objects.requireNonNull(client, "client");
+    this.downloadHost = downloadHost == null ? "" : downloadHost.strip();
     this.credentials = Objects.requireNonNull(credentials, "credentials");
+  }
+
+  /** A download link is accepted only over HTTPS on the configured host, without user info. */
+  boolean trustedLink(URI link) {
+    return link != null
+        && !downloadHost.isEmpty()
+        && "https".equals(link.getScheme())
+        && link.getUserInfo() == null
+        && link.getHost() != null
+        && link.getHost().equalsIgnoreCase(downloadHost);
   }
 
   static RestClient secureClient(URI address) {
@@ -116,8 +132,7 @@ public final class DocumentServiceClient {
     }
     if (created == null
         || created.documentId() == null
-        || created.downloadUrl() == null
-        || !"https".equals(created.downloadUrl().getScheme())) {
+        || !trustedLink(created.downloadUrl())) {
       throw new DocumentServiceUnavailable();
     }
     return new Rendered(created.documentId(), created.downloadUrl().toString());
