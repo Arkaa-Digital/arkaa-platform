@@ -73,7 +73,10 @@ public class DocumentGeneration {
             request.fields());
     return documents.generate(
         idempotencyKey,
-        request.templateCode(), request.language(), user.facility().facilityId(), snapshot);
+        request.templateCode(),
+        request.language(),
+        user.facility().facilityId(),
+        snapshot);
   }
 
   private static void validate(Request r) {

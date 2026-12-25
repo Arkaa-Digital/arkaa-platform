@@ -131,9 +131,7 @@ class DocumentStoreTest {
           () -> service.generate(UUID.randomUUID(), "CARD", "en", facility, snapshot));
       var again =
           PersistenceContext.call(
-              tenant,
-              actor,
-              () -> service.generate(key, "CARD", "en", facility, card));
+              tenant, actor, () -> service.generate(key, "CARD", "en", facility, card));
       assertEquals(generated.id(), again.id());
       assertEquals(generated.code(), again.code());
       assertEquals(relinked, again.downloadUrl());
