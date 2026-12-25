@@ -1,8 +1,11 @@
 package com.arkaa.platform.security;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -25,13 +28,14 @@ import org.springframework.security.web.access.intercept.AuthorizationFilter;
 @EnableMethodSecurity
 public class ResourceServerConfiguration {
   @Bean
-  SecurityFilterChain arkaaResourceServer(HttpSecurity http, JwtDecoder decoder) {
+  SecurityFilterChain arkaaResourceServer(
+      HttpSecurity http, JwtDecoder decoder, ServiceClientAllowList serviceClients) {
     return http.sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .csrf(AbstractHttpConfigurer::disable)
         .authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
         .oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt.decoder(decoder)))
-        .addFilterBefore(new DataScopeFilter(), AuthorizationFilter.class)
+        .addFilterBefore(new DataScopeFilter(serviceClients), AuthorizationFilter.class)
         .build();
   }
 
@@ -50,6 +54,17 @@ public class ResourceServerConfiguration {
     return decoder;
   }
 
+  /** Service clients allowed per operation; none unless configured (CORE-045). */
+  @Bean
+  ServiceClientAllowList arkaaServiceClients(Environment environment) {
+    var configured =
+        Binder.get(environment)
+            .bind("arkaa.security.service-clients", Bindable.mapOf(String.class, String.class));
+    return configured.isBound()
+        ? ServiceClientAllowList.parse(configured.get())
+        : ServiceClientAllowList.NONE;
+  }
+
   @Bean
   static AnnotationTemplateExpressionDefaults permissionTemplates() {
     return new AnnotationTemplateExpressionDefaults();
@@ -61,6 +76,9 @@ public class ResourceServerConfiguration {
         || jwt.getAudience() == null
         || !jwt.getAudience().contains(audience)) {
       return invalid("Expected an expiring Keycloak access token for this audience");
+    }
+    if (ServiceTokens.isServiceToken(jwt)) {
+      return ServiceTokens.validate(jwt);
     }
     try {
       KeycloakClaims.read(jwt);

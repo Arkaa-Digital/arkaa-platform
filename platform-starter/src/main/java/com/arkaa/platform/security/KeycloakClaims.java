@@ -9,8 +9,7 @@ import java.util.regex.Pattern;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 final class KeycloakClaims {
-  private static final Pattern PERMISSION =
-      Pattern.compile("[A-Z][A-Z0-9_-]*(\\.[A-Z][A-Z0-9_-]*){2}");
+  static final Pattern PERMISSION = Pattern.compile("[A-Z][A-Z0-9_-]*(\\.[A-Z][A-Z0-9_-]*){2}");
 
   private KeycloakClaims() {}
 
@@ -25,7 +24,7 @@ final class KeycloakClaims {
         permissions(claims.get("permissions")));
   }
 
-  private static UUID id(Object raw) {
+  static UUID id(Object raw) {
     if (!(raw instanceof String text)) {
       throw new IllegalArgumentException("Expected a UUID claim");
     }
