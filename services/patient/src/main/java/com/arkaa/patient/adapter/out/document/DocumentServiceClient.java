@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import javax.net.ssl.SSLContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -64,7 +65,16 @@ public final class DocumentServiceClient {
    *     every link is refused and nothing is recorded
    */
   public DocumentServiceClient(URI address, String downloadHost, Credentials credentials) {
-    this(secureClient(address), downloadHost, credentials);
+    this(address, downloadHost, credentials, null);
+  }
+
+  /**
+   * @param trust the TLS context for calls to the document service, such as the compact runtime's
+   *     internal certificate; {@code null} uses the runtime's default trust store
+   */
+  public DocumentServiceClient(
+      URI address, String downloadHost, Credentials credentials, SSLContext trust) {
+    this(secureClient(address, trust), downloadHost, credentials);
   }
 
   DocumentServiceClient(RestClient client, String downloadHost, Credentials credentials) {
@@ -87,7 +97,7 @@ public final class DocumentServiceClient {
         && link.getHost().equalsIgnoreCase(downloadHost);
   }
 
-  static RestClient secureClient(URI address) {
+  static RestClient secureClient(URI address, SSLContext trust) {
     if (address == null
         || !"https".equals(address.getScheme())
         || address.getHost() == null
@@ -99,9 +109,11 @@ public final class DocumentServiceClient {
     var transport =
         HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(2))
-            .followRedirects(HttpClient.Redirect.NEVER)
-            .build();
-    var requests = new JdkClientHttpRequestFactory(transport);
+            .followRedirects(HttpClient.Redirect.NEVER);
+    if (trust != null) {
+      transport.sslContext(trust);
+    }
+    var requests = new JdkClientHttpRequestFactory(transport.build());
     requests.setReadTimeout(Duration.ofSeconds(5));
     return RestClient.builder().baseUrl(address.toString()).requestFactory(requests).build();
   }

@@ -23,6 +23,7 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.ssl.SslBundles;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
@@ -89,7 +90,9 @@ public class PatientApplication {
       EventPublisher events,
       DocumentServiceClient.Credentials credentials,
       @Value("${arkaa.patient.document-service.url:}") String address,
-      @Value("${arkaa.patient.document-service.download-host:}") String downloadHost) {
+      @Value("${arkaa.patient.document-service.download-host:}") String downloadHost,
+      @Value("${arkaa.patient.document-service.ssl-bundle:}") String sslBundle,
+      SslBundles sslBundles) {
     var store = new PrintedDocumentStore(jdbc);
     DocumentRenderer.Generator generator;
     if (address.isBlank()) {
@@ -98,8 +101,9 @@ public class PatientApplication {
             throw new DocumentServiceUnavailable();
           };
     } else {
-      generator =
-          new DocumentServiceClient(URI.create(address), downloadHost, credentials)::generate;
+      var trust = sslBundle.isBlank() ? null : sslBundles.getBundle(sslBundle).createSslContext();
+      var client = new DocumentServiceClient(URI.create(address), downloadHost, credentials, trust);
+      generator = client::generate;
     }
     var renderer = new DocumentRenderer(store::printable, new FacilityNames(jdbc), generator);
     return new RegistrationDocuments(
