@@ -158,7 +158,6 @@ class RegistrationStoreTest {
     ServiceMigrations.migrate(owner, "patient_service");
     admin.execute(provisioning);
     admin.execute("create role pat_runtime login password 'synthetic' in role patient_service_app");
-    source.setOptions("-c app.tenant_id=" + TENANT);
     admin.update(SERIES, TENANT, FACILITY, ACTOR, ACTOR);
     return admin;
   }

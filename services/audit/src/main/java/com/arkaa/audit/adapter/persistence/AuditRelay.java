@@ -47,7 +47,8 @@ public class AuditRelay {
 
   public AuditRelay(JdbcOperations jdbc, AuditLog log) {
     this.jdbc = jdbc;
-    listener = new AuditWriteListener(new AuditCapture(log::append, Clock.systemUTC()));
+    listener =
+        new AuditWriteListener(new AuditCapture(event -> log.append(event), Clock.systemUTC()));
   }
 
   @Transactional
@@ -68,7 +69,9 @@ public class AuditRelay {
           var type = r.getString("entity_type");
           var details =
               new AuditEvent.Details(
-                  AuditEvent.ActorType.USER,
+                  "SYSTEM".equals(r.getString("source"))
+                      ? AuditEvent.ActorType.SYSTEM
+                      : AuditEvent.ActorType.USER,
                   r.getObject("facility_id", UUID.class),
                   type.equals("PATIENT") ? entity : null,
                   null,

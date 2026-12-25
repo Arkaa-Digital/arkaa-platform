@@ -27,15 +27,16 @@ COMMENT ON TABLE audit_pending IS 'Redacted record changes awaiting central audi
 CREATE FUNCTION capture_record_change() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE
+    caller_tenant text := current_setting('app.tenant_id', true);
     previous jsonb := to_jsonb(OLD);
     current_row jsonb := to_jsonb(NEW);
     metadata jsonb := coalesce(current_row, previous);
-    actor uuid := coalesce((metadata->>'deleted_by')::uuid, (metadata->>'updated_by')::uuid,
+    actor uuid := coalesce(nullif(current_setting('app.actor_id', true), '')::uuid, (metadata->>'deleted_by')::uuid, (metadata->>'updated_by')::uuid,
                            (metadata->>'created_by')::uuid);
     kind text := TG_ARGV[1];
     record_id uuid := (metadata->>'id')::uuid;
     operation text := CASE TG_OP WHEN 'INSERT' THEN 'CREATE' WHEN 'DELETE' THEN 'DELETE' ELSE 'UPDATE' END;
-    origin text := 'API';
+    origin text := CASE current_setting('app.audit_source', true) WHEN 'SYSTEM' THEN 'SYSTEM' WHEN 'SCREEN' THEN 'SCREEN' ELSE 'API' END;
     explanation text;
     prior jsonb := '{}';
     latest jsonb := '{}';
@@ -55,6 +56,8 @@ BEGIN
         operation := 'PRINT';
         origin := 'SCREEN';
         explanation := nullif(concat_ws(': ', metadata->>'reason_code', metadata->>'reason_text'), '');
+    ELSIF TG_OP = 'INSERT' AND metadata->>'registration_source' = 'COUNTER' THEN
+        origin := 'SCREEN';
     ELSIF TG_OP = 'INSERT' AND metadata->>'registration_source' = 'IMPORT' THEN
         origin := 'IMPORT';
     ELSIF TG_OP = 'UPDATE' AND previous->>'deleted_at' IS NULL AND current_row->>'deleted_at' IS NOT NULL THEN
@@ -70,12 +73,15 @@ BEGIN
             END IF;
         END IF;
     END LOOP;
+    -- Bind only the outbox insert to the persisted row. Restore the caller scope below.
+    PERFORM set_config('app.tenant_id', metadata->>'tenant_id', true);
     EXECUTE format('INSERT INTO %I.audit_pending
         (tenant_id,facility_id,module_code,entity_type,entity_id,action,source,reason,
          before_fields,after_fields,masked_fields,created_by,updated_by)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$12)', TG_TABLE_SCHEMA)
         USING (metadata->>'tenant_id')::uuid, (metadata->>'facility_id')::uuid,
               TG_ARGV[0], kind, record_id, operation, origin, explanation, prior, latest, masked, actor;
+    PERFORM set_config('app.tenant_id', coalesce(caller_tenant, ''), true);
     RETURN NULL;
 END;
 $$;
@@ -94,7 +100,7 @@ BEGIN
         ('organisation_service','bed_master','TEN','BED','name,status',''),
         ('configuration_service','config_value','CFG','SETTINGS','','value'),
         ('configuration_service','number_series_master','CFG','NUMBER_SERIES','series_code,pattern,reset_rule,is_active',''),
-        ('configuration_service','global_indicator','MDM','GLOBAL_INDICATOR','display_label,is_active',''),
+        ('configuration_service','global_indicator','MDM','GLOBAL_INDICATOR','display_label,is_active,is_shared',''),
         ('configuration_service','global_indicator_detail','MDM','GLOBAL_INDICATOR','display_label,is_active,is_deprecated',''),
         ('configuration_service','global_indicator_label','MDM','GLOBAL_INDICATOR','display_label',''),
         ('workflow_service','workflow_definition','HUB','PIPELINE','def_code,published_version,next_version',''),
