@@ -111,4 +111,22 @@ class ObjectStorePdfStorageTest {
     var storage = new ObjectStorePdfStorage(new FakeStore(), (target, body) -> {});
     assertThrows(IllegalArgumentException.class, () -> storage.store(ID, new byte[0]));
   }
+
+  @Test
+  void linksAStoredDocumentAgainForSixtySecondsWithoutUploading() {
+    var store = new FakeStore();
+    var storage = new ObjectStorePdfStorage(store, (target, body) -> {});
+    assertEquals(
+        URI.create("https://store.test/documents/" + ID + ".pdf?sig=down"), storage.link(ID));
+    assertEquals(List.of("get documents/" + ID + ".pdf"), store.calls);
+    assertEquals(Duration.ofSeconds(60), store.getTtl);
+  }
+
+  @Test
+  void refusesAPlainHttpLinkForAStoredDocument() {
+    var store = new FakeStore();
+    store.scheme = "http";
+    var storage = new ObjectStorePdfStorage(store, (target, body) -> {});
+    assertThrows(ObjectStorePdfStorage.StorageFailed.class, () -> storage.link(ID));
+  }
 }
