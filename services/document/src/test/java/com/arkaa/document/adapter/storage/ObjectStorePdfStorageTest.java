@@ -21,7 +21,7 @@ class ObjectStorePdfStorageTest {
   private static final UUID ID = UUID.fromString("0193f1a2-0000-7000-8000-000000000001");
   private static final byte[] PDF = {'%', 'P', 'D', 'F'};
 
-  static final class FakeStore implements ObjectStorePort {
+  static class FakeStore implements ObjectStorePort {
     final List<String> calls = new ArrayList<>();
     String scheme = "https";
     Duration getTtl;
