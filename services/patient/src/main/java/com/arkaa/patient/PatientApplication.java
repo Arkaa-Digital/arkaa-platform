@@ -2,6 +2,7 @@ package com.arkaa.patient;
 
 import com.arkaa.patient.adapter.out.document.DocumentRenderer;
 import com.arkaa.patient.adapter.out.document.DocumentServiceClient;
+import com.arkaa.patient.adapter.out.document.ServiceDocumentCredentials;
 import com.arkaa.patient.adapter.out.persistence.FacilityNames;
 import com.arkaa.patient.adapter.out.persistence.PatientStore;
 import com.arkaa.patient.adapter.out.persistence.PrintedDocumentStore;
@@ -18,13 +19,13 @@ import com.arkaa.platform.security.ResourceServerConfiguration;
 import java.net.URI;
 import java.time.Clock;
 import java.util.Base64;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -65,12 +66,20 @@ public class PatientApplication {
   }
 
   /**
-   * PAT-101: no credential for the document service until the identity service issues service
-   * credentials; without one every print answers DOCUMENT_SERVICE_UNAVAILABLE and records nothing.
+   * CORE-045: the document service is called only with the patient service's own client-credentials
+   * token, never the user's; without a configured client every print answers
+   * DOCUMENT_SERVICE_UNAVAILABLE and records nothing. The secret is read from the secret settings
+   * on every renewal.
    */
   @Bean
-  DocumentServiceClient.Credentials documentCredentials() {
-    return (tenant, facility) -> Optional.empty();
+  DocumentServiceClient.Credentials documentCredentials(
+      Environment environment,
+      @Value("${arkaa.patient.service-credentials.token-endpoint:}") String tokenEndpoint,
+      @Value("${arkaa.patient.service-credentials.client-id:}") String clientId) {
+    return ServiceDocumentCredentials.of(
+        tokenEndpoint,
+        clientId,
+        () -> environment.getProperty("arkaa.patient.service-credentials.secret"));
   }
 
   @Bean
