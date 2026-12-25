@@ -1,5 +1,6 @@
 package com.arkaa.document.adapter;
 
+import com.arkaa.document.application.DocumentService.Issued;
 import com.arkaa.document.application.DocumentService.Published;
 import com.arkaa.document.application.DocumentService.Repository;
 import com.arkaa.document.application.DocumentService.Snapshot;
@@ -7,6 +8,7 @@ import com.arkaa.document.application.DocumentService.Template;
 import com.arkaa.document.application.DocumentService.TemplateNotFound;
 import com.arkaa.platform.persistence.PersistenceContext;
 import java.time.OffsetDateTime;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
@@ -50,8 +52,22 @@ public record DocumentStore(JdbcClient sql) implements Repository {
   }
 
   @Override
+  public Optional<Issued> issued(UUID tenant, UUID idempotencyKey) {
+    return sql.sql(
+            """
+            SELECT id, verification_code AS code, document_type, data_hash AS hash
+            FROM document_service.generated_document
+            WHERE tenant_id = ? AND idempotency_key = ? AND deleted_at IS NULL
+            """)
+        .params(tenant, idempotencyKey)
+        .query(Issued.class)
+        .optional();
+  }
+
+  @Override
   public void record(
       UUID id,
+      UUID idempotencyKey,
       UUID facility,
       Published template,
       Snapshot snapshot,
@@ -63,12 +79,13 @@ public record DocumentStore(JdbcClient sql) implements Repository {
             """
             INSERT INTO document_service.generated_document
             (id, tenant_id, facility_id, template_id, template_version, entity_type, entity_id, patient_id,
-             file_id, verification_code, data_hash, document_type, document_number, hospital, created_by, updated_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             file_id, verification_code, data_hash, document_type, document_number, hospital, idempotency_key,
+             created_by, updated_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """)
         .params(id, context.tenant().tenantId(), facility, template.id(), template.version())
         .params(snapshot.entityType(), snapshot.entityId(), snapshot.patientId(), file, code, hash)
-        .params(template.code(), snapshot.number(), snapshot.hospital())
+        .params(template.code(), snapshot.number(), snapshot.hospital(), idempotencyKey)
         .params(context.actorId(), context.actorId())
         .update();
   }

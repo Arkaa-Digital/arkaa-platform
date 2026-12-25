@@ -3,6 +3,7 @@ package com.arkaa.document.adapter;
 import com.arkaa.document.application.DocumentGeneration;
 import com.arkaa.document.application.DocumentGeneration.InvalidRequest;
 import com.arkaa.document.application.DocumentGeneration.Request;
+import com.arkaa.document.application.DocumentService.IdempotencyKeyReused;
 import com.arkaa.document.application.DocumentService.TemplateNotFound;
 import com.arkaa.platform.security.RequestDataScope;
 import java.net.URI;
@@ -35,6 +36,13 @@ public record GenerationEndpoint(DocumentGeneration generation) {
   ProblemDetail invalid(InvalidRequest refused) {
     var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, refused.getMessage());
     problem.setProperty("code", "DOCUMENT_REQUEST_INVALID");
+    return problem;
+  }
+
+  @ExceptionHandler(IdempotencyKeyReused.class)
+  ProblemDetail reused(IdempotencyKeyReused refused) {
+    var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, refused.getMessage());
+    problem.setProperty("code", "DOCUMENT_IDEMPOTENCY_KEY_REUSED");
     return problem;
   }
 

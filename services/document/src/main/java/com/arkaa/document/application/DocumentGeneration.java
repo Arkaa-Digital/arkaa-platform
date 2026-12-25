@@ -72,6 +72,7 @@ public class DocumentGeneration {
             request.hospital(),
             request.fields());
     return documents.generate(
+        idempotencyKey,
         request.templateCode(), request.language(), user.facility().facilityId(), snapshot);
   }
 

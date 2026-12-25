@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.arkaa.document.adapter.DocumentStore;
 import com.arkaa.document.adapter.PdfRenderer;
 import com.arkaa.document.application.DocumentService;
+import com.arkaa.document.application.DocumentService.IdempotencyKeyReused;
+import com.arkaa.document.application.DocumentService.PdfStorage;
 import com.arkaa.document.application.DocumentService.Snapshot;
 import com.arkaa.document.application.DocumentService.StoredPdf;
 import com.arkaa.document.application.DocumentService.Template;
@@ -60,16 +62,28 @@ class DocumentStoreTest {
       var origin = URI.create("https://example.test");
       var file = new StoredPdf(UUID.randomUUID(), origin.resolve("/sample.pdf"));
       var printed = new HashMap<String, String>();
+      var renders = new int[1];
+      var key = UUID.randomUUID();
+      var relinked = origin.resolve("/sample-again.pdf");
       var service =
           new DocumentService(
               new DocumentStore(sql),
               (template, fields, url) -> {
+                renders[0]++;
                 printed.putAll(fields);
                 return new PdfRenderer().render(template, fields, url);
               },
-              (id, pdf) -> {
-                assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
-                return file;
+              new PdfStorage() {
+                @Override
+                public StoredPdf store(UUID id, byte[] pdf) {
+                  assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+                  return file;
+                }
+
+                @Override
+                public URI link(UUID id) {
+                  return relinked;
+                }
               },
               origin,
               Clock.systemUTC(),
@@ -78,6 +92,14 @@ class DocumentStoreTest {
           .param(tenant.tenantId().toString())
           .query(String.class)
           .single();
+      var card =
+          new Snapshot(
+              "REGISTRATION",
+              UUID.randomUUID(),
+              null,
+              "CARD-001",
+              "Sample Hospital",
+              Map.of("name", "Sample Patient"));
       var generated =
           PersistenceContext.call(
               tenant,
@@ -87,23 +109,46 @@ class DocumentStoreTest {
                     new Template("CARD", "PAT", null, "en", "A5", "<p>{{name}}</p>", "", 1));
                 service.publish(
                     new Template("CARD", "PAT", null, "en", "A5", "<h1>{{name}}</h1>", "", 2));
-                return service.generate(
-                    "CARD",
-                    "en",
-                    facility,
-                    new Snapshot(
-                        "REGISTRATION",
-                        UUID.randomUUID(),
-                        null,
-                        "CARD-001",
-                        "Sample Hospital",
-                        Map.of("name", "Sample Patient")));
+                return service.generate(key, "CARD", "en", facility, card);
               });
       assertEquals(file.downloadUrl(), generated.downloadUrl());
       assertEquals("Sample Patient", printed.get("name"));
       assertEquals("Sample Hospital", printed.get("hospital"));
       assertEquals("CARD-001", printed.get("documentNumber"));
       assertEquals(3, printed.size());
+
+      var snapshot =
+          new Snapshot(
+              "REGISTRATION",
+              UUID.randomUUID(),
+              null,
+              "CARD-002",
+              "Sample Hospital",
+              Map.of("name", "Second Patient"));
+      PersistenceContext.call(
+          tenant,
+          actor,
+          () -> service.generate(UUID.randomUUID(), "CARD", "en", facility, snapshot));
+      var again =
+          PersistenceContext.call(
+              tenant,
+              actor,
+              () -> service.generate(key, "CARD", "en", facility, card));
+      assertEquals(generated.id(), again.id());
+      assertEquals(generated.code(), again.code());
+      assertEquals(relinked, again.downloadUrl());
+      assertEquals(2, renders[0]);
+      assertThrows(
+          IdempotencyKeyReused.class,
+          () ->
+              PersistenceContext.call(
+                  tenant, actor, () -> service.generate(key, "CARD", "en", facility, snapshot)));
+      assertEquals(2, renders[0]);
+      assertEquals(
+          2,
+          sql.sql("select count(*) from document_service.generated_document")
+              .query(Integer.class)
+              .single());
       assertEquals(
           2,
           sql.sql("select template_version from document_service.generated_document")

@@ -5,6 +5,7 @@ import com.arkaa.document.application.DocumentService.StoredPdf;
 import com.arkaa.file.application.SignedUrl;
 import com.arkaa.file.application.port.out.ObjectStorePort;
 import java.io.IOException;
+import java.net.URI;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.UUID;
@@ -59,6 +60,18 @@ public final class ObjectStorePdfStorage implements PdfStorage {
       return new StoredPdf(documentId, download.url());
     } catch (IOException | RuntimeException failure) {
       throw new StorageFailed("The rendered document could not be stored", failure);
+    }
+  }
+
+  @Override
+  public URI link(UUID documentId) {
+    Objects.requireNonNull(documentId);
+    try {
+      var download = store.signGet(key(documentId), null, DOWNLOAD_VALIDITY);
+      requireHttps(download);
+      return download.url();
+    } catch (RuntimeException failure) {
+      throw new StorageFailed("The stored document could not be linked", failure);
     }
   }
 
