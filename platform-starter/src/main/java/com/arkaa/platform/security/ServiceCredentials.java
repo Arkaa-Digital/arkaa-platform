@@ -1,7 +1,9 @@
 package com.arkaa.platform.security;
 
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -98,6 +100,11 @@ public final class ServiceCredentials {
 
   private record Issued(String value, Duration lifetime) {}
 
+  /** Client id and secret are form-encoded before Basic authentication (RFC 6749, 2.3.1). */
+  private static String formEncoded(String value) {
+    return URLEncoder.encode(value, StandardCharsets.UTF_8);
+  }
+
   private Optional<Issued> issue() {
     var key = secret.get();
     if (key == null || key.isBlank()) {
@@ -109,7 +116,7 @@ public final class ServiceCredentials {
         client
             .post()
             .uri(tokenEndpoint)
-            .headers(headers -> headers.setBasicAuth(clientId, key))
+            .headers(headers -> headers.setBasicAuth(formEncoded(clientId), formEncoded(key)))
             .contentType(MediaType.APPLICATION_FORM_URLENCODED)
             .body(form)
             .retrieve()

@@ -82,6 +82,14 @@ class ServiceCredentialsTest {
   }
 
   @Test
+  void formEncodesTheClientIdAndSecretBeforeBasicAuthentication() {
+    assertEquals(Optional.of("first"), credentials("a+b%c d:e").token());
+
+    var basic = Base64.getEncoder().encodeToString((CLIENT + ":a%2Bb%25c+d%3Ae").getBytes());
+    assertEquals(List.of("Basic " + basic), authorizations);
+  }
+
+  @Test
   void reusesTheTokenUntilThirtySecondsBeforeExpiry() {
     var credentials = credentials("s3cret");
     assertEquals(Optional.of("first"), credentials.token());
