@@ -1,7 +1,6 @@
 package com.arkaa.platform.security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ch.qos.logback.classic.Logger;
@@ -99,7 +98,7 @@ class KeycloakSecurityTest {
         while (auditEntries(audit) == 0 && System.nanoTime() < deadline) {
           Thread.sleep(20);
         }
-        assertFalse(auditEntries(audit) == 0, "No audit entry for the service call");
+        assertTrue(auditEntries(audit) > 0, "No audit entry for the service call");
         synchronized (audit) {
           entry = audit.list.getLast().getFormattedMessage();
         }
