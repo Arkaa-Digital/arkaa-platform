@@ -47,10 +47,8 @@ class FacilityEventListenerTest {
             + "\"facilityId\":\"%s\",\"actorId\":\"%s\",\"traceId\":\"%s\","
                 .formatted(facility, UUID.randomUUID(), "0".repeat(31) + "1")
             + "\"data\":{\"facilityId\":\"%s\",\"active\":%s}}".formatted(facility, active);
-    return "{\"specversion\":\"1.0\",\"id\":\"%s\",\"source\":\"/organisation\","
-            .formatted(id)
-        + "\"type\":\"organisation.facility.created.v1\",\"subject\":\"%s\","
-            .formatted(facility)
+    return "{\"specversion\":\"1.0\",\"id\":\"%s\",\"source\":\"/organisation\",".formatted(id)
+        + "\"type\":\"organisation.facility.created.v1\",\"subject\":\"%s\",".formatted(facility)
         + "\"data\":"
         + envelope
         + "}";

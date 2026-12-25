@@ -15,8 +15,8 @@ import org.springframework.util.backoff.ExponentialBackOff;
 
 /**
  * CORE-046 facility event consumer. It runs only in distributed runtimes that configure its own
- * database credentials ({@code arkaa.document-facility-template-consumer.datasource.*}), the
- * {@code document_service_reference} role, which may only read and insert templates and the inbox.
+ * database credentials ({@code arkaa.document-facility-template-consumer.datasource.*}), the {@code
+ * document_service_reference} role, which may only read and insert templates and the inbox.
  */
 @Configuration(proxyBeanMethods = false)
 @Profile("distributed")
