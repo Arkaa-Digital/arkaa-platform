@@ -43,36 +43,83 @@ class AuditLogTest {
     var tenant = UUID.randomUUID();
     var actor = UUID.randomUUID();
     var id = UUID.randomUUID();
-    for (String schema:List.of("patient_service","organisation_service","auth_service")) {
-      ServiceMigrations.migrate(database.getDataSource(),schema);
-      database.execute("grant usage on schema "+schema+" to audit_runtime");
-      database.execute("grant select,delete on "+schema+".audit_pending to audit_runtime");
+    for (String schema : List.of("patient_service", "organisation_service", "auth_service")) {
+      ServiceMigrations.migrate(database.getDataSource(), schema);
+      database.execute("grant usage on schema " + schema + " to audit_runtime");
+      database.execute(
+          "grant select,delete,update(version) on " + schema + ".audit_pending to audit_runtime");
     }
     database.execute("call audit_service.create_month(date_trunc('month',now())::date)");
-    database.update("insert into organisation_service.department_master values(?,?,?,?,'Old')",id,tenant,actor,actor);
-    database.update("update organisation_service.department_master set name='New' where id=?",id);
-    assertThrows(DataAccessException.class,()->database.update("update organisation_service.department_master set name=null"));
-    database.update("""
+    database.update(
+        "insert into organisation_service.department_master values(?,?,?,?,'Old')",
+        id,
+        tenant,
+        actor,
+        actor);
+    database.update("update organisation_service.department_master set name='New' where id=?", id);
+    assertThrows(
+        DataAccessException.class,
+        () -> database.update("update organisation_service.department_master set name=null"));
+    database.update(
+        """
         insert into patient_service.patient_master(tenant_id,created_by,updated_by,primary_mobile,registration_source)
         select ?,?,?,'private','IMPORT' from generate_series(1,20)
-        """,tenant,actor,actor);
-    database.update("update patient_service.patient_master set primary_mobile='replacement' where id=(select id from patient_service.patient_master limit 1)");
-    assertEquals(0,database.queryForObject("select count(*) from patient_service.audit_pending p where p::text like '%private%' or p::text like '%replacement%'",Integer.class));
-    database.update("""
+        """,
+        tenant,
+        actor,
+        actor);
+    database.update(
+        "update patient_service.patient_master set primary_mobile='replacement' where id=(select id from patient_service.patient_master limit 1)");
+    assertEquals(
+        0,
+        database.queryForObject(
+            "select count(*) from patient_service.audit_pending p where p::text like '%private%' or p::text like '%replacement%'",
+            Integer.class));
+    database.update(
+        """
         insert into auth_service.audit_log(tenant_id,created_by,entity_id,entity_type,action,after_value)
         values(?,?,?,'IDENTITY_PROVIDER','PROVIDER_CREATED','{"secret":"private"}')
-        """,tenant,actor,id);
-    inTenant(tenant,actor,()->{
-      var relay = new com.arkaa.audit.adapter.persistence.AuditRelay(runtime,new AuditLog(runtime));
-      for(String schema:List.of("patient_service","organisation_service","auth_service"))relay.drain(schema);
-      assertEquals(24,runtime.queryForObject("select count(*) from audit_service.audit_log",Integer.class));
-      assertEquals(20,runtime.queryForObject("select count(*) from audit_service.audit_log where action='CREATE' and after_json->>'_source'='IMPORT'",Integer.class));
-      assertEquals(1,runtime.queryForObject("select count(*) from audit_service.audit_log where module_code='TEN' and entity_type='DEPARTMENT' and before_json->>'name'='Old' and after_json->>'name'='New'",Integer.class));
-      assertEquals(1,runtime.queryForObject("select count(*) from audit_service.audit_log where entity_type='PATIENT' and action='UPDATE' and after_json->>'primary_mobile'='changed'",Integer.class));
-      assertEquals(1,runtime.queryForObject("select count(*) from audit_service.audit_log where entity_type='IDENTITY_PROVIDER' and after_json::text not like '%private%'",Integer.class));
-    });
-    assertEquals(1,database.queryForObject("select count(*) from auth_service.audit_log",Integer.class));
+        """,
+        tenant,
+        actor,
+        id);
+    inTenant(
+        tenant,
+        actor,
+        () -> {
+          var relay =
+              new com.arkaa.audit.adapter.persistence.AuditRelay(runtime, new AuditLog(runtime));
+          for (String schema : List.of("patient_service", "organisation_service", "auth_service"))
+            relay.drain(schema);
+          assertEquals(
+              24,
+              runtime.queryForObject(
+                  "select count(*) from audit_service.audit_log", Integer.class));
+          assertEquals(
+              20,
+              runtime.queryForObject(
+                  "select count(*) from audit_service.audit_log where action='CREATE' and after_json->>'_source'='IMPORT'",
+                  Integer.class));
+          assertEquals(
+              1,
+              runtime.queryForObject(
+                  "select count(*) from audit_service.audit_log where module_code='TEN' and entity_type='DEPARTMENT' and before_json->>'name'='Old' and after_json->>'name'='New'",
+                  Integer.class));
+          assertEquals(
+              1,
+              runtime.queryForObject(
+                  "select count(*) from audit_service.audit_log where entity_type='PATIENT' and action='UPDATE' and after_json->>'primary_mobile'='changed'",
+                  Integer.class));
+          assertEquals(
+              1,
+              runtime.queryForObject(
+                  "select count(*) from audit_service.audit_log where entity_type='IDENTITY_PROVIDER' and after_json::text not like '%private%'",
+                  Integer.class));
+        });
+    assertEquals(
+        1, database.queryForObject("select count(*) from auth_service.audit_log", Integer.class));
   }
+
   @Test
   void exportStoresOnlyApprovedMetadata() {
     var tenant = UUID.randomUUID();

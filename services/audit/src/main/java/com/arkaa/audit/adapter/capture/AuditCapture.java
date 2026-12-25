@@ -32,19 +32,41 @@ public class AuditCapture {
       Map<String, String> before,
       Map<String, String> after,
       String reason) {
+    record(
+        action,
+        subject,
+        before,
+        after,
+        reason,
+        ids.generate(),
+        PersistenceContext.require().actorId(),
+        clock.instant());
+  }
+
+  void record(
+      String action,
+      AuditSubject subject,
+      Map<String, String> before,
+      Map<String, String> after,
+      String reason,
+      java.util.UUID id,
+      java.util.UUID actor,
+      java.time.Instant time) {
     var context = PersistenceContext.require();
+    var fields = mask(after, subject);
+    fields.put("_source", subject.source());
     sink.publish(
         new AuditEvent(
-            ids.generate(),
+            id,
             context.tenant().tenantId(),
-            context.actorId(),
-            clock.instant(),
+            actor,
+            time,
             subject.auditModule(),
             subject.auditEntityType(),
             subject.auditEntityId(),
             action,
-            mask(before),
-            mask(after),
+            mask(before, subject),
+            fields,
             reason,
             subject.auditDetails()));
   }
@@ -54,13 +76,17 @@ public class AuditCapture {
     record("VIEW", subject, Map.of(), Map.of(), reason);
   }
 
-  private static Map<String, String> mask(Map<String, String> fields) {
+  private static Map<String, String> mask(Map<String, String> fields, AuditSubject subject) {
     var masked = new HashMap<String, String>();
     fields.forEach((field, value) -> {
       var normalized = field.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
       masked.put(
           field,
-          normalized.equals("pan") || SENSITIVE.matcher(normalized).find() ? "changed" : value);
+          subject.maskedFields().contains(field)
+                  || normalized.equals("pan")
+                  || SENSITIVE.matcher(normalized).find()
+              ? "changed"
+              : value);
     });
     return masked;
   }

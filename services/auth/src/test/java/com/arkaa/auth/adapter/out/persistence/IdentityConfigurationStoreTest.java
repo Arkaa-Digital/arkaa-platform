@@ -194,6 +194,13 @@ class IdentityConfigurationStoreTest {
     var other = UUID.randomUUID();
     var created = new Provider(UUID.randomUUID(), configuration("Staff account"), false, false);
     store.save(tenant, ACTOR, "PROVIDER_CREATED", created);
+    assertEquals(
+        1,
+        admin.queryForObject(
+            "select count(*) from auth_service.audit_pending where tenant_id=? and entity_id=? and action='CREATE'",
+            Integer.class,
+            tenant,
+            created.id()));
 
     var stored = store.find(tenant, created.id()).orElseThrow();
     assertEquals(created.configuration().displayName(), stored.configuration().displayName());

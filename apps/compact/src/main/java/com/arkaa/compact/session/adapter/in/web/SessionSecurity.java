@@ -37,6 +37,7 @@ class SessionSecurity {
                     "/api/organisation/**",
                     "/api/configuration/**",
                     "/api/workflow/**",
+                    "/api/v1/audit/**",
                     "/api/v1/patients",
                     "/api/v1/patients/**")
                 .authenticated();

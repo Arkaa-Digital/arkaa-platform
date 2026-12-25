@@ -7,6 +7,9 @@
   <artifactId>compact</artifactId>
   <dependencies>
     <dependency>
+      <groupId>com.arkaa</groupId><artifactId>audit</artifactId><version>${project.version}</version>
+    </dependency>
+    <dependency>
       <groupId>com.arkaa</groupId><artifactId>auth</artifactId><version>${project.version}</version>
     </dependency>
     <dependency>

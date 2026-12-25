@@ -167,14 +167,26 @@ class CompactRuntimeSmokeTest {
                   .claim("facility_id", facility)
                   .claim(
                       "permissions",
-                      Map.of("MDM.MASTER.VIEW", "TENANT", "TEN.PROFILE.EDIT", "TENANT","AUD.LOG.VIEW","TENANT"))
+                      Map.of(
+                          "MDM.MASTER.VIEW",
+                          "TENANT",
+                          "TEN.PROFILE.EDIT",
+                          "TENANT",
+                          "AUD.LOG.VIEW",
+                          "TENANT"))
                   .build());
       jwt.sign(new RSASSASigner(signingKey));
       String root =
           "http://127.0.0.1:" + ((ServletWebServerApplicationContext) app).getWebServer().getPort();
       String session = jwt.serialize();
-      var audit=get(client,root+"/api/v1/audit/events?from=2026-12-01&to=2026-12-31",session,tenant,facility);
-      assertEquals(200,audit.statusCode(),audit.body());
+      var audit =
+          get(
+              client,
+              root + "/api/v1/audit/events?from=2026-12-01&to=2026-12-31",
+              session,
+              tenant,
+              facility);
+      assertEquals(200, audit.statusCode(), audit.body());
       assertTrue(audit.body().contains("items"));
       var denied = get(client, root + "/api/v1/me", session, tenant, facility);
       assertEquals(403, denied.statusCode(), denied.body());
@@ -297,9 +309,6 @@ class CompactRuntimeSmokeTest {
     source.setUser(DATABASE.getUsername());
     source.setPassword(DATABASE.getPassword());
     var sql = new JdbcTemplate(source);
-    sql.execute("CREATE ROLE compact_audit_fixture LOGIN PASSWORD 'fixture'");
-    sql.execute("GRANT USAGE ON SCHEMA audit_service TO compact_audit_fixture");
-    sql.execute("GRANT SELECT ON audit_service.audit_log TO compact_audit_fixture");
     String provisioning =
         Files.readString(Path.of("..", "..", "config", "provision-service-schemas.sql"));
     sql.execute(provisioning);

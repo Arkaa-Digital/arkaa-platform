@@ -19,6 +19,12 @@ public record AuditEvent(
     String reason,
     Details details) {
 
+  @com.fasterxml.jackson.annotation.JsonProperty("source")
+  public String source() {
+    return after.getOrDefault(
+        "_source", details.actorType() == ActorType.SYSTEM ? "SYSTEM" : "API");
+  }
+
   public enum ActorType {
     USER,
     SYSTEM,

@@ -363,3 +363,8 @@ CORE-047 adds tenant and facility scoped history, search and export registration
 Import AuditApi alongside AuditStoreConfiguration with the tenant directory
 (DirectoryNames implemented by UserDirectory). Search uses inclusive UTC dates.
 Only approved status and boolean export filters are retained.
+
+CORE-048 adds the AUD compact runtime and transactional audit delivery from six
+producer schemas. See services/audit/README.md for grants and directory settings.
+Organisation currently implements tenant and facility only. Department, ward and
+bed CRUD remain dependencies for end-to-end verification.

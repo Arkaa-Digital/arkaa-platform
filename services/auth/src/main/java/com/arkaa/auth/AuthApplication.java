@@ -148,6 +148,17 @@ public class AuthApplication {
     return args -> {
       for (var item : settings.moduleManifests().entrySet()) {
         var permissions = new HashSet<String>();
+        permissions.addAll(
+            java.util.Set.of(
+                "AUD.LOG.VIEW",
+                "AUD.LOG.EXPORT",
+                "TEN.ORG.EXPORT",
+                "IAM.USER.EXPORT",
+                "CFG.SETTINGS.EXPORT",
+                "CFG.NUM.EXPORT",
+                "MDM.MASTER.EXPORT",
+                "HUB.S03.EXPORT",
+                "PAT.PATIENT.EXPORT"));
         for (Path path : item.getValue()) {
           permissions.addAll(ModulePermissions.read(Files.readString(path)));
         }
