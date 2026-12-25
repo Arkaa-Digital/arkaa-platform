@@ -92,6 +92,11 @@ public class AuditQueries {
       Integer rowCount,
       Integer expectedRowCount,
       String format) {
+    @com.fasterxml.jackson.annotation.JsonAnySetter
+    public void reject(String key, Object value) {
+      throw new IllegalArgumentException("Unexpected export field");
+    }
+
     public Export {
       if (filters == null || filters.values().stream().anyMatch(Objects::isNull))
         throw invalid("filters");
