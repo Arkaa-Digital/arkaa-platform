@@ -6,6 +6,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Set;
 
 /** Uploads to a signed HTTPS link; the signed headers are sent as signed, nothing else. */
@@ -31,14 +32,13 @@ public final class HttpUploader implements ObjectStorePdfStorage.Uploader {
         HttpRequest.newBuilder(target.url())
             .timeout(Duration.ofSeconds(20))
             .PUT(HttpRequest.BodyPublishers.ofByteArray(body));
-    target
-        .headers()
-        .forEach(
-            (name, values) -> {
-              if (!RESTRICTED.contains(name.toLowerCase(java.util.Locale.ROOT))) {
-                values.forEach(value -> request.header(name, value));
-              }
-            });
+    for (var header : target.headers().entrySet()) {
+      if (!RESTRICTED.contains(header.getKey().toLowerCase(Locale.ROOT))) {
+        for (var value : header.getValue()) {
+          request.header(header.getKey(), value);
+        }
+      }
+    }
     try {
       var response = client.send(request.build(), HttpResponse.BodyHandlers.discarding());
       if (response.statusCode() / 100 != 2) {
