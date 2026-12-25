@@ -6,6 +6,16 @@ import java.util.UUID;
 
 /** Exposes explicitly selected audit fields and identifiers. */
 public interface AuditSubject {
+  default java.util.Set<String> maskedFields() {
+    return java.util.Set.of();
+  }
+
+  default String source() {
+    return auditDetails().actorType() == com.arkaa.audit.application.AuditEvent.ActorType.SYSTEM
+        ? "SYSTEM"
+        : "API";
+  }
+
   String auditModule();
 
   String auditEntityType();

@@ -13,6 +13,21 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 public class AuditStoreConfiguration {
   @Bean
+  AuditRelay auditRelay(JdbcOperations jdbc, AuditLog log) {
+    return new AuditRelay(jdbc, log);
+  }
+
+  @Bean
+  @ConditionalOnProperty("arkaa.audit.producers")
+  AuditDelivery auditDelivery(
+      AuditRelay relay,
+      AuditIntegrityJob.Scope scope,
+      @org.springframework.beans.factory.annotation.Value("${arkaa.audit.producers}")
+          java.util.List<String> producers) {
+    return new AuditDelivery(relay, scope, producers);
+  }
+
+  @Bean
   AuditLog auditLog(JdbcOperations jdbc) {
     return new AuditLog(jdbc);
   }

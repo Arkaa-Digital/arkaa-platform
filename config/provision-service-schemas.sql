@@ -56,6 +56,7 @@ BEGIN
             ELSE
                 EXECUTE format('REVOKE ALL ON TABLE %I.%I FROM %I',
                                service_schema, relation.relname, app_role);
+                IF relation.relname = 'audit_pending' THEN CONTINUE; END IF;
                 IF (service_schema = 'practitioner_service' AND relation.relname IN ('department_location', 'credential_approval'))
                     OR (service_schema = 'encounter_service' AND relation.relname = 'patient_reference')
                     OR (service_schema = 'order_service' AND relation.relname = 'encounter_reference')

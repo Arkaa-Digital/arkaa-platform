@@ -58,7 +58,11 @@ class CompactRuntimeSmokeTest {
     ServiceMigrations.migrate(source, "configuration_service");
     ServiceMigrations.migrate(source, "organisation_service");
     ServiceMigrations.migrate(source, "auth_service");
+    ServiceMigrations.migrate(source, "audit_service");
     var sql = new JdbcTemplate(source);
+    sql.execute("CREATE ROLE compact_audit_fixture LOGIN PASSWORD 'fixture'");
+    sql.execute("GRANT USAGE ON SCHEMA audit_service TO compact_audit_fixture");
+    sql.execute("GRANT SELECT ON audit_service.audit_log TO compact_audit_fixture");
     sql.execute("CREATE ROLE compact_config_fixture LOGIN PASSWORD 'fixture'");
     sql.execute("GRANT USAGE ON SCHEMA configuration_service TO compact_config_fixture");
     sql.execute(
@@ -78,7 +82,7 @@ class CompactRuntimeSmokeTest {
         profile: compact
         runtimes:
           - name: compact
-            modules: [TEN, CFG, IAM]
+            modules: [TEN, CFG, IAM, AUD]
         """);
     String tenant = "00000000-0000-4000-8000-000000000001";
     String user = UUID.randomUUID().toString();
@@ -135,6 +139,9 @@ class CompactRuntimeSmokeTest {
                     "--arkaa.compact.services.organisation.url=" + DATABASE.getJdbcUrl(),
                     "--arkaa.compact.services.organisation.username=compact_org_fixture",
                     "--arkaa.compact.services.organisation.password=fixture",
+                    "--arkaa.compact.services.audit.url=" + DATABASE.getJdbcUrl(),
+                    "--arkaa.compact.services.audit.username=compact_audit_fixture",
+                    "--arkaa.compact.services.audit.password=fixture",
                     "--arkaa.compact.services.auth.url=" + DATABASE.getJdbcUrl(),
                     "--arkaa.compact.services.auth.username=compact_auth_fixture",
                     "--arkaa.compact.services.auth.password=fixture",
@@ -160,12 +167,27 @@ class CompactRuntimeSmokeTest {
                   .claim("facility_id", facility)
                   .claim(
                       "permissions",
-                      Map.of("MDM.MASTER.VIEW", "TENANT", "TEN.PROFILE.EDIT", "TENANT"))
+                      Map.of(
+                          "MDM.MASTER.VIEW",
+                          "TENANT",
+                          "TEN.PROFILE.EDIT",
+                          "TENANT",
+                          "AUD.LOG.VIEW",
+                          "TENANT"))
                   .build());
       jwt.sign(new RSASSASigner(signingKey));
       String root =
           "http://127.0.0.1:" + ((ServletWebServerApplicationContext) app).getWebServer().getPort();
       String session = jwt.serialize();
+      var audit =
+          get(
+              client,
+              root + "/api/v1/audit/events?from=2026-12-01&to=2026-12-31",
+              session,
+              tenant,
+              facility);
+      assertEquals(200, audit.statusCode(), audit.body());
+      assertTrue(audit.body().contains("items"));
       var denied = get(client, root + "/api/v1/me", session, tenant, facility);
       assertEquals(403, denied.statusCode(), denied.body());
       assertTrue(denied.body().contains("SESSION-ACCESS-DENIED"));

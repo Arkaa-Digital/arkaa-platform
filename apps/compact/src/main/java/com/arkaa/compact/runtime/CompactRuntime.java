@@ -45,6 +45,7 @@ public final class CompactRuntime implements AutoCloseable {
     var service =
         switch (module) {
           case "auth" -> CompactManifest.Service.AUTH;
+          case "audit" -> CompactManifest.Service.AUDIT;
           case "organisation" -> CompactManifest.Service.ORGANISATION;
           case "configuration" -> CompactManifest.Service.CONFIGURATION;
           case "workflow" -> CompactManifest.Service.WORKFLOW;
@@ -61,6 +62,7 @@ public final class CompactRuntime implements AutoCloseable {
     Class<?> application =
         switch (service) {
           case AUTH -> AuthApplication.class;
+          case AUDIT -> com.arkaa.audithost.AuditHost.class;
           case ORGANISATION -> OrganisationApplication.class;
           case CONFIGURATION -> ConfigurationApplication.class;
           case WORKFLOW -> WorkflowApplication.class;
@@ -95,6 +97,9 @@ public final class CompactRuntime implements AutoCloseable {
       options.add("--arkaa.events.topic=patient.events");
     }
     var builder = new SpringApplicationBuilder(application).registerShutdownHook(false);
+    if (service == CompactManifest.Service.AUDIT) {
+      builder.environment(serviceEnvironment(environment, "arkaa.audit."));
+    }
     if (service == CompactManifest.Service.AUTH) {
       builder.environment(serviceEnvironment(environment, "arkaa.auth."));
     }

@@ -59,6 +59,11 @@ public class CompactServiceController {
     return route("patient", request);
   }
 
+  @RequestMapping("/api/v1/audit/**")
+  ResponseEntity<byte[]> audit(HttpServletRequest request) {
+    return route("audit", request);
+  }
+
   @RequestMapping("/api/{module:auth|organisation|configuration|workflow}/**")
   ResponseEntity<byte[]> route(@PathVariable String module, HttpServletRequest request) {
     int port = runtime.port(module);

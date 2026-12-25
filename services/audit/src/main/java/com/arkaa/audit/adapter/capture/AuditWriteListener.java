@@ -13,6 +13,24 @@ public class AuditWriteListener {
     this.capture = capture;
   }
 
+  public void deliver(
+      AuditSubject subject,
+      String action,
+      String reason,
+      java.util.UUID id,
+      java.util.UUID actor,
+      java.time.Instant time) {
+    capture.record(
+        action,
+        subject,
+        subject.auditPreviousFields(),
+        subject.auditFields(),
+        reason,
+        id,
+        actor,
+        time);
+  }
+
   @PostPersist
   public void created(Object entity) {
     var subject = (AuditSubject) entity;
