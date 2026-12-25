@@ -34,7 +34,7 @@ class ServiceDocumentCredentialsTest {
   private void assertNothingSent(DocumentServiceClient.Credentials credentials) {
     var builder = RestClient.builder().baseUrl("https://documents.test");
     var server = MockRestServiceServer.bindTo(builder).build();
-    var client = new DocumentServiceClient(builder.build(), credentials);
+    var client = new DocumentServiceClient(builder.build(), "files.test", credentials);
     assertThrows(
         DocumentServiceUnavailable.class,
         () -> client.generate(tenant, facility, UUID.randomUUID(), card()));

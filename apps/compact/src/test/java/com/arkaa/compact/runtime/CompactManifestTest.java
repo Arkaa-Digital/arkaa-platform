@@ -14,13 +14,14 @@ class CompactManifestTest {
             CompactManifest.Service.AUTH,
             CompactManifest.Service.ORGANISATION,
             CompactManifest.Service.CONFIGURATION,
-            CompactManifest.Service.PATIENT),
+            CompactManifest.Service.PATIENT,
+            CompactManifest.Service.DOCUMENT),
         CompactManifest.parse(
                 """
                 profile: compact
                 runtimes:
                   - name: compact
-                    modules: [TEN, CFG, MDM, PAT, IAM]
+                    modules: [TEN, CFG, MDM, PAT, DOC, IAM]
                 """)
             .services());
     assertEquals(

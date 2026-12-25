@@ -88,7 +88,8 @@ public class PatientApplication {
       PlatformTransactionManager transactions,
       EventPublisher events,
       DocumentServiceClient.Credentials credentials,
-      @Value("${arkaa.patient.document-service.url:}") String address) {
+      @Value("${arkaa.patient.document-service.url:}") String address,
+      @Value("${arkaa.patient.document-service.download-host:}") String downloadHost) {
     var store = new PrintedDocumentStore(jdbc);
     DocumentRenderer.Generator generator;
     if (address.isBlank()) {
@@ -97,7 +98,8 @@ public class PatientApplication {
             throw new DocumentServiceUnavailable();
           };
     } else {
-      generator = new DocumentServiceClient(URI.create(address), credentials)::generate;
+      generator =
+          new DocumentServiceClient(URI.create(address), downloadHost, credentials)::generate;
     }
     var renderer = new DocumentRenderer(store::printable, new FacilityNames(jdbc), generator);
     return new RegistrationDocuments(

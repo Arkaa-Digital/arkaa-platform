@@ -17,6 +17,8 @@ record CompactManifest(Set<Service> services) {
     ORGANISATION,
     CONFIGURATION,
     WORKFLOW,
+    // The document service starts before the patient service, which is given its address.
+    DOCUMENT,
     PATIENT
   }
 
@@ -52,6 +54,7 @@ record CompactManifest(Set<Service> services) {
         case "IAM" -> selected.add(Service.AUTH);
         case "AUD" -> selected.add(Service.AUDIT);
         case "PAT" -> selected.add(Service.PATIENT);
+        case "DOC" -> selected.add(Service.DOCUMENT);
         default -> throw new IllegalArgumentException("Unknown compact runtime module");
       }
     }

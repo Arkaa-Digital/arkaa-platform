@@ -55,7 +55,7 @@ class DocumentGenerationTest {
   @Test
   void rendersFromTheSelectedFacilityTemplateOnly() {
     var generated = new Generated(UUID.randomUUID(), "code", URI.create("https://files.test/x"));
-    when(documents.generate(eq("PATIENT_CARD"), eq("en"), eq(facility), any()))
+    when(documents.generate(any(), eq("PATIENT_CARD"), eq("en"), eq(facility), any()))
         .thenReturn(generated);
     var result =
         generation.generate(
@@ -64,7 +64,8 @@ class DocumentGenerationTest {
             request("PATIENT_CARD", Map.of("aadhaar", "XXXX XXXX 1234")));
     assertEquals(generated, result);
     var snapshot = ArgumentCaptor.forClass(Snapshot.class);
-    verify(documents).generate(eq("PATIENT_CARD"), eq("en"), eq(facility), snapshot.capture());
+    verify(documents)
+        .generate(any(), eq("PATIENT_CARD"), eq("en"), eq(facility), snapshot.capture());
     assertEquals("UH-0001", snapshot.getValue().number());
     assertEquals("Demo Hospital", snapshot.getValue().hospital());
     assertEquals(Map.of("aadhaar", "XXXX XXXX 1234"), snapshot.getValue().fields());
@@ -109,7 +110,7 @@ class DocumentGenerationTest {
   void acceptsMaskedAadhaarAndAbhaAndLongNumbersInOtherFields() {
     var u = user(Map.of(DocumentGeneration.PERMISSION, Scope.TENANT));
     var generated = new Generated(UUID.randomUUID(), "code", URI.create("https://files.test/x"));
-    when(documents.generate(eq("PATIENT_REG_SLIP"), eq("en"), eq(facility), any()))
+    when(documents.generate(any(), eq("PATIENT_REG_SLIP"), eq("en"), eq(facility), any()))
         .thenReturn(generated);
     var fields = new HashMap<String, String>();
     fields.put("aadhaar", "XXXX XXXX 0123");

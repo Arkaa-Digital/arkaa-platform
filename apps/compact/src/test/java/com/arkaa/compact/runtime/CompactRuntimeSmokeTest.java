@@ -2,6 +2,7 @@ package com.arkaa.compact.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.arkaa.compact.CompactApplication;
@@ -38,6 +39,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.postgresql.ds.PGSimpleDataSource;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.StandardEnvironment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -241,6 +244,7 @@ class CompactRuntimeSmokeTest {
     var issuerServer = issuer(signingKey);
     String issuer = "http://127.0.0.1:" + issuerServer.getAddress().getPort();
     var keys = Base64.getEncoder();
+    var internalTls = internalKeyStore(directory);
     try (var client = HttpClient.newHttpClient();
         var app =
             new SpringApplicationBuilder(CompactApplication.class)
@@ -248,6 +252,9 @@ class CompactRuntimeSmokeTest {
                     "--server.port=0",
                     "--arkaa.session.preview-user=" + user,
                     "--arkaa.compact.manifest=" + manifest,
+                    // The patient service is reached over the internal TLS route (CORE-046).
+                    "--arkaa.compact.internal-tls.key-store=" + internalTls,
+                    "--arkaa.compact.internal-tls.key-store-password=fixture",
                     "--arkaa.compact.services.patient.url=" + patients,
                     "--arkaa.compact.services.patient.username=compact_patient_fixture",
                     "--arkaa.compact.services.patient.password=fixture",
@@ -332,6 +339,57 @@ class CompactRuntimeSmokeTest {
         UUID.fromString(user),
         UUID.fromString(user));
     return url;
+  }
+
+  @Test
+  void refusesTheDocumentServiceWithoutInternalTls(@TempDir Path directory) throws Exception {
+    var manifest = directory.resolve("customer.yaml");
+    Files.writeString(
+        manifest,
+        """
+        profile: compact
+        runtimes:
+          - name: compact
+            modules: [DOC]
+        """);
+    Map<String, Object> settings = Map.of("arkaa.compact.manifest", manifest.toString());
+    var environment = new StandardEnvironment();
+    environment.getPropertySources().addFirst(new MapPropertySource("fixture", settings));
+    var refused = assertThrows(IllegalStateException.class, () -> new CompactRuntime(environment));
+    assertTrue(refused.getMessage().contains("internal-tls"), refused.getMessage());
+  }
+
+  /** A throw-away key store for 127.0.0.1, as a deployment's throw-away CA would issue. */
+  private static Path internalKeyStore(Path directory) throws Exception {
+    var store = directory.resolve("internal-tls.p12");
+    var keytool = Path.of(System.getProperty("java.home"), "bin", "keytool").toString();
+    var process =
+        new ProcessBuilder(
+                keytool,
+                "-genkeypair",
+                "-alias",
+                "compact-internal",
+                "-keyalg",
+                "EC",
+                "-groupname",
+                "secp256r1",
+                "-dname",
+                "CN=127.0.0.1",
+                "-ext",
+                "SAN=ip:127.0.0.1",
+                "-validity",
+                "1",
+                "-storetype",
+                "PKCS12",
+                "-keystore",
+                store.toString(),
+                "-storepass",
+                "fixture")
+            .redirectErrorStream(true)
+            .start();
+    String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+    assertEquals(0, process.waitFor(), output);
+    return store;
   }
 
   private static byte[] filled(int length, byte value) {

@@ -12,7 +12,9 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionOperations;
@@ -54,6 +56,16 @@ public class DocumentService {
 
   public record Generated(UUID id, String code, URI downloadUrl) {}
 
+  /** A document already recorded for an Idempotency-Key in the caller's tenant. */
+  public record Issued(UUID id, String code, String documentType, String hash) {}
+
+  /** The Idempotency-Key was used before for a different document; nothing is rendered. */
+  public static final class IdempotencyKeyReused extends RuntimeException {
+    public IdempotencyKeyReused() {
+      super("The Idempotency-Key was used for a different document");
+    }
+  }
+
   public static final class TemplateNotFound extends RuntimeException {
     public TemplateNotFound() {
       super("No published template matches the requested code, language and facility");
@@ -65,8 +77,12 @@ public class DocumentService {
 
     Published active(String code, String language, UUID facility, UUID tenant);
 
+    /** The document recorded for this key in the tenant, read under the tenant's row security. */
+    Optional<Issued> issued(UUID tenant, UUID idempotencyKey);
+
     void record(
         UUID id,
+        UUID idempotencyKey,
         UUID facility,
         Published template,
         Snapshot snapshot,
@@ -82,6 +98,9 @@ public class DocumentService {
 
   public interface PdfStorage {
     StoredPdf store(UUID documentId, byte[] pdf);
+
+    /** A fresh signed download link for a document stored before. */
+    URI link(UUID documentId);
   }
 
   private final Repository repository;
@@ -111,10 +130,22 @@ public class DocumentService {
     repository.publish(ids.generate(), template, PersistenceContext.require());
   }
 
+  /**
+   * Renders and records one document per (tenant, Idempotency-Key) (standard 02 §8): a repeated key
+   * answers the same document with a fresh download link and never renders again; a repeated key
+   * for a different document is refused. Of two concurrent first requests only one is recorded.
+   */
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
   public Generated generate(
-      String templateCode, String language, UUID facility, Snapshot snapshot) {
+      UUID idempotencyKey, String templateCode, String language, UUID facility, Snapshot snapshot) {
+    Objects.requireNonNull(idempotencyKey);
     var context = PersistenceContext.require();
+    var tenant = context.tenant().tenantId();
+    var hash = hash(snapshot);
+    var before = transactions.execute(transaction -> repository.issued(tenant, idempotencyKey));
+    if (before != null && before.isPresent()) {
+      return replay(before.get(), templateCode, hash);
+    }
     var template =
         Objects.requireNonNull(
             transactions.execute(transaction ->
@@ -123,12 +154,27 @@ public class DocumentService {
     var token = new byte[15];
     RANDOM.nextBytes(token);
     var code = Base64.getUrlEncoder().withoutPadding().encodeToString(token);
-    var hash = hash(snapshot);
     var pdf = renderer.render(template, printed(snapshot), origin.resolve(VERIFY_PATH + code));
     var file = storage.store(id, pdf);
-    transactions.executeWithoutResult(transaction ->
-        repository.record(id, facility, template, snapshot, file.id(), code, hash, context));
+    try {
+      transactions.executeWithoutResult(transaction ->
+          repository.record(
+              id, idempotencyKey, facility, template, snapshot, file.id(), code, hash, context));
+    } catch (DuplicateKeyException concurrent) {
+      var first = transactions.execute(transaction -> repository.issued(tenant, idempotencyKey));
+      if (first == null || first.isEmpty()) {
+        throw concurrent;
+      }
+      return replay(first.get(), templateCode, hash);
+    }
     return new Generated(id, code, file.downloadUrl());
+  }
+
+  private Generated replay(Issued issued, String templateCode, String hash) {
+    if (!issued.documentType().equals(templateCode) || !issued.hash().equals(hash)) {
+      throw new IdempotencyKeyReused();
+    }
+    return new Generated(issued.id(), issued.code(), storage.link(issued.id()));
   }
 
   /**

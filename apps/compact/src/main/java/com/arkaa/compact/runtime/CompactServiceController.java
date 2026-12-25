@@ -3,7 +3,6 @@ package com.arkaa.compact.runtime;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
@@ -38,8 +37,6 @@ public class CompactServiceController {
           "Content-Type", "Cache-Control", "ETag", "Location", "Retry-After", "WWW-Authenticate");
 
   private final CompactRuntime runtime;
-  private final HttpClient client =
-      HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
 
   CompactServiceController(CompactRuntime runtime) {
     this.runtime = runtime;
@@ -80,7 +77,7 @@ public class CompactServiceController {
         throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
       }
       var outbound =
-          HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + uri))
+          HttpRequest.newBuilder(URI.create(runtime.address(port) + uri))
               .timeout(Duration.ofSeconds(15))
               .method(
                   request.getMethod(),
@@ -93,7 +90,8 @@ public class CompactServiceController {
           outbound.header(name, values.nextElement());
         }
       }
-      var response = client.send(outbound.build(), HttpResponse.BodyHandlers.ofInputStream());
+      var response =
+          runtime.client().send(outbound.build(), HttpResponse.BodyHandlers.ofInputStream());
       try (var data = response.body()) {
         byte[] content = data.readNBytes(MAX_BODY + 1);
         if (content.length > MAX_BODY) {
