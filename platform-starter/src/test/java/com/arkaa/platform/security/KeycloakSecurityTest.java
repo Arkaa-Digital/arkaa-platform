@@ -1,6 +1,7 @@
 package com.arkaa.platform.security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ch.qos.logback.classic.Logger;
@@ -93,7 +94,15 @@ class KeycloakSecurityTest {
       String entry;
       try {
         generated = generate(http, port, patientService, TENANT, FACILITY);
-        entry = audit.list.getLast().getFormattedMessage();
+        // The entry is written after the chain returns, which can be after the response arrives.
+        long deadline = System.nanoTime() + Duration.ofSeconds(2).toNanos();
+        while (auditEntries(audit) == 0 && System.nanoTime() < deadline) {
+          Thread.sleep(20);
+        }
+        assertFalse(auditEntries(audit) == 0, "No audit entry for the service call");
+        synchronized (audit) {
+          entry = audit.list.getLast().getFormattedMessage();
+        }
       } finally {
         auditLog.detachAppender(audit);
       }
@@ -127,6 +136,13 @@ class KeycloakSecurityTest {
     var response = http.send(request, HttpResponse.BodyHandlers.ofString());
     assertEquals(200, response.statusCode(), "Keycloak token request failed");
     return JsonMapper.builder().build().readTree(response.body()).get("access_token").asText();
+  }
+
+  /** Appenders add under their own lock, so the list is read under it too. */
+  private static int auditEntries(ListAppender<ILoggingEvent> audit) {
+    synchronized (audit) {
+      return audit.list.size();
+    }
   }
 
   private static String serviceToken(HttpClient http, String issuer, String client)
