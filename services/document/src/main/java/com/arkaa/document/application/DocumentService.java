@@ -130,12 +130,12 @@ public class DocumentService {
     repository.publish(ids.generate(), template, PersistenceContext.require());
   }
 
-  @Transactional(propagation = Propagation.NOT_SUPPORTED)
   /**
    * Renders and records one document per (tenant, Idempotency-Key) (standard 02 §8): a repeated key
    * answers the same document with a fresh download link and never renders again; a repeated key
    * for a different document is refused. Of two concurrent first requests only one is recorded.
    */
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
   public Generated generate(
       UUID idempotencyKey, String templateCode, String language, UUID facility, Snapshot snapshot) {
     Objects.requireNonNull(idempotencyKey);
