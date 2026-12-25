@@ -9,20 +9,16 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.servlet.HandlerMapping;
 
 final class DataScopeFilter extends OncePerRequestFilter {
   private static final Logger AUDIT = LoggerFactory.getLogger("arkaa.audit.service-call");
-
-  /** Any path segment with a digit, '@' or an escape, except an API version such as v1. */
-  private static final Pattern IDENTIFIER =
-      Pattern.compile("(?<=/)(?!v[0-9]+(?:/|$))[^/]*[0-9@%][^/]*(?=/|$)");
 
   private final ServiceClientAllowList serviceClients;
 
@@ -66,14 +62,6 @@ final class DataScopeFilter extends OncePerRequestFilter {
             single(request, "X-Facility-Id"),
             serviceClients);
     String client = ServiceTokens.client(jwt.getToken());
-    AUDIT.info(
-        "service call client={} tenant={} facility={} operations={} route={} at={}",
-        client,
-        scope.tenant().tenantId(),
-        scope.facility().facilityId(),
-        new TreeSet<>(scope.permissions().keySet()),
-        route(request.getMethod(), request.getRequestURI()),
-        Instant.now());
     try {
       ScopedValue.where(ServiceCaller.CURRENT, client)
           .call(() -> {
@@ -84,12 +72,46 @@ final class DataScopeFilter extends OncePerRequestFilter {
       throw failure;
     } catch (Exception failure) {
       throw new ServletException(failure);
+    } finally {
+      AUDIT.info(
+          entry(
+              client,
+              scope,
+              request.getMethod(),
+              request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE),
+              response.getStatus(),
+              Instant.now()));
     }
   }
 
-  /** The route without identifiers, so the audit log never stores a patient or record id. */
-  static String route(String method, String uri) {
-    return method + " " + IDENTIFIER.matcher(uri).replaceAll("{id}");
+  /**
+   * The audit entry of a service call: client, tenant, facility, the client's allow-listed
+   * operations, the matched route pattern (never the request path, so no patient or record value is
+   * written) and the time.
+   */
+  static String entry(
+      String client,
+      RequestDataScope scope,
+      String method,
+      Object pattern,
+      int status,
+      Instant at) {
+    return "service call client="
+        + client
+        + " tenant="
+        + scope.tenant().tenantId()
+        + " facility="
+        + scope.facility().facilityId()
+        + " operations="
+        + new TreeSet<>(scope.permissions().keySet())
+        + " route="
+        + method
+        + " "
+        + (pattern == null ? "(no route)" : pattern.toString())
+        + " status="
+        + status
+        + " at="
+        + at;
   }
 
   private static String single(HttpServletRequest request, String name) {

@@ -1,7 +1,11 @@
 package com.arkaa.platform.security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.arkaa.platform.persistence.PersistenceContext;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -10,6 +14,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
@@ -80,7 +85,15 @@ class KeycloakSecurityTest {
       String patientService = serviceToken(http, issuer, "arkaa-patient-service");
       String otherService = serviceToken(http, issuer, "arkaa-billing-service");
       String outsideAudience = serviceToken(http, issuer, "arkaa-outside-service");
+      var audit = new ListAppender<ILoggingEvent>();
+      audit.start();
+      ((Logger) LoggerFactory.getLogger("arkaa.audit.service-call")).addAppender(audit);
       var generated = generate(http, port, patientService, TENANT, FACILITY);
+      String entry = audit.list.getLast().getFormattedMessage();
+      assertTrue(entry.contains("client=arkaa-patient-service tenant=" + TENANT), entry);
+      assertTrue(entry.contains("facility=" + FACILITY), entry);
+      assertTrue(entry.contains("operations=[DEMO.ITEM.GENERATE]"), entry);
+      assertTrue(entry.contains("route=POST /test/generate status=200 at="), entry);
       assertEquals(200, generated.statusCode());
       assertEquals(TENANT + "/" + FACILITY + "/arkaa-patient-service", generated.body());
       assertEquals(403, generate(http, port, otherService, TENANT, FACILITY).statusCode());

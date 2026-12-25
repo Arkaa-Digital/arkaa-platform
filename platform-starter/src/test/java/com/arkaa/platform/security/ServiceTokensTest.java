@@ -106,18 +106,22 @@ class ServiceTokensTest {
   }
 
   @Test
-  void theAuditedRouteCarriesNoIdentifiers() {
+  void theAuditEntryCarriesClientTenantFacilityOperationsRouteAndTime() {
+    var scope = ServiceTokens.scope(token(b -> {}), TENANT, FACILITY, ALLOWED);
+    var entry =
+        DataScopeFilter.entry(
+            "arkaa-patient-service", scope, "POST", "/api/v1/patients/{id}/documents", 200, NOW);
     assertEquals(
-        "POST /api/v1/patients/{id}/documents",
-        DataScopeFilter.route(
-            "POST", "/api/v1/patients/0190a000-0000-7000-8000-0000000000d1/documents"));
-    assertEquals("GET /api/v1/visits/{id}", DataScopeFilter.route("GET", "/api/v1/visits/100322"));
-    assertEquals(
-        "GET /api/v1/patients/{id}/abha/{id}",
-        DataScopeFilter.route("GET", "/api/v1/patients/UH26000123/abha/imran.s@abdm"));
-    assertEquals(
-        "POST /api/v1/documents/generate",
-        DataScopeFilter.route("POST", "/api/v1/documents/generate"));
+        "service call client=arkaa-patient-service tenant="
+            + TENANT
+            + " facility="
+            + FACILITY
+            + " operations=[DOC.DOCUMENT.GENERATE] route=POST /api/v1/patients/{id}/documents"
+            + " status=200 at=2026-12-25T00:00:00Z",
+        entry);
+    assertTrue(
+        DataScopeFilter.entry("arkaa-patient-service", scope, "GET", null, 404, NOW)
+            .contains("route=GET (no route)"));
   }
 
   @Test
