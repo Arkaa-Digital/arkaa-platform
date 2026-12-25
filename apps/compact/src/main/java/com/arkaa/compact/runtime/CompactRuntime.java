@@ -7,12 +7,20 @@ import com.arkaa.organisation.OrganisationApplication;
 import com.arkaa.patient.PatientApplication;
 import com.arkaa.workflow.WorkflowApplication;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.http.HttpClient;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManagerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
@@ -28,10 +36,23 @@ import org.springframework.stereotype.Component;
 public final class CompactRuntime implements AutoCloseable {
   private final EnumMap<CompactManifest.Service, ServletWebServerApplicationContext> running =
       new EnumMap<>(CompactManifest.Service.class);
+  private final InternalTls tls;
+  private final HttpClient client;
 
   CompactRuntime(ConfigurableEnvironment environment) throws IOException {
     var manifest =
         CompactManifest.read(Path.of(environment.getRequiredProperty("arkaa.compact.manifest")));
+    tls = InternalTls.from(environment);
+    if (tls == null && manifest.services().contains(CompactManifest.Service.DOCUMENT)) {
+      // Calls between services are HTTPS-only (CORE-046): no document service on plain HTTP.
+      throw new IllegalStateException(
+          "The document service needs arkaa.compact.internal-tls.key-store in the compact runtime");
+    }
+    var transport = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2));
+    if (tls != null) {
+      transport.sslContext(tls.context());
+    }
+    client = transport.build();
     try {
       for (var service : manifest.services()) {
         running.put(service, start(service, environment));
@@ -40,6 +61,16 @@ public final class CompactRuntime implements AutoCloseable {
       close();
       throw failure;
     }
+  }
+
+  /** The client for the internal routes; it trusts only the internal TLS certificate. */
+  HttpClient client() {
+    return client;
+  }
+
+  /** The base address of a running service, HTTPS when internal TLS is configured. */
+  String address(int port) {
+    return (tls == null ? "http" : "https") + "://127.0.0.1:" + port;
   }
 
   int port(String module) {
@@ -59,7 +90,7 @@ public final class CompactRuntime implements AutoCloseable {
     return server == null ? -1 : server.getPort();
   }
 
-  private static ServletWebServerApplicationContext start(
+  private ServletWebServerApplicationContext start(
       CompactManifest.Service service, ConfigurableEnvironment environment) {
     Class<?> application =
         switch (service) {
@@ -91,6 +122,13 @@ public final class CompactRuntime implements AutoCloseable {
                         "spring.security.oauth2.resourceserver.jwt.issuer-uri"),
                 "--arkaa.security.audience="
                     + environment.getProperty("arkaa.security.audience", "arkaa-platform")));
+    if (tls != null) {
+      options.add("--server.ssl.bundle=compact-internal");
+      options.add(
+          "--spring.ssl.bundle.jks.compact-internal.keystore.location=file:" + tls.keyStore());
+      options.add("--spring.ssl.bundle.jks.compact-internal.keystore.password=" + tls.password());
+      options.add("--spring.ssl.bundle.jks.compact-internal.keystore.type=" + tls.type());
+    }
     if (service == CompactManifest.Service.ORGANISATION) {
       options.add("--arkaa.events.schema=organisation_service");
       options.add("--arkaa.events.topic=organisation.events");
@@ -98,6 +136,12 @@ public final class CompactRuntime implements AutoCloseable {
     if (service == CompactManifest.Service.PATIENT) {
       options.add("--arkaa.events.schema=patient_service");
       options.add("--arkaa.events.topic=patient.events");
+      var document = running.get(CompactManifest.Service.DOCUMENT);
+      String configured = environment.getProperty("arkaa.patient.document-service.url", "");
+      if (document != null && configured.isBlank()) {
+        options.add(
+            "--arkaa.patient.document-service.url=" + address(document.getWebServer().getPort()));
+      }
     }
     var builder = new SpringApplicationBuilder(application).registerShutdownHook(false);
     if (service == CompactManifest.Service.AUDIT) {
@@ -132,6 +176,41 @@ public final class CompactRuntime implements AutoCloseable {
     var child = new StandardEnvironment();
     child.getPropertySources().addFirst(new MapPropertySource("compactService", configuration));
     return child;
+  }
+
+  /**
+   * The key store the internal routes are served with (CORE-046). Its certificate is issued by a
+   * throw-away CA for 127.0.0.1, as the DEP-004 identity decision; the compact runtime's own
+   * routes trust only that certificate, and services calling each other trust the CA through the
+   * runtime's trust store.
+   */
+  record InternalTls(Path keyStore, String password, String type, SSLContext context) {
+    static InternalTls from(ConfigurableEnvironment environment) {
+      String location = environment.getProperty("arkaa.compact.internal-tls.key-store", "");
+      if (location.isBlank()) {
+        return null;
+      }
+      var path = Path.of(location).toAbsolutePath();
+      String password =
+          environment.getProperty("arkaa.compact.internal-tls.key-store-password", "");
+      String type = environment.getProperty("arkaa.compact.internal-tls.key-store-type", "PKCS12");
+      try (InputStream data = Files.newInputStream(path)) {
+        var store = KeyStore.getInstance(type);
+        store.load(data, password.toCharArray());
+        var trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        trust.init(store);
+        var context = SSLContext.getInstance("TLS");
+        context.init(null, trust.getTrustManagers(), null);
+        return new InternalTls(path, password, type, context);
+      } catch (IOException | GeneralSecurityException failure) {
+        throw new IllegalStateException("The internal TLS key store cannot be read", failure);
+      }
+    }
+
+    @Override
+    public String toString() {
+      return "InternalTls[" + keyStore + "]";
+    }
   }
 
   @Override

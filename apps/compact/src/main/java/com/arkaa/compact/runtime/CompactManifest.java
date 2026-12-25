@@ -17,8 +17,9 @@ record CompactManifest(Set<Service> services) {
     ORGANISATION,
     CONFIGURATION,
     WORKFLOW,
-    PATIENT,
-    DOCUMENT
+    // The document service starts before the patient service, which is given its address.
+    DOCUMENT,
+    PATIENT
   }
 
   CompactManifest {
