@@ -1,0 +1,111 @@
+openapi: 3.1.0
+info: {title: Audit, version: 1.0.0}
+security: [{bearer: []}]
+paths:
+  /api/v1/audit/records/{entityType}/{entityId}/history:
+    get:
+      operationId: recordHistory
+      description: Requires record VIEW or AUD.LOG.VIEW.
+      parameters:
+        - {in: path, name: entityType, required: true, schema: {type: string, maxLength: 60}}
+        - {in: path, name: entityId, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        '200': {$ref: '#/components/responses/Page'}
+        '404': {description: No visible history}
+        '403': {description: Permission denied}
+        '400': {description: Invalid cursor}
+  /api/v1/audit/events:
+    get:
+      operationId: auditEvents
+      description: Requires AUD.LOG.VIEW. Inclusive UTC dates up to 92 days.
+      parameters:
+        - {in: query, name: from, required: true, schema: {type: string, format: date}}
+        - {in: query, name: to, required: true, schema: {type: string, format: date}}
+        - {in: query, name: moduleCode, schema: {type: string, maxLength: 10}}
+        - {in: query, name: actorUserId, schema: {type: string, format: uuid}}
+        - {in: query, name: action, schema: {type: array, items: {type: string}}}
+        - {in: query, name: entityType, schema: {type: string, maxLength: 60}}
+        - {in: query, name: entityId, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        '200': {$ref: '#/components/responses/Page'}
+        '400': {description: Invalid filter or cursor}
+        '403': {description: Permission denied}
+  /api/v1/audit/exports:
+    post:
+      operationId: registerExport
+      description: Requires the corresponding EXPORT grant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [screenId, moduleCode, entityType, scope, filters, format]
+              oneOf:
+                - required: [rowCount]
+                - required: [expectedRowCount]
+              properties:
+                screenId: {type: string, maxLength: 60}
+                moduleCode: {type: string, maxLength: 10}
+                entityType: {type: string, maxLength: 60}
+                scope: {enum: [PAGE, SELECTED, ALL_MATCHING]}
+                filters: {type: object, description: Up to 4096 bytes. Free text redacted.}
+                rowCount: {type: integer, minimum: 0, maximum: 50000}
+                expectedRowCount: {type: integer, minimum: 0, maximum: 50000}
+                format: {enum: [CSV, XLSX]}
+      responses:
+        '201':
+          description: Export registered
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  exportId: {type: string, format: uuid}
+        '400': {description: Invalid export}
+        '403': {description: Permission denied}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer}
+  parameters:
+    Cursor: {name: cursor, in: query, schema: {type: string}}
+  responses:
+    Page:
+      description: Up to 50 events newest first
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              nextCursor: {type: [string, 'null']}
+              items:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: {type: string, format: uuid}
+                    occurredAt: {type: string, format: date-time}
+                    moduleCode: {type: string}
+                    entityType: {type: string}
+                    entityId: {type: [string, 'null'], format: uuid}
+                    action: {type: string}
+                    source: {enum: [SCREEN, IMPORT, API, SYSTEM]}
+                    reason: {type: [string, 'null'], maxLength: 500}
+                    actor:
+                      type: object
+                      properties:
+                        userId: {type: [string, 'null'], format: uuid}
+                        displayName: {type: string}
+                        type: {type: string}
+                    changes:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          field: {type: string}
+                          label: {type: string}
+                          before: {type: string}
+                          after: {type: string}
+                          masked: {type: boolean}
