@@ -39,11 +39,16 @@ public class FacilityTemplateConsumerConfiguration {
 
   @Bean
   DefaultErrorHandler documentFacilityEventErrorHandler(KafkaTemplate<String, String> kafka) {
+    var handler = new DefaultErrorHandler(new DeadLetterPublishingRecoverer(kafka), backOff());
+    handler.addNotRetryableExceptions(IllegalArgumentException.class, NullPointerException.class);
+    return handler;
+  }
+
+  /** Retries from 1 s, doubling up to 60 s apart, for at most 10 minutes, then dead-letters. */
+  static ExponentialBackOff backOff() {
     var backOff = new ExponentialBackOff(1_000, 2);
     backOff.setMaxInterval(60_000);
     backOff.setMaxElapsedTime(600_000);
-    var handler = new DefaultErrorHandler(new DeadLetterPublishingRecoverer(kafka), backOff);
-    handler.addNotRetryableExceptions(IllegalArgumentException.class, NullPointerException.class);
-    return handler;
+    return backOff;
   }
 }
