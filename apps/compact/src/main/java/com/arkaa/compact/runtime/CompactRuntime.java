@@ -137,10 +137,10 @@ public final class CompactRuntime implements AutoCloseable {
       options.add("--arkaa.events.schema=patient_service");
       options.add("--arkaa.events.topic=patient.events");
       var document = running.get(CompactManifest.Service.DOCUMENT);
+      var documentServer = document == null ? null : document.getWebServer();
       String configured = environment.getProperty("arkaa.patient.document-service.url", "");
-      if (document != null && configured.isBlank()) {
-        options.add(
-            "--arkaa.patient.document-service.url=" + address(document.getWebServer().getPort()));
+      if (documentServer != null && configured.isBlank()) {
+        options.add("--arkaa.patient.document-service.url=" + address(documentServer.getPort()));
       }
     }
     var builder = new SpringApplicationBuilder(application).registerShutdownHook(false);
