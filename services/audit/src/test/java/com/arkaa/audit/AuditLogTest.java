@@ -38,6 +38,60 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @Testcontainers
 class AuditLogTest {
+  @Test
+  void visibleHistoryAndSearch() {
+    var tenant = UUID.randomUUID();
+    var facility = UUID.randomUUID();
+    var record = UUID.randomUUID();
+    var actor = UUID.randomUUID();
+    var other = UUID.randomUUID();
+    var log = new AuditLog(runtime);
+    var scope = new com.arkaa.platform.security.RequestDataScope(new TenantContext(tenant),
+        new com.arkaa.kernel.domain.FacilityContext(facility), actor, null,
+        Map.of("TEN.ORG.VIEW", com.arkaa.platform.security.RequestDataScope.Scope.TENANT,
+          "AUD.LOG.VIEW", com.arkaa.platform.security.RequestDataScope.Scope.TENANT));
+    var api = new AuditApi(runtime, log, (t,u) -> u.equals(actor) ? "Editor" : "Creator", () -> scope);
+    inTenant(tenant, actor, () -> {
+      var time = Instant.parse("2026-11-04T00:00:00Z");
+      log.append(new AuditEvent(UUID.randomUUID(),tenant,other,time,"TEN","DEPARTMENT",record,"CREATE",Map.of(),Map.of("name","Old"),null));
+      log.append(new AuditEvent(UUID.randomUUID(),tenant,actor,time.plusSeconds(1),"TEN","DEPARTMENT",record,"UPDATE",
+          Map.of("name","Old","mobile","changed"),Map.of("name","New","mobile","changed"),null));
+      var items = api.history("DEPARTMENT",record,null).items();
+      assertEquals(2,items.size());
+      assertEquals("Editor",items.getFirst().actor().displayName());
+      assertEquals("Creator",items.getLast().actor().displayName());
+      assertTrue(items.getFirst().changes().contains(Map.of("field","name","label","Name","before","Old","after","New","masked",false)));
+      assertTrue(items.getFirst().changes().contains(Map.of("field","mobile","label","Mobile","masked",true)));
+      var start = java.time.LocalDate.of(2026,11,1);
+      var invalid = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+          () -> api.events(start,start.plusDays(120),null,null,null,null,null,null));
+      assertEquals(400,invalid.getStatusCode().value());
+      assertEquals("to",invalid.getReason());
+      var denied = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+          () -> api.export(new AuditApi.Export("TEN.ORG","TEN","DEPARTMENT","PAGE",Map.of(),1,null,"CSV")));
+      assertEquals(403,denied.getStatusCode().value());
+      assertEquals(2,api.events(start,start.plusDays(7),null,null,null,null,null,null).items().size());
+    });
+    inTenant(other,actor,() -> {
+      var hidden = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+          () -> api.history("DEPARTMENT",record,null));
+      assertEquals(404,hidden.getStatusCode().value());
+    });
+    database.update("""
+        insert into audit_service.audit_log
+          (id, tenant_id, occurred_at, actor_user_id, actor_type, action, module_code, entity_type, entity_id, created_by)
+        select gen_random_uuid(), ?, timestamp '2026-11-05' + i * interval '1 second', ?, 'USER', 'CREATE', 'TEN', 'DEPARTMENT', ?, ?
+        from generate_series(1,10000) i
+        """,tenant,actor,record,actor);
+    inTenant(tenant,actor,() -> {
+      var start = System.nanoTime();
+      var page = api.history("DEPARTMENT",record,null);
+      assertTrue(System.nanoTime()-start < 200_000_000);
+      assertEquals(50,page.items().size());
+      assertTrue(api.history("DEPARTMENT",record,page.nextCursor()).items().getFirst().occurredAt()
+          .isBefore(page.items().getLast().occurredAt()));
+    });
+  }
   @Container
   static final PostgreSQLContainer DATABASE = new PostgreSQLContainer("postgres:17-alpine");
 
