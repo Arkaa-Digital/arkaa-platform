@@ -355,8 +355,7 @@ class CompactRuntimeSmokeTest {
     Map<String, Object> settings = Map.of("arkaa.compact.manifest", manifest.toString());
     var environment = new StandardEnvironment();
     environment.getPropertySources().addFirst(new MapPropertySource("fixture", settings));
-    var refused =
-        assertThrows(IllegalStateException.class, () -> new CompactRuntime(environment));
+    var refused = assertThrows(IllegalStateException.class, () -> new CompactRuntime(environment));
     assertTrue(refused.getMessage().contains("internal-tls"), refused.getMessage());
   }
 

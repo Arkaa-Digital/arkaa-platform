@@ -180,9 +180,9 @@ public final class CompactRuntime implements AutoCloseable {
 
   /**
    * The key store the internal routes are served with (CORE-046). Its certificate is issued by a
-   * throw-away CA for 127.0.0.1, as the DEP-004 identity decision; the compact runtime's own
-   * routes trust only that certificate, and services calling each other trust the CA through the
-   * runtime's trust store.
+   * throw-away CA for 127.0.0.1, as the DEP-004 identity decision; the compact runtime's own routes
+   * trust only that certificate, and services calling each other trust the CA through the runtime's
+   * trust store.
    */
   record InternalTls(Path keyStore, String password, String type, SSLContext context) {
     static InternalTls from(ConfigurableEnvironment environment) {
