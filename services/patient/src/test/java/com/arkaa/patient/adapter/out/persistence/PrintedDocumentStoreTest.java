@@ -239,7 +239,12 @@ class PrintedDocumentStoreTest {
     store.record(fresh(c), id, "PATIENT_CARD", UUID.randomUUID(), new Issue(0, null, null));
     store.record(fresh(c), id, "PATIENT_CARD", UUID.randomUUID(), new Issue(1, Reason.LOST, null));
     store.audit(c, id, "PATIENT_CARD", new Issue(1, Reason.LOST, null));
-    assertEquals(1, db.queryForObject("select count(*) from patient_service.audit_pending where entity_id=? and action='PRINT' and reason='LOST'",Integer.class,id));
+    assertEquals(
+        1,
+        db.queryForObject(
+            "select count(*) from patient_service.audit_pending where entity_id=? and action='PRINT' and reason='LOST'",
+            Integer.class,
+            id));
     assertEquals(OptionalInt.of(1), store.lastReprint(c, id, "PATIENT_CARD"));
     assertEquals(OptionalInt.empty(), store.lastReprint(c, id, "PATIENT_REG_SLIP"));
     assertEquals(
