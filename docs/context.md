@@ -358,3 +358,8 @@ per event id; statuses only move forward (patient ACTIVE, INACTIVE, DECEASED, ME
 FINISHED), so repeated and out-of-order events converge. Malformed events go straight to the
 `<topic>-dlt` topic; other failures retry for up to 10 minutes first. The patient service does not
 publish the patient events yet; until it does, patient_reference stays empty outside tests.
+
+CORE-047 adds tenant and facility scoped history, search and export registration.
+Import AuditApi alongside AuditStoreConfiguration with the tenant directory
+(DirectoryNames implemented by UserDirectory). Search uses inclusive UTC dates.
+Only approved status and boolean export filters are retained.

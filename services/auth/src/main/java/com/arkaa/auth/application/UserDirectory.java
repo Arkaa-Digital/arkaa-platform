@@ -15,7 +15,12 @@ import java.util.regex.Pattern;
  * secrets, and an administrator cannot disable their own account. Permission checks happen at the
  * web adapter (tenant-wide read for lists, tenant-wide manage for actions).
  */
-public final class UserDirectory {
+public final class UserDirectory implements com.arkaa.platform.security.DirectoryNames {
+  @Override
+  public String displayName(UUID tenant, UUID user) {
+    return accounts.find(tenant, user).map(Account::name).orElse("Former user");
+  }
+
   private final Accounts accounts;
   private final Audit audit;
 
