@@ -151,7 +151,8 @@ class DocumentStoreTest {
               .single());
       assertEquals(
           2,
-          sql.sql("select template_version from document_service.generated_document")
+          sql.sql("select template_version from document_service.generated_document where id = ?")
+              .param(generated.id())
               .query(Integer.class)
               .single());
 
