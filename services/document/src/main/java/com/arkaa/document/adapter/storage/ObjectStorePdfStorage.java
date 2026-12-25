@@ -36,7 +36,7 @@ public final class ObjectStorePdfStorage implements PdfStorage {
 
   public ObjectStorePdfStorage(ObjectStorePort store, Uploader uploader) {
     this.store = Objects.requireNonNull(store);
-    this.uploader = Objects.requireNonNull(uploader);
+    this.uploader = Objects.requireNonNull(uploader)::put;
   }
 
   static String key(UUID documentId) {
