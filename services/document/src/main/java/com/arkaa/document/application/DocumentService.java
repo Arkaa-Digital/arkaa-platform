@@ -8,6 +8,7 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Objects;
@@ -123,11 +124,26 @@ public class DocumentService {
     RANDOM.nextBytes(token);
     var code = Base64.getUrlEncoder().withoutPadding().encodeToString(token);
     var hash = hash(snapshot);
-    var pdf = renderer.render(template, snapshot.fields(), origin.resolve(VERIFY_PATH + code));
+    var pdf = renderer.render(template, printed(snapshot), origin.resolve(VERIFY_PATH + code));
     var file = storage.store(id, pdf);
     transactions.executeWithoutResult(transaction ->
         repository.record(id, facility, template, snapshot, file.id(), code, hash, context));
     return new Generated(id, code, file.downloadUrl());
+  }
+
+  /**
+   * The fields a template may print: the request fields plus the hospital name and the document
+   * number of the verification record, which always win over request fields of the same name.
+   */
+  static Map<String, String> printed(Snapshot snapshot) {
+    var fields = new HashMap<>(snapshot.fields());
+    if (snapshot.hospital() != null) {
+      fields.put("hospital", snapshot.hospital());
+    }
+    if (snapshot.number() != null) {
+      fields.put("documentNumber", snapshot.number());
+    }
+    return Map.copyOf(fields);
   }
 
   private static String hash(Snapshot snapshot) {

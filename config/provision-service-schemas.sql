@@ -59,13 +59,16 @@ BEGIN
                 IF (service_schema = 'practitioner_service' AND relation.relname IN ('department_location', 'credential_approval'))
                     OR (service_schema = 'encounter_service' AND relation.relname = 'patient_reference')
                     OR (service_schema = 'order_service' AND relation.relname = 'encounter_reference')
-                    OR (service_schema = 'auth_service' AND relation.relname = 'facility_label') THEN
+                    OR (service_schema IN ('auth_service', 'patient_service') AND relation.relname = 'facility_label') THEN
                     EXECUTE format('GRANT SELECT ON TABLE %I.%I TO %I', service_schema, relation.relname, app_role);
                 ELSIF service_schema = 'patient_service' AND relation.relname = 'patient_import_allocation' THEN
                     GRANT SELECT ON patient_service.patient_import_allocation TO patient_service_app;
                 ELSIF service_schema = 'patient_service' AND relation.relname = 'patient_uhid_series' THEN
                     GRANT SELECT, UPDATE (next_value, updated_by) ON patient_service.patient_uhid_series
                         TO patient_service_app;
+                ELSIF service_schema = 'patient_service' AND relation.relname = 'patient_printed_document' THEN
+                    -- Printed documents are append-only (PAT-101); the application never changes one.
+                    GRANT SELECT, INSERT ON patient_service.patient_printed_document TO patient_service_app;
                 ELSIF service_schema = 'patient_service' AND relation.relname = 'patient_duplicate_candidate' THEN
                     GRANT SELECT, INSERT ON patient_service.patient_duplicate_candidate TO patient_service_app;
                 ELSIF relation.relname IN ('audit_log', 'patient_access') THEN
@@ -91,11 +94,14 @@ BEGIN
 
     -- Event consumers that keep read-only reference tables (CORE-036) write through their own role:
     -- the reference table and the inbox only, never the application tables.
-    FOREACH service_schema IN ARRAY ARRAY['encounter_service', 'order_service', 'auth_service'] LOOP
+    FOREACH service_schema IN ARRAY ARRAY['encounter_service', 'order_service', 'auth_service', 'patient_service',
+                                       'document_service'] LOOP
         reference_role := service_schema || '_reference';
         reference_table := CASE service_schema
             WHEN 'encounter_service' THEN 'patient_reference'
             WHEN 'auth_service' THEN 'facility_label'
+            WHEN 'patient_service' THEN 'facility_label'
+            WHEN 'document_service' THEN 'document_template_master'
             ELSE 'encounter_reference' END;
         IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = reference_role) THEN
             EXECUTE format('CREATE ROLE %I NOLOGIN NOBYPASSRLS', reference_role);
@@ -117,7 +123,11 @@ BEGIN
         LOOP
             EXECUTE format('REVOKE ALL ON TABLE %I.%I FROM %I',
                            service_schema, relation.relname, reference_role);
-            IF relation.relname = reference_table THEN
+            IF relation.relname = reference_table AND service_schema = 'document_service' THEN
+                -- Default templates are only ever added (PAT-101); the consumer never changes one.
+                EXECUTE format('GRANT SELECT, INSERT ON TABLE %I.%I TO %I',
+                               service_schema, relation.relname, reference_role);
+            ELSIF relation.relname = reference_table THEN
                 EXECUTE format('GRANT SELECT, INSERT, UPDATE ON TABLE %I.%I TO %I',
                                service_schema, relation.relname, reference_role);
             ELSIF relation.relname = 'processed_event' THEN

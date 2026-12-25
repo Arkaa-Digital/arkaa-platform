@@ -17,6 +17,7 @@ import com.arkaa.platform.persistence.PersistenceContext;
 import com.arkaa.platform.persistence.ServiceMigrations;
 import java.net.URI;
 import java.time.Clock;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -58,10 +59,14 @@ class DocumentStoreTest {
       var facility = UUID.randomUUID();
       var origin = URI.create("https://example.test");
       var file = new StoredPdf(UUID.randomUUID(), origin.resolve("/sample.pdf"));
+      var printed = new HashMap<String, String>();
       var service =
           new DocumentService(
               new DocumentStore(sql),
-              new PdfRenderer(),
+              (template, fields, url) -> {
+                printed.putAll(fields);
+                return new PdfRenderer().render(template, fields, url);
+              },
               (id, pdf) -> {
                 assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
                 return file;
@@ -95,6 +100,10 @@ class DocumentStoreTest {
                         Map.of("name", "Sample Patient")));
               });
       assertEquals(file.downloadUrl(), generated.downloadUrl());
+      assertEquals("Sample Patient", printed.get("name"));
+      assertEquals("Sample Hospital", printed.get("hospital"));
+      assertEquals("CARD-001", printed.get("documentNumber"));
+      assertEquals(3, printed.size());
       assertEquals(
           2,
           sql.sql("select template_version from document_service.generated_document")
