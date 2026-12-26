@@ -160,10 +160,7 @@ class UserDirectoryTest {
     var query = new Query(null, null, 0, 20);
     var refusing =
         new UserDirectory(
-            accounts,
-            accounts,
-            (t, f, id, u, type) -> false,
-            (t, f, a, id, u) -> recorded.add(u));
+            accounts, accounts, (t, f, id, u, type) -> false, (t, f, a, id, u) -> recorded.add(u));
     var failing =
         new UserDirectory(
             accounts,
