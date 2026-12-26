@@ -111,6 +111,7 @@ class ExportIdCheckTest {
   void refusesIncompleteRequestsWithoutCallingTheAuditService() {
     var check = check(Optional.of("svc"));
     assertFalse(check.permits(null, FACILITY, EXPORT, USER, "PATIENT"));
+    assertFalse(check.permits(TENANT, null, EXPORT, USER, "PATIENT"));
     assertFalse(check.permits(TENANT, FACILITY, null, USER, "PATIENT"));
     assertFalse(check.permits(TENANT, FACILITY, EXPORT, null, "PATIENT"));
     assertFalse(check.permits(TENANT, FACILITY, EXPORT, USER, " "));

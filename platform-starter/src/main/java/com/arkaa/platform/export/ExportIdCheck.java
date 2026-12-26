@@ -82,6 +82,7 @@ public final class ExportIdCheck {
   public boolean permits(
       UUID tenant, UUID facility, UUID exportId, UUID userId, String entityType) {
     if (tenant == null
+        || facility == null
         || exportId == null
         || userId == null
         || entityType == null
@@ -102,13 +103,9 @@ public final class ExportIdCheck {
           client
               .post()
               .uri(PATH, exportId)
-              .headers(headers -> {
-                headers.setBearerAuth(token.get());
-                headers.set("X-Tenant-Id", tenant.toString());
-                if (facility != null) {
-                  headers.set("X-Facility-Id", facility.toString());
-                }
-              })
+              .header("Authorization", "Bearer " + token.get())
+              .header("X-Tenant-Id", tenant.toString())
+              .header("X-Facility-Id", facility.toString())
               .contentType(MediaType.APPLICATION_JSON)
               .body(new Request(userId, entityType))
               .retrieve()

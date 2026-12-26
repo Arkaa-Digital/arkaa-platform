@@ -11,20 +11,27 @@ import com.arkaa.audit.adapter.persistence.AuditPartitionProvisioner;
 import com.arkaa.audit.adapter.persistence.AuditStoreConfiguration;
 import com.arkaa.audit.application.AuditEvent;
 import com.arkaa.audit.application.MissingAuditPartition;
+import com.arkaa.kernel.domain.FacilityContext;
 import com.arkaa.kernel.domain.TenantContext;
 import com.arkaa.platform.persistence.PersistenceContext;
 import com.arkaa.platform.persistence.ServiceMigrations;
+import com.arkaa.platform.security.RequestDataScope;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.postgresql.ds.PGSimpleDataSource;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.dao.DataAccessException;
@@ -32,6 +39,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -175,178 +183,67 @@ class AuditLogTest {
   @Test
   void exportCheckPassesOnlyForTheRegisteringUserEntityTypeTenantAndWindow() {
     var tenant = UUID.randomUUID();
-    var facility = UUID.randomUUID();
     var actor = UUID.randomUUID();
-    var registrant =
-        new com.arkaa.platform.security.RequestDataScope(
-            new TenantContext(tenant),
-            new com.arkaa.kernel.domain.FacilityContext(facility),
-            actor,
-            null,
-            Map.of(
-                "PAT.PATIENT.EXPORT", com.arkaa.platform.security.RequestDataScope.Scope.TENANT));
-    var service =
-        new com.arkaa.platform.security.RequestDataScope(
-            new TenantContext(tenant),
-            new com.arkaa.kernel.domain.FacilityContext(facility),
-            UUID.randomUUID(),
-            null,
-            Map.of("AUD.EXPORT.CHECK", com.arkaa.platform.security.RequestDataScope.Scope.TENANT));
-    var noGrant =
-        new com.arkaa.platform.security.RequestDataScope(
-            new TenantContext(tenant),
-            new com.arkaa.kernel.domain.FacilityContext(facility),
-            UUID.randomUUID(),
-            null,
-            Map.of());
     var now = Instant.now();
+    var registrant = checker(scope(tenant, actor, "PAT.PATIENT.EXPORT"), now, null);
+    var service = scope(tenant, UUID.randomUUID(), "AUD.EXPORT.CHECK");
+    var current = checker(service, now, "patient");
+    var nearlyLate = checker(service, now.plus(Duration.ofMinutes(14)), "patient");
+    var late = checker(service, now.plus(Duration.ofMinutes(15)), "patient");
+    var noGrant = checker(scope(tenant, UUID.randomUUID(), "TEN.ORG.VIEW"), now, "patient");
+    var userToken = checker(service, now, null);
     database.execute("call audit_service.create_month(date_trunc('month', now())::date)");
-    var log = new AuditLog(runtime);
-    var registered = new java.util.concurrent.atomic.AtomicReference<UUID>();
-    inTenant(
-        tenant,
-        actor,
-        () ->
-            registered.set(
-                new AuditQueries(
-                        runtime,
-                        log,
-                        (t, u) -> "Editor",
-                        () -> registrant,
-                        java.util.Optional::empty,
-                        java.time.Clock.fixed(now, ZoneOffset.UTC))
-                    .export(
-                        new AuditQueries.Export(
-                            "PAT.S02",
-                            "PAT",
-                            "PATIENT",
-                            "ALL_MATCHING",
-                            Map.of(),
-                            null,
-                            1234,
-                            "CSV"))
-                    .get("exportId")));
-    var exportId = registered.get();
-    java.util.function.BiFunction<
-            java.util.function.Supplier<com.arkaa.platform.security.RequestDataScope>,
-            Instant,
-            AuditQueries>
-        checker =
-            (scope, at) ->
-                new AuditQueries(
-                    runtime,
-                    log,
-                    (t, u) -> "Editor",
-                    scope,
-                    () -> java.util.Optional.of("patient-service"),
-                    java.time.Clock.fixed(at, ZoneOffset.UTC));
-    var minute = java.time.Duration.ofMinutes(1);
-    inTenant(
-        tenant,
-        actor,
-        () -> {
-          checker
-              .apply(() -> service, now.plus(minute.multipliedBy(14)))
-              .checkExport(exportId, new AuditQueries.ExportCheck(actor, "PATIENT"));
-          assertForbidden(
-              () ->
-                  checker
-                      .apply(() -> service, now)
-                      .checkExport(
-                          exportId, new AuditQueries.ExportCheck(UUID.randomUUID(), "PATIENT")));
-          assertForbidden(
-              () ->
-                  checker
-                      .apply(() -> service, now)
-                      .checkExport(exportId, new AuditQueries.ExportCheck(actor, "DEPARTMENT")));
-          assertForbidden(
-              () ->
-                  checker
-                      .apply(() -> service, now)
-                      .checkExport(
-                          UUID.randomUUID(), new AuditQueries.ExportCheck(actor, "PATIENT")));
-          assertForbidden(
-              () ->
-                  checker
-                      .apply(() -> service, now.plus(minute.multipliedBy(15)))
-                      .checkExport(exportId, new AuditQueries.ExportCheck(actor, "PATIENT")));
-          assertForbidden(
-              () ->
-                  checker
-                      .apply(() -> noGrant, now)
-                      .checkExport(exportId, new AuditQueries.ExportCheck(actor, "PATIENT")));
-          assertForbidden(
-              () ->
-                  new AuditQueries(
-                          runtime,
-                          log,
-                          (t, u) -> "Editor",
-                          () -> service,
-                          java.util.Optional::empty,
-                          java.time.Clock.fixed(now, ZoneOffset.UTC))
-                      .checkExport(exportId, new AuditQueries.ExportCheck(actor, "PATIENT")));
-        });
+    var export = new AtomicReference<UUID>();
+    var filters = Map.<String, Object>of();
+    var request = new AuditQueries.Export("P.S", "PAT", "PATIENT", "PAGE", filters, null, 9, "CSV");
+    inTenant(tenant, actor, () -> export.set(registrant.export(request).get("exportId")));
+    var id = export.get();
+    var other = UUID.randomUUID();
+    inTenant(tenant, actor, () -> checkExport(nearlyLate, id, actor, "PATIENT"));
+    inTenant(tenant, actor, () -> assertRefused(current, id, other, "PATIENT"));
+    inTenant(tenant, actor, () -> assertRefused(current, id, actor, "WARD"));
+    inTenant(tenant, actor, () -> assertRefused(current, other, actor, "PATIENT"));
+    inTenant(tenant, actor, () -> assertRefused(late, id, actor, "PATIENT"));
+    inTenant(tenant, actor, () -> assertRefused(noGrant, id, actor, "PATIENT"));
+    inTenant(tenant, actor, () -> assertRefused(userToken, id, actor, "PATIENT"));
     var otherTenant = UUID.randomUUID();
-    var elsewhere =
-        new com.arkaa.platform.security.RequestDataScope(
-            new TenantContext(otherTenant),
-            new com.arkaa.kernel.domain.FacilityContext(facility),
-            UUID.randomUUID(),
-            null,
-            Map.of("AUD.EXPORT.CHECK", com.arkaa.platform.security.RequestDataScope.Scope.TENANT));
-    inTenant(
-        otherTenant,
-        actor,
-        () ->
-            assertForbidden(
-                () ->
-                    checker
-                        .apply(() -> elsewhere, now)
-                        .checkExport(exportId, new AuditQueries.ExportCheck(actor, "PATIENT"))));
+    var elsewhere = checker(scope(otherTenant, other, "AUD.EXPORT.CHECK"), now, "patient");
+    inTenant(otherTenant, actor, () -> assertRefused(elsewhere, id, actor, "PATIENT"));
   }
 
   @Test
   void exportCheckRejectsAMalformedRequest() {
-    var scope =
-        new com.arkaa.platform.security.RequestDataScope(
-            new TenantContext(UUID.randomUUID()),
-            new com.arkaa.kernel.domain.FacilityContext(UUID.randomUUID()),
-            UUID.randomUUID(),
-            null,
-            Map.of("AUD.EXPORT.CHECK", com.arkaa.platform.security.RequestDataScope.Scope.TENANT));
-    var api =
-        new AuditQueries(
-            runtime,
-            new AuditLog(runtime),
-            (t, u) -> "Editor",
-            () -> scope,
-            () -> java.util.Optional.of("patient-service"),
-            java.time.Clock.systemUTC());
+    var grant = scope(UUID.randomUUID(), UUID.randomUUID(), "AUD.EXPORT.CHECK");
+    var api = checker(grant, Instant.now(), "patient");
     var id = UUID.randomUUID();
-    assertEquals(
-        400,
-        assertThrows(
-                org.springframework.web.server.ResponseStatusException.class,
-                () -> api.checkExport(id, new AuditQueries.ExportCheck(null, "PATIENT")))
-            .getStatusCode()
-            .value());
-    assertEquals(
-        400,
-        assertThrows(
-                org.springframework.web.server.ResponseStatusException.class,
-                () ->
-                    api.checkExport(
-                        id, new AuditQueries.ExportCheck(UUID.randomUUID(), "x".repeat(61))))
-            .getStatusCode()
-            .value());
+    var noUser = assertThrows(ResponseStatusException.class, () -> checkExport(api, id, null, "X"));
+    assertEquals(400, noUser.getStatusCode().value());
+    var type = "x".repeat(61);
+    var tooLong = assertThrows(ResponseStatusException.class, () -> checkExport(api, id, id, type));
+    assertEquals(400, tooLong.getStatusCode().value());
   }
 
-  private static void assertForbidden(org.junit.jupiter.api.function.Executable call) {
-    assertEquals(
-        403,
-        assertThrows(org.springframework.web.server.ResponseStatusException.class, call)
-            .getStatusCode()
-            .value());
+  private static RequestDataScope scope(UUID tenant, UUID actor, String grant) {
+    var facility = new FacilityContext(UUID.randomUUID());
+    var grants = Map.of(grant, RequestDataScope.Scope.TENANT);
+    return new RequestDataScope(new TenantContext(tenant), facility, actor, null, grants);
+  }
+
+  private static AuditQueries checker(RequestDataScope scope, Instant at, String client) {
+    var clock = Clock.fixed(at, ZoneOffset.UTC);
+    var caller = Optional.ofNullable(client);
+    var log = new AuditLog(runtime);
+    return new AuditQueries(runtime, log, (t, u) -> "Editor", () -> scope, () -> caller, clock);
+  }
+
+  private static void checkExport(AuditQueries api, UUID id, UUID user, String type) {
+    api.checkExport(id, new AuditQueries.ExportCheck(user, type));
+  }
+
+  private static void assertRefused(AuditQueries api, UUID id, UUID user, String type) {
+    Executable call = () -> checkExport(api, id, user, type);
+    var refused = assertThrows(ResponseStatusException.class, call);
+    assertEquals(403, refused.getStatusCode().value());
   }
 
   @Test
