@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -69,16 +70,33 @@ final class UserDirectoryController {
 
   record PageBody(List<UserBody> items, int page, int size, long total) {}
 
+  ResponseEntity<?> list(Jwt jwt, String q, String status, String page, String size) {
+    return list(jwt, q, status, page, size, null);
+  }
+
+  /**
+   * With {@code X-Export-Id} the page is served only after the audit check passes; a malformed,
+   * foreign or unconfirmable export id answers 403 with no rows (CORE-049).
+   */
   @GetMapping("/api/v1/identity/users")
   ResponseEntity<?> list(
       @AuthenticationPrincipal Jwt jwt,
       @RequestParam(required = false) String q,
       @RequestParam(required = false) String status,
       @RequestParam(required = false) String page,
-      @RequestParam(required = false) String size) {
+      @RequestParam(required = false) String size,
+      @RequestHeader(name = "X-Export-Id", required = false) String exportId) {
     var caller = Caller.of(jwt);
     if (!allowed(caller, TenantAdministration.READ)) {
       return denied();
+    }
+    UUID export = null;
+    if (exportId != null) {
+      try {
+        export = UUID.fromString(exportId);
+      } catch (IllegalArgumentException malformed) {
+        return denied();
+      }
     }
     UserDirectory.Query query;
     try {
@@ -88,13 +106,15 @@ final class UserDirectoryController {
           HttpStatus.UNPROCESSABLE_CONTENT, "IDENTITY-USER-QUERY-INVALID", invalid.getMessage());
     }
     try {
-      var result = directory.list(caller.tenant, query);
+      var result = directory.list(caller.tenant, caller.user, query, export);
       return ok(
           new PageBody(
               result.items().stream().map(account -> body(caller.tenant, account)).toList(),
               result.page(),
               result.size(),
               result.total()));
+    } catch (UserDirectory.ExportRefused refused) {
+      return denied();
     } catch (UserDirectory.NarrowSearch narrow) {
       return problem(
           HttpStatus.UNPROCESSABLE_CONTENT, "IDENTITY-USER-QUERY-TOO-BROAD", narrow.getMessage());

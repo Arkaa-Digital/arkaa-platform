@@ -21,12 +21,50 @@ public final class UserDirectory implements com.arkaa.platform.security.Director
     return accounts.find(tenant, user).map(Account::name).orElse("Former user");
   }
 
+  /** Entity type of user exports, as registered with the audit service (CORE-049). */
+  public static final String EXPORT_ENTITY = "USER";
+
   private final Accounts accounts;
   private final Audit audit;
+  private final ExportGate exports;
+  private final ExportRecord exported;
 
+  /** Without an export check every export id is refused (fail closed). */
   public UserDirectory(Accounts accounts, Audit audit) {
+    this(accounts, audit, (tenant, exportId, user, entityType) -> false, (t, a, e, ids) -> {});
+  }
+
+  public UserDirectory(Accounts accounts, Audit audit, ExportGate exports, ExportRecord exported) {
     this.accounts = Objects.requireNonNull(accounts);
     this.audit = Objects.requireNonNull(audit);
+    this.exports = Objects.requireNonNull(exports);
+    this.exported = Objects.requireNonNull(exported);
+  }
+
+  /**
+   * CORE-049: with an export id the page is read only after the audit service confirms the export
+   * belongs to the caller and tenant, names users and is recent; otherwise {@link ExportRefused}
+   * and nothing is read. The ids of the users returned (no other data) are recorded under the
+   * export id. Without an export id the list behaves as {@link #list(UUID, Query)}.
+   */
+  public Page list(UUID tenant, UUID actor, Query query, UUID exportId) {
+    if (exportId == null) {
+      return list(tenant, query);
+    }
+    Objects.requireNonNull(tenant);
+    Objects.requireNonNull(query);
+    boolean permitted;
+    try {
+      permitted = actor != null && exports.permits(tenant, exportId, actor, EXPORT_ENTITY);
+    } catch (RuntimeException unavailable) {
+      permitted = false;
+    }
+    if (!permitted) {
+      throw new ExportRefused();
+    }
+    var page = list(tenant, query);
+    exported.record(tenant, actor, exportId, page.items().stream().map(Account::id).toList());
+    return page;
   }
 
   /** Most accounts whose lock state one list request reads when it filters by lock state. */
@@ -308,6 +346,25 @@ public final class UserDirectory implements com.arkaa.platform.security.Director
      * {@link CreatedIncomplete} when the account was created but its id cannot be confirmed.
      */
     UUID create(UUID tenant, NewUser user);
+  }
+
+  /** Confirms an export id for a tenant, user and entity type (audit service); false refuses. */
+  @FunctionalInterface
+  public interface ExportGate {
+    boolean permits(UUID tenant, UUID exportId, UUID user, String entityType);
+  }
+
+  /** Records the ids of the users one export page returned, with no other data. */
+  @FunctionalInterface
+  public interface ExportRecord {
+    void record(UUID tenant, UUID actor, UUID exportId, List<UUID> users);
+  }
+
+  /** The export id was not confirmed, or could not be checked. */
+  public static final class ExportRefused extends RuntimeException {
+    public ExportRefused() {
+      super("Export not confirmed");
+    }
   }
 
   public interface Audit {
