@@ -172,6 +172,17 @@ class UserDirectoryControllerTest {
   }
 
   @Test
+  void anExportIdThatIsMalformedOrNotConfirmedAnswers403WithNoRows() {
+    var malformed = api.list(session(TENANT), null, null, null, null, "not-an-id");
+    var unconfirmed =
+        api.list(session(TENANT), null, null, null, null, UUID.randomUUID().toString());
+
+    assertEquals(403, malformed.getStatusCode().value());
+    assertEquals(403, unconfirmed.getStatusCode().value());
+    assertTrue(!(unconfirmed.getBody() instanceof UserDirectoryController.PageBody));
+  }
+
+  @Test
   void listAndReadNeedTenantWideReadWhichManageDoesNotImply() {
     granted = Set.of(TenantAdministration.MANAGE);
 

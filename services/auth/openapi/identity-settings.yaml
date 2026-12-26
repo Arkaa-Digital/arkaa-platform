@@ -191,6 +191,16 @@ paths:
         temporary passwords or session data. Users of other tenants are never listed.
       security: *id001
       parameters:
+      - name: X-Export-Id
+        in: header
+        required: false
+        description: Export id from registerExport (audit contract). The page is served only after
+          the audit check passes (403 and no rows otherwise, also when the check cannot be made);
+          the ids returned are recorded under the export id. Without it the list behaves as before
+          (CORE-049).
+        schema:
+          type: string
+          format: uuid
       - name: q
         in: query
         description: Part of the name, username or e-mail.
