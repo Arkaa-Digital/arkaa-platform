@@ -30,7 +30,8 @@ public final class IdentityConfigurationStore
     implements IdentitySettings.Store,
         IdentityProviders.Store,
         IdentityProviders.SignInSettings,
-        UserDirectory.Audit {
+        UserDirectory.Audit,
+        UserDirectory.ExportRecord {
   private static final String PROVIDER_COLUMNS =
       """
       p.id, p.display_name, p.provider_type, p.issuer, p.client_id, p.allowed_domains,
@@ -347,6 +348,66 @@ public final class IdentityConfigurationStore
             case INCOMPLETE -> action.name() + "_INCOMPLETE";
             default -> action.name();
           },
+          after);
+    });
+  }
+
+  /**
+   * CORE-049: records the ids of the users one export page returned under the export id, with the
+   * facility the export was checked for, in the caller's tenant only; no names, e-mail addresses or
+   * other account data. A failure propagates, so the page is not served.
+   */
+  @Override
+  public void record(UUID tenant, UUID facility, UUID actor, UUID exportId, List<UUID> users) {
+    Objects.requireNonNull(tenant);
+    Objects.requireNonNull(facility, "The export facility is required");
+    Objects.requireNonNull(actor, "An audit actor is required");
+    Objects.requireNonNull(exportId);
+    var returned = List.copyOf(users);
+    write.executeWithoutResult(status -> {
+      tenantScope(tenant);
+      jdbc.update(
+          """
+          INSERT INTO auth_service.user_access (
+            id, tenant_id, facility_id, export_id, entity_type, record_ids, created_by, updated_by)
+          VALUES (?, ?, ?, ?, ?, CAST(? AS uuid[]), ?, ?)
+          """,
+          ids.generate(),
+          tenant,
+          facility,
+          exportId,
+          UserDirectory.EXPORT_ENTITY,
+          "{" + String.join(",", returned.stream().map(UUID::toString).toList()) + "}",
+          actor,
+          actor);
+    });
+  }
+
+  /**
+   * CORE-049: audits a refused export id in the account audit of the caller's tenant: the export id
+   * and the request facility only, no rows and no account data.
+   */
+  @Override
+  public void refused(UUID tenant, UUID facility, UUID actor, UUID exportId) {
+    Objects.requireNonNull(tenant);
+    Objects.requireNonNull(actor, "An audit actor is required");
+    Objects.requireNonNull(exportId);
+    var after =
+        facility == null
+            ? "{\"outcome\":\"REFUSED\"}"
+            : "{\"outcome\":\"REFUSED\",\"facility\":\"" + facility + "\"}";
+    write.executeWithoutResult(status -> {
+      tenantScope(tenant);
+      jdbc.update(
+          """
+          INSERT INTO auth_service.audit_log (
+            id, tenant_id, created_by, entity_type, entity_id, action, after_value)
+          VALUES (?, ?, ?, 'USER_EXPORT', ?, 'EXPORT_REFUSED', ?::jsonb)
+          """,
+          ids.generate(),
+          tenant,
+          actor,
+          exportId,
           after);
     });
   }

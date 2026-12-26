@@ -20,6 +20,7 @@ class UserDirectoryTest {
   private static final UUID TENANT = UUID.randomUUID();
   private static final UUID OTHER_TENANT = UUID.randomUUID();
   private static final UUID ACTOR = UUID.randomUUID();
+  private static final UUID FACILITY = UUID.randomUUID();
 
   private final MemoryAccounts accounts = new MemoryAccounts();
   private final UserDirectory directory = new UserDirectory(accounts, accounts);
@@ -48,17 +49,108 @@ class UserDirectoryTest {
         new UserDirectory(
             accounts,
             accounts,
-            (tenant, id, user, type) -> {
+            (tenant, facility, id, user, type) -> {
               checked.add(type);
-              return tenant.equals(TENANT) && id.equals(exportId) && user.equals(ACTOR);
+              return tenant.equals(TENANT)
+                  && facility.equals(FACILITY)
+                  && id.equals(exportId)
+                  && user.equals(ACTOR);
             },
-            (tenant, actor, id, users) -> recorded.add(users));
+            (tenant, facility, actor, id, users) -> {
+              assertEquals(FACILITY, facility);
+              recorded.add(users);
+            });
 
-    var page = exporting.list(TENANT, ACTOR, new Query(null, null, 0, 1), exportId);
+    var page = exporting.list(TENANT, ACTOR, FACILITY, new Query(null, null, 0, 1), exportId);
 
     assertEquals(List.of("Arjun Das"), page.items().stream().map(Account::name).toList());
     assertEquals(List.of(UserDirectory.EXPORT_ENTITY), checked);
     assertEquals(List.of(List.of(page.items().get(0).id())), recorded);
+  }
+
+  @Test
+  void exportPage_isRefusedWithNothingCheckedOrRecordedWithoutAFacility() {
+    accounts.add(TENANT, account("Arjun Das", "arjun", true, false));
+    var checked = new ArrayList<UUID>();
+    var recorded = new ArrayList<List<UUID>>();
+    var exporting =
+        new UserDirectory(
+            accounts,
+            accounts,
+            (tenant, facility, id, user, type) -> checked.add(id),
+            (tenant, facility, actor, id, users) -> recorded.add(users));
+
+    assertThrows(
+        UserDirectory.ExportRefused.class,
+        () -> exporting.list(TENANT, ACTOR, null, new Query(null, null, 0, 20), UUID.randomUUID()));
+    assertTrue(checked.isEmpty());
+    assertTrue(recorded.isEmpty());
+  }
+
+  @Test
+  void exportPage_answersWithoutRowsWhenTheExportRecordCannotBeWritten() {
+    accounts.add(TENANT, account("Arjun Das", "arjun", true, false));
+    var exportId = UUID.randomUUID();
+    var unrecorded =
+        new UserDirectory(
+            accounts,
+            accounts,
+            (tenant, facility, id, user, type) -> true,
+            (tenant, facility, actor, id, users) -> {
+              throw new IllegalStateException("export record store unavailable");
+            });
+
+    assertThrows(
+        IllegalStateException.class,
+        () -> unrecorded.list(TENANT, ACTOR, FACILITY, new Query(null, null, 0, 20), exportId));
+  }
+
+  @Test
+  void exportPage_refusalIsAuditedForTheCallerAndStandsWhenTheAuditFails() {
+    var refusals = new ArrayList<String>();
+    var auditing =
+        new UserDirectory.ExportRecord() {
+          @Override
+          public void record(
+              UUID tenant, UUID facility, UUID actor, UUID exportId, List<UUID> users) {
+            refusals.add("record");
+          }
+
+          @Override
+          public void refused(UUID tenant, UUID facility, UUID actor, UUID exportId) {
+            refusals.add(tenant + " " + facility + " " + actor + " " + exportId);
+          }
+        };
+    var exportId = UUID.randomUUID();
+    var query = new Query(null, null, 0, 20);
+    var refusing = new UserDirectory(accounts, accounts, (t, f, id, u, type) -> false, auditing);
+
+    assertThrows(
+        UserDirectory.ExportRefused.class,
+        () -> refusing.list(TENANT, ACTOR, FACILITY, query, exportId));
+    assertThrows(
+        UserDirectory.ExportRefused.class,
+        () -> refusing.list(TENANT, null, FACILITY, query, exportId));
+    assertEquals(List.of(TENANT + " " + FACILITY + " " + ACTOR + " " + exportId), refusals);
+
+    var unaudited =
+        new UserDirectory(
+            accounts,
+            accounts,
+            (t, f, id, u, type) -> false,
+            new UserDirectory.ExportRecord() {
+              @Override
+              public void record(
+                  UUID tenant, UUID facility, UUID actor, UUID exportId, List<UUID> users) {}
+
+              @Override
+              public void refused(UUID tenant, UUID facility, UUID actor, UUID exportId) {
+                throw new IllegalStateException("account audit unavailable");
+              }
+            });
+    assertThrows(
+        UserDirectory.ExportRefused.class,
+        () -> unaudited.list(TENANT, ACTOR, null, query, exportId));
   }
 
   @Test
@@ -68,28 +160,28 @@ class UserDirectoryTest {
     var query = new Query(null, null, 0, 20);
     var refusing =
         new UserDirectory(
-            accounts, accounts, (t, id, u, type) -> false, (t, a, id, u) -> recorded.add(u));
+            accounts, accounts, (t, f, id, u, type) -> false, (t, f, a, id, u) -> recorded.add(u));
     var failing =
         new UserDirectory(
             accounts,
             accounts,
-            (t, id, u, type) -> {
+            (t, f, id, u, type) -> {
               throw new IllegalStateException("audit service unavailable");
             },
-            (t, a, id, u) -> recorded.add(u));
+            (t, f, a, id, u) -> recorded.add(u));
 
     assertThrows(
         UserDirectory.ExportRefused.class,
-        () -> refusing.list(TENANT, ACTOR, query, UUID.randomUUID()));
+        () -> refusing.list(TENANT, ACTOR, FACILITY, query, UUID.randomUUID()));
     assertThrows(
         UserDirectory.ExportRefused.class,
-        () -> failing.list(TENANT, ACTOR, query, UUID.randomUUID()));
+        () -> failing.list(TENANT, ACTOR, FACILITY, query, UUID.randomUUID()));
     assertThrows(
         UserDirectory.ExportRefused.class,
-        () -> directory.list(TENANT, ACTOR, query, UUID.randomUUID()));
+        () -> directory.list(TENANT, ACTOR, FACILITY, query, UUID.randomUUID()));
     assertThrows(
         UserDirectory.ExportRefused.class,
-        () -> refusing.list(TENANT, null, query, UUID.randomUUID()));
+        () -> refusing.list(TENANT, null, FACILITY, query, UUID.randomUUID()));
     assertTrue(recorded.isEmpty());
   }
 
@@ -99,7 +191,8 @@ class UserDirectoryTest {
     var query = new Query(null, null, 0, 20);
 
     assertEquals(
-        directory.list(TENANT, query).total(), directory.list(TENANT, ACTOR, query, null).total());
+        directory.list(TENANT, query).total(),
+        directory.list(TENANT, ACTOR, FACILITY, query, null).total());
   }
 
   @Test

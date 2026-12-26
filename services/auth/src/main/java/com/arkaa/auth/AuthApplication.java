@@ -16,6 +16,8 @@ import com.arkaa.auth.application.IdentitySettings;
 import com.arkaa.auth.application.TenantAdministration;
 import com.arkaa.auth.application.UserDirectory;
 import com.arkaa.auth.domain.ClientSecret;
+import com.arkaa.platform.export.ExportIdCheck;
+import com.arkaa.platform.security.ServiceCredentials;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.file.Files;
@@ -33,7 +35,9 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.ssl.SslBundles;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.Environment;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.web.client.RestClient;
@@ -118,13 +122,44 @@ public class AuthApplication {
     return new ReconciliationJob(identity, accounts, settings.realms().keySet(), settings.actor());
   }
 
+  /**
+   * CORE-049: user pages that carry an export id are served only after the audit service confirms
+   * it, asked with the auth service's own service credential. Without a configured audit address or
+   * service client every export id is refused (fail closed).
+   */
   @Bean
-  UserDirectory userDirectory(DirectorySettings settings, IdentityConfigurationStore store) {
+  UserDirectory.ExportGate userExports(
+      Environment environment,
+      SslBundles sslBundles,
+      @Value("${arkaa.auth.audit-service.url:}") String audit,
+      @Value("${arkaa.auth.audit-service.ssl-bundle:}") String sslBundle,
+      @Value("${arkaa.auth.service-credentials.token-endpoint:}") String tokenEndpoint,
+      @Value("${arkaa.auth.service-credentials.client-id:}") String clientId) {
+    if (audit.isBlank() || tokenEndpoint.isBlank() || clientId.isBlank()) {
+      return (tenant, facility, exportId, user, entityType) -> false;
+    }
+    var tokens =
+        new ServiceCredentials(
+            URI.create(tokenEndpoint),
+            clientId,
+            () -> environment.getProperty("arkaa.auth.service-credentials.secret"));
+    var trust = sslBundle.isBlank() ? null : sslBundles.getBundle(sslBundle).createSslContext();
+    var check = new ExportIdCheck(URI.create(audit), tokens::token, trust);
+    return check::permits;
+  }
+
+  @Bean
+  UserDirectory userDirectory(
+      DirectorySettings settings,
+      IdentityConfigurationStore store,
+      UserDirectory.ExportGate userExports) {
     var transport = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
     var factory = new JdkClientHttpRequestFactory(transport);
     factory.setReadTimeout(Duration.ofSeconds(5));
     return new UserDirectory(
         new DirectoryAccounts(RestClient.builder().requestFactory(factory), settings.realms()),
+        store,
+        userExports,
         store);
   }
 

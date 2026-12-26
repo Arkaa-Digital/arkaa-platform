@@ -14,6 +14,7 @@ import com.arkaa.auth.domain.ProviderConfiguration;
 import com.arkaa.auth.domain.SignInOptions;
 import com.arkaa.platform.persistence.ServiceMigrations;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -52,6 +53,7 @@ class IdentityConfigurationStoreTest {
         "grant select, insert, update, delete on auth_service.identity_provider_secret"
             + " to identity_runtime");
     admin.execute("grant select, insert on auth_service.audit_log to identity_runtime");
+    admin.execute("grant select, insert on auth_service.user_access to identity_runtime");
 
     var runtime = new PGSimpleDataSource();
     runtime.setURL(DATABASE.getJdbcUrl());
@@ -165,6 +167,68 @@ class IdentityConfigurationStoreTest {
                 UserDirectory.Action.ENABLE,
                 UserDirectory.Outcome.REQUESTED,
                 null));
+  }
+
+  @Test
+  void exportPages_recordOnlyUserIdsUnderTheExportIdForTheTenant() {
+    var tenant = UUID.randomUUID();
+    var facility = UUID.randomUUID();
+    var other = UUID.randomUUID();
+    var exportId = UUID.randomUUID();
+    var first = UUID.randomUUID();
+    var second = UUID.randomUUID();
+
+    store.record(tenant, facility, ACTOR, exportId, List.of(first, second));
+    store.record(other, facility, ACTOR, UUID.randomUUID(), List.of(UUID.randomUUID()));
+
+    var rows =
+        admin.queryForList(
+            "select export_id, facility_id, entity_type, created_by,"
+                + " array_to_string(record_ids, ',') as ids"
+                + " from auth_service.user_access where tenant_id = ?",
+            tenant);
+    assertEquals(1, rows.size());
+    assertEquals(exportId, rows.get(0).get("export_id"));
+    assertEquals(facility, rows.get(0).get("facility_id"));
+    assertEquals("USER", rows.get(0).get("entity_type"));
+    assertEquals(ACTOR, rows.get(0).get("created_by"));
+    assertEquals(first + "," + second, rows.get(0).get("ids"));
+    assertThrows(
+        NullPointerException.class,
+        () -> store.record(tenant, facility, null, exportId, List.of(first)));
+    assertThrows(
+        NullPointerException.class,
+        () -> store.record(tenant, null, ACTOR, exportId, List.of(first)));
+  }
+
+  @Test
+  void refusedExports_areAuditedWithTheExportIdAndFacilityOnly() {
+    var tenant = UUID.randomUUID();
+    var facility = UUID.randomUUID();
+    var exportId = UUID.randomUUID();
+    var noFacility = UUID.randomUUID();
+
+    store.refused(tenant, facility, ACTOR, exportId);
+    store.refused(tenant, null, ACTOR, noFacility);
+    store.refused(UUID.randomUUID(), facility, ACTOR, UUID.randomUUID());
+
+    var rows =
+        admin.queryForList(
+            "select entity_type, entity_id, created_by, action, after_value::text as after"
+                + " from auth_service.audit_log where tenant_id = ?",
+            tenant);
+    assertEquals(2, rows.size());
+    var after = new HashMap<Object, Object>();
+    rows.forEach(row -> after.put(row.get("entity_id"), row.get("after")));
+    assertEquals("{\"outcome\": \"REFUSED\"}", after.get(noFacility));
+    assertEquals(
+        "{\"outcome\": \"REFUSED\", \"facility\": \"" + facility + "\"}", after.get(exportId));
+    for (var row : rows) {
+      assertEquals("USER_EXPORT", row.get("entity_type"));
+      assertEquals("EXPORT_REFUSED", row.get("action"));
+      assertEquals(ACTOR, row.get("created_by"));
+    }
+    assertThrows(NullPointerException.class, () -> store.refused(tenant, facility, null, exportId));
   }
 
   @Test

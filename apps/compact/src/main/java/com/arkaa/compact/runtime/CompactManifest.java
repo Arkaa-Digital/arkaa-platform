@@ -13,8 +13,10 @@ record CompactManifest(Set<Service> services) {
   private static final YAMLMapper YAML = new YAMLMapper();
 
   enum Service {
-    AUTH,
+    // The audit service starts first: auth, organisation and patient are given its address to
+    // check export ids (CORE-049).
     AUDIT,
+    AUTH,
     ORGANISATION,
     CONFIGURATION,
     WORKFLOW,
@@ -23,7 +25,7 @@ record CompactManifest(Set<Service> services) {
     PATIENT
   }
 
-  /** Services iterate in enum order, the start order: audit and document before patient. */
+  /** Services iterate in enum order, the start order: audit first, document before patient. */
   CompactManifest {
     services =
         services.isEmpty() ? Set.of() : Collections.unmodifiableSet(EnumSet.copyOf(services));

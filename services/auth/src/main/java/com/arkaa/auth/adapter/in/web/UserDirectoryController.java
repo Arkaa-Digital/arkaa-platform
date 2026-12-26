@@ -71,12 +71,18 @@ final class UserDirectoryController {
   record PageBody(List<UserBody> items, int page, int size, long total) {}
 
   ResponseEntity<?> list(Jwt jwt, String q, String status, String page, String size) {
-    return list(jwt, q, status, page, size, null);
+    return list(jwt, q, status, page, size, null, null);
+  }
+
+  ResponseEntity<?> list(
+      Jwt jwt, String q, String status, String page, String size, String exportId) {
+    return list(jwt, q, status, page, size, exportId, null);
   }
 
   /**
    * With {@code X-Export-Id} the page is served only after the audit check passes; a malformed,
-   * foreign or unconfirmable export id answers 403 with no rows (CORE-049).
+   * foreign or unconfirmable export id, or one sent without a valid {@code X-Facility-Id}, answers
+   * 403 with no rows (CORE-049).
    */
   @GetMapping("/api/v1/identity/users")
   ResponseEntity<?> list(
@@ -85,15 +91,18 @@ final class UserDirectoryController {
       @RequestParam(required = false) String status,
       @RequestParam(required = false) String page,
       @RequestParam(required = false) String size,
-      @RequestHeader(name = "X-Export-Id", required = false) String exportId) {
+      @RequestHeader(name = "X-Export-Id", required = false) String exportId,
+      @RequestHeader(name = "X-Facility-Id", required = false) String facilityId) {
     var caller = Caller.of(jwt);
     if (!allowed(caller, TenantAdministration.READ)) {
       return denied();
     }
     UUID export = null;
+    UUID facility = null;
     if (exportId != null) {
       try {
         export = UUID.fromString(exportId);
+        facility = facilityId == null ? null : UUID.fromString(facilityId);
       } catch (IllegalArgumentException malformed) {
         return denied();
       }
@@ -106,7 +115,7 @@ final class UserDirectoryController {
           HttpStatus.UNPROCESSABLE_CONTENT, "IDENTITY-USER-QUERY-INVALID", invalid.getMessage());
     }
     try {
-      var result = directory.list(caller.tenant, caller.user, query, export);
+      var result = directory.list(caller.tenant, caller.user, facility, query, export);
       return ok(
           new PageBody(
               result.items().stream().map(account -> body(caller.tenant, account)).toList(),
