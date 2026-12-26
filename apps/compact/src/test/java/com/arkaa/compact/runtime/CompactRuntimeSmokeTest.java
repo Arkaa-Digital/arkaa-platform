@@ -205,6 +205,7 @@ class CompactRuntimeSmokeTest {
       assertTrue(identity.body().contains("IDENTITY-ACCESS-DENIED"), identity.body());
       var users = get(client, root + "/api/v1/identity/users", session, tenant, facility);
       assertEquals(403, users.statusCode(), users.body());
+      assertTrue(users.body().contains("IDENTITY-ACCESS-DENIED"), users.body());
       assertFalse(users.body().contains("\"items\""), users.body());
       var anonymous =
           client.send(
