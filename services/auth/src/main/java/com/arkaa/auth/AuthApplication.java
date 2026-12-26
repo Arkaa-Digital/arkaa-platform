@@ -124,8 +124,8 @@ public class AuthApplication {
 
   /**
    * CORE-049: user pages that carry an export id are served only after the audit service confirms
-   * it, asked with the auth service's own service credential. Without a configured audit address
-   * or service client every export id is refused (fail closed).
+   * it, asked with the auth service's own service credential. Without a configured audit address or
+   * service client every export id is refused (fail closed).
    */
   @Bean
   UserDirectory.ExportGate userExports(

@@ -47,10 +47,10 @@ public final class UserDirectory implements com.arkaa.platform.security.Director
 
   /**
    * CORE-049: with an export id the page is read only after the audit service confirms the export
-   * belongs to the caller, tenant and facility of the request, names users and is recent;
-   * otherwise {@link ExportRefused} and nothing is read. Without a facility every export id is
-   * refused. The ids of the users returned (no other data) are recorded under the export id.
-   * Without an export id the list behaves as {@link #list(UUID, Query)}.
+   * belongs to the caller, tenant and facility of the request, names users and is recent; otherwise
+   * {@link ExportRefused} and nothing is read. Without a facility every export id is refused. The
+   * ids of the users returned (no other data) are recorded under the export id. Without an export
+   * id the list behaves as {@link #list(UUID, Query)}.
    */
   public Page list(UUID tenant, UUID actor, UUID facility, Query query, UUID exportId) {
     if (exportId == null) {
