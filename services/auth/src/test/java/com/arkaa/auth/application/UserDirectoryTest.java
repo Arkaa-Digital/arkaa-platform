@@ -56,7 +56,10 @@ class UserDirectoryTest {
                   && id.equals(exportId)
                   && user.equals(ACTOR);
             },
-            (tenant, actor, id, users) -> recorded.add(users));
+            (tenant, facility, actor, id, users) -> {
+              assertEquals(FACILITY, facility);
+              recorded.add(users);
+            });
 
     var page = exporting.list(TENANT, ACTOR, FACILITY, new Query(null, null, 0, 1), exportId);
 
@@ -75,7 +78,7 @@ class UserDirectoryTest {
             accounts,
             accounts,
             (tenant, facility, id, user, type) -> checked.add(id),
-            (tenant, actor, id, users) -> recorded.add(users));
+            (tenant, facility, actor, id, users) -> recorded.add(users));
 
     assertThrows(
         UserDirectory.ExportRefused.class,
@@ -93,7 +96,7 @@ class UserDirectoryTest {
             accounts,
             accounts,
             (tenant, facility, id, user, type) -> true,
-            (tenant, actor, id, users) -> {
+            (tenant, facility, actor, id, users) -> {
               throw new IllegalStateException("export record store unavailable");
             });
 
@@ -109,7 +112,10 @@ class UserDirectoryTest {
     var query = new Query(null, null, 0, 20);
     var refusing =
         new UserDirectory(
-            accounts, accounts, (t, f, id, u, type) -> false, (t, a, id, u) -> recorded.add(u));
+            accounts,
+            accounts,
+            (t, f, id, u, type) -> false,
+            (t, f, a, id, u) -> recorded.add(u));
     var failing =
         new UserDirectory(
             accounts,
@@ -117,7 +123,7 @@ class UserDirectoryTest {
             (t, f, id, u, type) -> {
               throw new IllegalStateException("audit service unavailable");
             },
-            (t, a, id, u) -> recorded.add(u));
+            (t, f, a, id, u) -> recorded.add(u));
 
     assertThrows(
         UserDirectory.ExportRefused.class,

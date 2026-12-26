@@ -353,13 +353,14 @@ public final class IdentityConfigurationStore
   }
 
   /**
-   * CORE-049: records the ids of the users one export page returned under the export id, in the
-   * caller's tenant only; no names, e-mail addresses or other account data. A failure propagates,
-   * so the page is not served.
+   * CORE-049: records the ids of the users one export page returned under the export id, with the
+   * facility the export was checked for, in the caller's tenant only; no names, e-mail addresses or
+   * other account data. A failure propagates, so the page is not served.
    */
   @Override
-  public void record(UUID tenant, UUID actor, UUID exportId, List<UUID> users) {
+  public void record(UUID tenant, UUID facility, UUID actor, UUID exportId, List<UUID> users) {
     Objects.requireNonNull(tenant);
+    Objects.requireNonNull(facility, "The export facility is required");
     Objects.requireNonNull(actor, "An audit actor is required");
     Objects.requireNonNull(exportId);
     var returned = List.copyOf(users);
@@ -368,11 +369,12 @@ public final class IdentityConfigurationStore
       jdbc.update(
           """
           INSERT INTO auth_service.user_access (
-            id, tenant_id, export_id, entity_type, record_ids, created_by, updated_by)
-          VALUES (?, ?, ?, ?, CAST(? AS uuid[]), ?, ?)
+            id, tenant_id, facility_id, export_id, entity_type, record_ids, created_by, updated_by)
+          VALUES (?, ?, ?, ?, ?, CAST(? AS uuid[]), ?, ?)
           """,
           ids.generate(),
           tenant,
+          facility,
           exportId,
           UserDirectory.EXPORT_ENTITY,
           "{" + String.join(",", returned.stream().map(UUID::toString).toList()) + "}",

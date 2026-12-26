@@ -171,26 +171,33 @@ class IdentityConfigurationStoreTest {
   @Test
   void exportPages_recordOnlyUserIdsUnderTheExportIdForTheTenant() {
     var tenant = UUID.randomUUID();
+    var facility = UUID.randomUUID();
     var other = UUID.randomUUID();
     var exportId = UUID.randomUUID();
     var first = UUID.randomUUID();
     var second = UUID.randomUUID();
 
-    store.record(tenant, ACTOR, exportId, List.of(first, second));
-    store.record(other, ACTOR, UUID.randomUUID(), List.of(UUID.randomUUID()));
+    store.record(tenant, facility, ACTOR, exportId, List.of(first, second));
+    store.record(other, facility, ACTOR, UUID.randomUUID(), List.of(UUID.randomUUID()));
 
     var rows =
         admin.queryForList(
-            "select export_id, entity_type, created_by, array_to_string(record_ids, ',') as ids"
+            "select export_id, facility_id, entity_type, created_by,"
+                + " array_to_string(record_ids, ',') as ids"
                 + " from auth_service.user_access where tenant_id = ?",
             tenant);
     assertEquals(1, rows.size());
     assertEquals(exportId, rows.get(0).get("export_id"));
+    assertEquals(facility, rows.get(0).get("facility_id"));
     assertEquals("USER", rows.get(0).get("entity_type"));
     assertEquals(ACTOR, rows.get(0).get("created_by"));
     assertEquals(first + "," + second, rows.get(0).get("ids"));
     assertThrows(
-        NullPointerException.class, () -> store.record(tenant, null, exportId, List.of(first)));
+        NullPointerException.class,
+        () -> store.record(tenant, facility, null, exportId, List.of(first)));
+    assertThrows(
+        NullPointerException.class,
+        () -> store.record(tenant, null, ACTOR, exportId, List.of(first)));
   }
 
   @Test

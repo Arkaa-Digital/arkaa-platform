@@ -35,7 +35,7 @@ public final class UserDirectory implements com.arkaa.platform.security.Director
         accounts,
         audit,
         (tenant, facility, exportId, user, entityType) -> false,
-        (t, a, e, ids) -> {});
+        (t, f, a, e, ids) -> {});
   }
 
   public UserDirectory(Accounts accounts, Audit audit, ExportGate exports, ExportRecord exported) {
@@ -71,7 +71,8 @@ public final class UserDirectory implements com.arkaa.platform.security.Director
       throw new ExportRefused();
     }
     var page = list(tenant, query);
-    exported.record(tenant, actor, exportId, page.items().stream().map(Account::id).toList());
+    exported.record(
+        tenant, facility, actor, exportId, page.items().stream().map(Account::id).toList());
     return page;
   }
 
@@ -362,10 +363,13 @@ public final class UserDirectory implements com.arkaa.platform.security.Director
     boolean permits(UUID tenant, UUID facility, UUID exportId, UUID user, String entityType);
   }
 
-  /** Records the ids of the users one export page returned, with no other data. */
+  /**
+   * Records the ids of the users one export page returned, with the facility the export was checked
+   * for and no other data.
+   */
   @FunctionalInterface
   public interface ExportRecord {
-    void record(UUID tenant, UUID actor, UUID exportId, List<UUID> users);
+    void record(UUID tenant, UUID facility, UUID actor, UUID exportId, List<UUID> users);
   }
 
   /** The export id was not confirmed, or could not be checked. */
