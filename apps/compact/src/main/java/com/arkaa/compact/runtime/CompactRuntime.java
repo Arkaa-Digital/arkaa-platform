@@ -143,9 +143,7 @@ public final class CompactRuntime implements AutoCloseable {
     if (service == CompactManifest.Service.AUTH) {
       options.addAll(
           exportCheck(
-              "auth",
-              environment.getProperty("arkaa.auth.audit-service.url", ""),
-              internalAudit));
+              "auth", environment.getProperty("arkaa.auth.audit-service.url", ""), internalAudit));
     }
     if (service == CompactManifest.Service.ORGANISATION) {
       options.add("--arkaa.events.schema=organisation_service");
