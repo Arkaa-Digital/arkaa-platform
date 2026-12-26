@@ -61,6 +61,16 @@ public class CompactServiceController {
     return route("audit", request);
   }
 
+  /**
+   * Identity administration of the auth service (CORE-035, CORE-042, WEB-031): settings, user
+   * directory and identity providers keep their unprefixed paths (CORE-050); the auth service
+   * checks every permission itself; 404 when IAM is not deployed.
+   */
+  @RequestMapping("/api/v1/identity/**")
+  ResponseEntity<byte[]> identity(HttpServletRequest request) {
+    return route("auth", request);
+  }
+
   @RequestMapping("/api/{module:auth|organisation|configuration|workflow}/**")
   ResponseEntity<byte[]> route(@PathVariable String module, HttpServletRequest request) {
     int port = runtime.port(module);

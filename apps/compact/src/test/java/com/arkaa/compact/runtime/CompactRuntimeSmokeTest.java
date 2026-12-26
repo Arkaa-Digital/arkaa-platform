@@ -198,6 +198,19 @@ class CompactRuntimeSmokeTest {
           get(client, root + "/api/auth/v1/me/permissions", session, tenant, facility);
       assertEquals(403, permissions.statusCode(), permissions.body());
       assertTrue(permissions.body().contains("SESSION-ACCESS-DENIED"));
+      // CORE-050: identity administration reaches the auth service, which refuses this caller
+      // (no identity permission) with its own problem, not the runtime's catch-all refusal.
+      var identity = get(client, root + "/api/v1/identity/settings", session, tenant, facility);
+      assertEquals(403, identity.statusCode(), identity.body());
+      assertTrue(identity.body().contains("IDENTITY-ACCESS-DENIED"), identity.body());
+      var users = get(client, root + "/api/v1/identity/users", session, tenant, facility);
+      assertEquals(403, users.statusCode(), users.body());
+      assertFalse(users.body().contains("\"items\""), users.body());
+      var anonymous =
+          client.send(
+              HttpRequest.newBuilder(URI.create(root + "/api/v1/identity/settings")).GET().build(),
+              HttpResponse.BodyHandlers.ofString());
+      assertEquals(401, anonymous.statusCode(), anonymous.body());
       var profile = get(client, root + "/api/organisation/v1/profile", session, tenant, facility);
       assertEquals(200, profile.statusCode(), profile.body());
       assertTrue(profile.body().contains("Fixture Tenant"));
