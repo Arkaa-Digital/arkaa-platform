@@ -98,8 +98,7 @@ public final class OrganisationStore implements Organisation {
   }
 
   @Override
-  public void auditExport(
-      UUID exportId, UUID facilityId, String entityType, List<UUID> recordIds) {
+  public void auditExport(UUID exportId, UUID facilityId, String entityType, List<UUID> recordIds) {
     var actor = scope().actorId();
     jdbc.update(
         """
