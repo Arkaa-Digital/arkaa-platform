@@ -52,6 +52,7 @@ class IdentityConfigurationStoreTest {
         "grant select, insert, update, delete on auth_service.identity_provider_secret"
             + " to identity_runtime");
     admin.execute("grant select, insert on auth_service.audit_log to identity_runtime");
+    admin.execute("grant select, insert on auth_service.user_access to identity_runtime");
 
     var runtime = new PGSimpleDataSource();
     runtime.setURL(DATABASE.getJdbcUrl());
@@ -165,6 +166,31 @@ class IdentityConfigurationStoreTest {
                 UserDirectory.Action.ENABLE,
                 UserDirectory.Outcome.REQUESTED,
                 null));
+  }
+
+  @Test
+  void exportPages_recordOnlyUserIdsUnderTheExportIdForTheTenant() {
+    var tenant = UUID.randomUUID();
+    var other = UUID.randomUUID();
+    var exportId = UUID.randomUUID();
+    var first = UUID.randomUUID();
+    var second = UUID.randomUUID();
+
+    store.record(tenant, ACTOR, exportId, List.of(first, second));
+    store.record(other, ACTOR, UUID.randomUUID(), List.of(UUID.randomUUID()));
+
+    var rows =
+        admin.queryForList(
+            "select export_id, entity_type, created_by, array_to_string(record_ids, ',') as ids"
+                + " from auth_service.user_access where tenant_id = ?",
+            tenant);
+    assertEquals(1, rows.size());
+    assertEquals(exportId, rows.get(0).get("export_id"));
+    assertEquals("USER", rows.get(0).get("entity_type"));
+    assertEquals(ACTOR, rows.get(0).get("created_by"));
+    assertEquals(first + "," + second, rows.get(0).get("ids"));
+    assertThrows(
+        NullPointerException.class, () -> store.record(tenant, null, exportId, List.of(first)));
   }
 
   @Test

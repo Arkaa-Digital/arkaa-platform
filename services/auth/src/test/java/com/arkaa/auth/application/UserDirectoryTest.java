@@ -62,6 +62,24 @@ class UserDirectoryTest {
   }
 
   @Test
+  void exportPage_answersWithoutRowsWhenTheExportRecordCannotBeWritten() {
+    accounts.add(TENANT, account("Arjun Das", "arjun", true, false));
+    var exportId = UUID.randomUUID();
+    var unrecorded =
+        new UserDirectory(
+            accounts,
+            accounts,
+            (tenant, id, user, type) -> true,
+            (tenant, actor, id, users) -> {
+              throw new IllegalStateException("export record store unavailable");
+            });
+
+    assertThrows(
+        IllegalStateException.class,
+        () -> unrecorded.list(TENANT, ACTOR, new Query(null, null, 0, 20), exportId));
+  }
+
+  @Test
   void exportPage_isRefusedWithNothingReadForAForeignUnknownOrUncheckableId() {
     accounts.add(TENANT, account("Arjun Das", "arjun", true, false));
     var recorded = new ArrayList<List<UUID>>();

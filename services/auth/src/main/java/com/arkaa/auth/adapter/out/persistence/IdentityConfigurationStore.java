@@ -30,7 +30,8 @@ public final class IdentityConfigurationStore
     implements IdentitySettings.Store,
         IdentityProviders.Store,
         IdentityProviders.SignInSettings,
-        UserDirectory.Audit {
+        UserDirectory.Audit,
+        UserDirectory.ExportRecord {
   private static final String PROVIDER_COLUMNS =
       """
       p.id, p.display_name, p.provider_type, p.issuer, p.client_id, p.allowed_domains,
@@ -348,6 +349,35 @@ public final class IdentityConfigurationStore
             default -> action.name();
           },
           after);
+    });
+  }
+
+  /**
+   * CORE-049: records the ids of the users one export page returned under the export id, in the
+   * caller's tenant only; no names, e-mail addresses or other account data. A failure propagates,
+   * so the page is not served.
+   */
+  @Override
+  public void record(UUID tenant, UUID actor, UUID exportId, List<UUID> users) {
+    Objects.requireNonNull(tenant);
+    Objects.requireNonNull(actor, "An audit actor is required");
+    Objects.requireNonNull(exportId);
+    var returned = List.copyOf(users);
+    write.executeWithoutResult(status -> {
+      tenantScope(tenant);
+      jdbc.update(
+          """
+          INSERT INTO auth_service.user_access (
+            id, tenant_id, export_id, entity_type, record_ids, created_by, updated_by)
+          VALUES (?, ?, ?, ?, CAST(? AS uuid[]), ?, ?)
+          """,
+          ids.generate(),
+          tenant,
+          exportId,
+          UserDirectory.EXPORT_ENTITY,
+          "{" + String.join(",", returned.stream().map(UUID::toString).toList()) + "}",
+          actor,
+          actor);
     });
   }
 

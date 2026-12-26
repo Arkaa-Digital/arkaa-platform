@@ -123,8 +123,12 @@ public class AuthApplication {
     var transport = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
     var factory = new JdkClientHttpRequestFactory(transport);
     factory.setReadTimeout(Duration.ofSeconds(5));
+    // CORE-049: export pages are recorded in the tenant's user_access table; the export check
+    // stays closed until the auth service is wired to the audit service with the caller's facility.
     return new UserDirectory(
         new DirectoryAccounts(RestClient.builder().requestFactory(factory), settings.realms()),
+        store,
+        (tenant, exportId, user, entityType) -> false,
         store);
   }
 
