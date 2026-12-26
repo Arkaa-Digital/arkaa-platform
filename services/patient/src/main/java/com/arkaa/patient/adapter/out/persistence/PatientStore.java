@@ -141,6 +141,24 @@ public final class PatientStore implements Directory {
         .update();
   }
 
+  @Override
+  public void auditExport(Context c, UUID exportId, List<UUID> patients) {
+    bind(
+            c,
+            """
+            INSERT INTO patient_service.patient_access(id,tenant_id,facility_id,request_id,operation,patient_ids,export_id,created_by,updated_by)
+            VALUES(:id,:tenant,:facility,:key,'EXPORT',CAST(:patients AS uuid[]),:export,:actor,:actor)
+            """)
+        .param("id", ids.generate())
+        .param("key", c.key())
+        .param("actor", c.actor())
+        .param("export", exportId)
+        .param(
+            "patients",
+            "{" + String.join(",", patients.stream().map(UUID::toString).toList()) + "}")
+        .update();
+  }
+
   private void protect(
       JdbcClient.StatementSpec q, Context c, Kind kind, String value, String prefix) {
     var p = value == null ? null : protector.protect(c.tenant(), kind, value);

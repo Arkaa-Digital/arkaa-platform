@@ -7,6 +7,7 @@ import com.arkaa.patient.application.PatientRegistration;
 import com.arkaa.patient.application.Registration;
 import com.arkaa.patient.application.Registrations.Details;
 import com.arkaa.patient.application.Registrations.Registered;
+import com.arkaa.platform.export.ExportIdCheck;
 import com.arkaa.platform.security.RequestDataScope;
 import com.arkaa.platform.security.RequiresPermission;
 import java.util.List;
@@ -55,8 +56,11 @@ public class PatientController {
   @PostMapping("/search")
   @RequiresPermission("PAT.PATIENT.READ")
   public Directory.Page search(
-      @RequestHeader("Idempotency-Key") UUID key, @RequestBody Directory.Filter input) {
-    return operations.page(RequestDataScope.require(), key, input, false);
+      @RequestHeader("Idempotency-Key") UUID key,
+      @RequestHeader(value = ExportIdCheck.HEADER, required = false) String exportId,
+      @RequestBody Directory.Filter input) {
+    return operations.page(
+        RequestDataScope.require(), key, input, false, ExportIdCheck.header(exportId).orElse(null));
   }
 
   @PostMapping("/duplicates")
