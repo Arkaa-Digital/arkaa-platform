@@ -25,6 +25,9 @@ public interface Organisation {
   /** Claims a one-time republish run for the bound tenant; false when it was already claimed. */
   boolean claimBackfill(String name);
 
+  /** One access entry for a page served for an export: the export id and the ids returned. */
+  void auditExport(UUID exportId, String entityType, List<UUID> recordIds);
+
   record DeactivationResult(Facility facility, boolean changed) {}
 
   record ProfileInput(String legalName, String displayName, Map<String, Object> primaryContact) {

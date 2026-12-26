@@ -6,6 +6,7 @@ import com.arkaa.organisation.application.Organisation.FacilityInput;
 import com.arkaa.organisation.application.Organisation.Profile;
 import com.arkaa.organisation.application.Organisation.ProfileInput;
 import com.arkaa.organisation.application.OrganisationAdministration;
+import com.arkaa.platform.export.ExportIdCheck;
 import com.arkaa.platform.security.RequestDataScope;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import java.time.LocalDate;
@@ -62,9 +63,16 @@ public class OrganisationController {
   @GetMapping("/facilities")
   public FacilityPage search(
       @RequestParam(defaultValue = "") String search,
-      @RequestParam(defaultValue = "") String cursor) {
+      @RequestParam(defaultValue = "") String cursor,
+      @RequestHeader(value = ExportIdCheck.HEADER, required = false) String exportId) {
     requireTenant(FACILITY);
-    var rows = organisation.search(search, cursor);
+    var scope = RequestDataScope.require();
+    var rows =
+        organisation.search(
+            search,
+            cursor,
+            ExportIdCheck.header(exportId).orElse(null),
+            scope.facility() == null ? null : scope.facility().facilityId());
     boolean more = rows.size() > LIMIT;
     return new FacilityPage(
         rows.stream().limit(LIMIT).map(FacilityView::of).toList(),
