@@ -310,6 +310,27 @@ class CompactRuntimeSmokeTest {
           get(client, root + "/api/v1/patients/" + id.group(1), frontOffice, tenant, facility);
       assertEquals(200, details.statusCode(), details.body());
       assertTrue(details.body().contains("OPD00000001"), details.body());
+
+      // CORE-049: the router hands X-Export-Id to the service. No audit service runs here, so a
+      // page that carries one is refused (fail closed) while the same page without one is served.
+      String search = "{\"searchType\":\"ALL\",\"limit\":1}";
+      var listed =
+          post(client, root + "/api/v1/patients/search", readOnly, tenant, facility, search);
+      assertEquals(200, listed.statusCode(), listed.body());
+      var exported =
+          client.send(
+              HttpRequest.newBuilder(URI.create(root + "/api/v1/patients/search"))
+                  .header("Authorization", "Bearer " + readOnly)
+                  .header("X-Tenant-Id", tenant)
+                  .header("X-Facility-Id", facility)
+                  .header("Idempotency-Key", UUID.randomUUID().toString())
+                  .header("X-Export-Id", UUID.randomUUID().toString())
+                  .header("Content-Type", "application/json")
+                  .POST(HttpRequest.BodyPublishers.ofString(search))
+                  .build(),
+              HttpResponse.BodyHandlers.ofString());
+      assertEquals(403, exported.statusCode(), exported.body());
+      assertFalse(exported.body().contains("OPD00000001"), "no rows without a confirmed export");
     } finally {
       issuerServer.stop(0);
     }

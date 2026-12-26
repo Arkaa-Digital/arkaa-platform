@@ -28,6 +28,9 @@ public class CompactServiceController {
           "X-Facility-Token",
           "X-Correlation-Id",
           "Idempotency-Key",
+          // CORE-049: an export page must reach the service with its export id, which checks it
+          // with the audit service; dropped here, the page would be served as a plain list.
+          "X-Export-Id",
           "If-Match",
           "If-None-Match",
           "Content-Type",
