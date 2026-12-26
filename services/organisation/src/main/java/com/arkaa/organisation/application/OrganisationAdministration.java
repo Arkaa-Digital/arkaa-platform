@@ -17,6 +17,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,12 +33,27 @@ public class OrganisationAdministration {
   private final EventPublisher events;
   private final Clock clock;
   private final UuidV7 ids;
+  private final ExportGate exports;
 
+  /** Confirms an export id for a user, tenant and entity type (CORE-049); false refuses. */
+  @FunctionalInterface
+  public interface ExportGate {
+    boolean permits(UUID tenant, UUID facility, UUID exportId, UUID userId, String entityType);
+  }
+
+  /** Without an export check every export id is refused. */
   OrganisationAdministration(Organisation records, EventPublisher events, Clock clock) {
+    this(records, events, clock, (tenant, facility, exportId, userId, entityType) -> false);
+  }
+
+  @Autowired
+  OrganisationAdministration(
+      Organisation records, EventPublisher events, Clock clock, ExportGate exports) {
     this.records = records;
     this.events = events;
     this.clock = clock;
     this.ids = new UuidV7(clock);
+    this.exports = exports;
   }
 
   public Optional<Profile> profile() {
@@ -66,6 +83,30 @@ public class OrganisationAdministration {
       throw new Invalid("INVALID-SEARCH", "Search or cursor is invalid");
     }
     return records.search(term, cursor);
+  }
+
+  /**
+   * CORE-049: with an export id the page is read only after the export check passes (refused
+   * otherwise, nothing read), and the ids of the facilities returned are recorded under the export
+   * id; without one the list behaves as before.
+   */
+  @Transactional
+  public List<Facility> search(String term, String cursor, UUID exportId, UUID facility) {
+    if (exportId == null) {
+      return search(term, cursor);
+    }
+    if (term.length() > 200 || !cursor.matches("[A-Z0-9_-]{0,20}")) {
+      throw new Invalid("INVALID-SEARCH", "Search or cursor is invalid");
+    }
+    var scope = PersistenceContext.require();
+    if (!exports.permits(
+        scope.tenant().tenantId(), facility, exportId, scope.actorId(), "FACILITY")) {
+      throw new AccessDeniedException("Export not confirmed");
+    }
+    var rows = records.search(term, cursor);
+    records.auditExport(
+        exportId, "FACILITY", rows.stream().limit(SEARCH_PAGE - 1).map(Facility::id).toList());
+    return rows;
   }
 
   @Transactional
