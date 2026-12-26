@@ -31,7 +31,11 @@ public final class UserDirectory implements com.arkaa.platform.security.Director
 
   /** Without an export check every export id is refused (fail closed). */
   public UserDirectory(Accounts accounts, Audit audit) {
-    this(accounts, audit, (tenant, exportId, user, entityType) -> false, (t, a, e, ids) -> {});
+    this(
+        accounts,
+        audit,
+        (tenant, facility, exportId, user, entityType) -> false,
+        (t, a, e, ids) -> {});
   }
 
   public UserDirectory(Accounts accounts, Audit audit, ExportGate exports, ExportRecord exported) {
@@ -43,11 +47,12 @@ public final class UserDirectory implements com.arkaa.platform.security.Director
 
   /**
    * CORE-049: with an export id the page is read only after the audit service confirms the export
-   * belongs to the caller and tenant, names users and is recent; otherwise {@link ExportRefused}
-   * and nothing is read. The ids of the users returned (no other data) are recorded under the
-   * export id. Without an export id the list behaves as {@link #list(UUID, Query)}.
+   * belongs to the caller, tenant and facility of the request, names users and is recent;
+   * otherwise {@link ExportRefused} and nothing is read. Without a facility every export id is
+   * refused. The ids of the users returned (no other data) are recorded under the export id.
+   * Without an export id the list behaves as {@link #list(UUID, Query)}.
    */
-  public Page list(UUID tenant, UUID actor, Query query, UUID exportId) {
+  public Page list(UUID tenant, UUID actor, UUID facility, Query query, UUID exportId) {
     if (exportId == null) {
       return list(tenant, query);
     }
@@ -55,7 +60,10 @@ public final class UserDirectory implements com.arkaa.platform.security.Director
     Objects.requireNonNull(query);
     boolean permitted;
     try {
-      permitted = actor != null && exports.permits(tenant, exportId, actor, EXPORT_ENTITY);
+      permitted =
+          actor != null
+              && facility != null
+              && exports.permits(tenant, facility, exportId, actor, EXPORT_ENTITY);
     } catch (RuntimeException unavailable) {
       permitted = false;
     }
@@ -351,7 +359,7 @@ public final class UserDirectory implements com.arkaa.platform.security.Director
   /** Confirms an export id for a tenant, user and entity type (audit service); false refuses. */
   @FunctionalInterface
   public interface ExportGate {
-    boolean permits(UUID tenant, UUID exportId, UUID user, String entityType);
+    boolean permits(UUID tenant, UUID facility, UUID exportId, UUID user, String entityType);
   }
 
   /** Records the ids of the users one export page returned, with no other data. */

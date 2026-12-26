@@ -201,6 +201,14 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: X-Facility-Id
+        in: header
+        required: false
+        description: The session's selected facility. Required with X-Export-Id, which is checked
+          for this facility; an export id without it answers 403 and no rows (CORE-049).
+        schema:
+          type: string
+          format: uuid
       - name: q
         in: query
         description: Part of the name, username or e-mail.
