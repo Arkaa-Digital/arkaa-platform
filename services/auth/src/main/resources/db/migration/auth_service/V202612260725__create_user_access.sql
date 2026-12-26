@@ -3,6 +3,7 @@
 CREATE TABLE user_access (
     id uuid CONSTRAINT pk_user_access PRIMARY KEY,
     tenant_id uuid NOT NULL,
+    facility_id uuid,
     export_id uuid NOT NULL,
     entity_type varchar(40) NOT NULL,
     record_ids uuid[] NOT NULL,
