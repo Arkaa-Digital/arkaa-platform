@@ -135,6 +135,7 @@ public final class CompactRuntime implements AutoCloseable {
       options.add(trust + "password=" + tls.password());
       options.add(trust + "type=" + tls.type());
     }
+    options.addAll(serviceClients(service));
     if (service == CompactManifest.Service.ORGANISATION) {
       options.add("--arkaa.events.schema=organisation_service");
       options.add("--arkaa.events.topic=organisation.events");
@@ -149,6 +150,12 @@ public final class CompactRuntime implements AutoCloseable {
         options.add("--arkaa.patient.document-service.url=" + address(documentServer.getPort()));
         options.add("--arkaa.patient.document-service.ssl-bundle=compact-internal-trust");
       }
+      var audit = running.get(CompactManifest.Service.AUDIT);
+      var auditServer = audit == null ? null : audit.getWebServer();
+      options.addAll(
+          exportCheck(
+              environment.getProperty("arkaa.patient.audit-service.url", ""),
+              tls == null || auditServer == null ? null : address(auditServer.getPort())));
     }
     var builder = new SpringApplicationBuilder(application).registerShutdownHook(false);
     if (service == CompactManifest.Service.AUDIT) {
@@ -166,6 +173,30 @@ public final class CompactRuntime implements AutoCloseable {
       builder.environment(serviceEnvironment(environment, "arkaa.document."));
     }
     return (ServletWebServerApplicationContext) builder.run(options.toArray(String[]::new));
+  }
+
+  /**
+   * Service clients each service allow-lists (CORE-045): the audit service lets the patient service
+   * check an export id (CORE-049); every other service allows none here.
+   */
+  static List<String> serviceClients(CompactManifest.Service service) {
+    return service == CompactManifest.Service.AUDIT
+        ? List.of("--arkaa.security.service-clients.arkaa-patient-service=AUD.EXPORT.CHECK")
+        : List.of();
+  }
+
+  /**
+   * The audit address the patient service checks export ids with (CORE-049): the configured one,
+   * else the compact audit service over internal HTTPS. Without either, export ids are refused
+   * (fail closed), so no plain HTTP address is ever handed out.
+   */
+  static List<String> exportCheck(String configured, String internalAudit) {
+    if (!configured.isBlank() || internalAudit == null || !internalAudit.startsWith("https://")) {
+      return List.of();
+    }
+    return List.of(
+        "--arkaa.patient.audit-service.url=" + internalAudit,
+        "--arkaa.patient.audit-service.ssl-bundle=compact-internal-trust");
   }
 
   private static ConfigurableEnvironment serviceEnvironment(
