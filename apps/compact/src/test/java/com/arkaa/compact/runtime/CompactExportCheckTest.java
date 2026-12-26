@@ -64,7 +64,8 @@ class CompactExportCheckTest {
   @Test
   void aConfiguredAuditAddressIsKept() {
     assertEquals(
-        List.of(), CompactRuntime.exportCheck(
+        List.of(),
+        CompactRuntime.exportCheck(
             "organisation", "https://audit.example", "https://127.0.0.1:8443"));
   }
 
