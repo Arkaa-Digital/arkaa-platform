@@ -117,16 +117,15 @@ public class OrganisationAdministration {
         scope.tenant().tenantId(), facility, exportId, scope.actorId(), "FACILITY")) {
       throw new AccessDeniedException("Export not confirmed");
     }
-    return transactions.execute(
-        status -> {
-          var rows = records.search(term, cursor);
-          records.auditExport(
-              exportId,
-              facility,
-              "FACILITY",
-              rows.stream().limit(SEARCH_PAGE - 1).map(Facility::id).toList());
-          return rows;
-        });
+    return transactions.execute(status -> {
+      var rows = records.search(term, cursor);
+      records.auditExport(
+          exportId,
+          facility,
+          "FACILITY",
+          rows.stream().limit(SEARCH_PAGE - 1).map(Facility::id).toList());
+      return rows;
+    });
   }
 
   @Transactional
