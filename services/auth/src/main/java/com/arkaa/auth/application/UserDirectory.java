@@ -34,8 +34,7 @@ public final class UserDirectory implements com.arkaa.platform.security.Director
     this(accounts, audit, (tenant, exportId, user, entityType) -> false, (t, a, e, ids) -> {});
   }
 
-  public UserDirectory(
-      Accounts accounts, Audit audit, ExportGate exports, ExportRecord exported) {
+  public UserDirectory(Accounts accounts, Audit audit, ExportGate exports, ExportRecord exported) {
     this.accounts = Objects.requireNonNull(accounts);
     this.audit = Objects.requireNonNull(audit);
     this.exports = Objects.requireNonNull(exports);
@@ -64,8 +63,7 @@ public final class UserDirectory implements com.arkaa.platform.security.Director
       throw new ExportRefused();
     }
     var page = list(tenant, query);
-    exported.record(
-        tenant, actor, exportId, page.items().stream().map(Account::id).toList());
+    exported.record(tenant, actor, exportId, page.items().stream().map(Account::id).toList());
     return page;
   }
 
