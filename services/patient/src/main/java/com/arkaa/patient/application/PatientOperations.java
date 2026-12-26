@@ -16,11 +16,24 @@ public class PatientOperations {
   private final Directory records;
   private final Clock clock;
   private final UUID importer;
+  private final ExportGate exports;
 
+  /** Confirms an export id for a user, tenant and entity type (CORE-049); false refuses. */
+  @FunctionalInterface
+  public interface ExportGate {
+    boolean permits(UUID tenant, UUID facility, UUID exportId, UUID userId, String entityType);
+  }
+
+  /** Without an export check every export id is refused. */
   public PatientOperations(Directory records, Clock clock, UUID importer) {
+    this(records, clock, importer, (tenant, facility, exportId, userId, entityType) -> false);
+  }
+
+  public PatientOperations(Directory records, Clock clock, UUID importer, ExportGate exports) {
     this.records = records;
     this.clock = clock;
     this.importer = importer;
+    this.exports = exports;
   }
 
   private static Context context(RequestDataScope user, UUID key, String action) {
@@ -33,10 +46,25 @@ public class PatientOperations {
   @Transactional
   public Directory.Page page(
       RequestDataScope user, UUID key, Directory.Filter filter, boolean export) {
+    return page(user, key, filter, export, null);
+  }
+
+  /**
+   * CORE-049: with an export id the page is served only after the export check passes, and the ids
+   * returned are recorded under the export id; without one the list behaves as before.
+   */
+  @Transactional
+  public Directory.Page page(
+      RequestDataScope user, UUID key, Directory.Filter filter, boolean export, UUID exportId) {
     var c = context(user, key, "READ");
     if (export) context(user, key, "EXPORT");
+    if (exportId != null
+        && !exports.permits(c.tenant(), c.facility(), exportId, c.actor(), "PATIENT"))
+      throw new AccessDeniedException("Export not confirmed");
     var page = Directory.Page.of(records.search(c, filter), filter.limit());
-    records.audit(c, export ? "EXPORT" : "LIST", page.items().stream().map(Row::id).toList());
+    var returned = page.items().stream().map(Row::id).toList();
+    if (exportId != null) records.auditExport(c, exportId, returned);
+    else records.audit(c, export ? "EXPORT" : "LIST", returned);
     return page;
   }
 

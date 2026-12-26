@@ -59,6 +59,11 @@ class PatientRegistrationTest implements Registrations {
       }
 
       @Override
+      public void auditExport(Context c, UUID exportId, List<UUID> patients) {
+        throw new UnsupportedOperationException();
+      }
+
+      @Override
       public boolean allocated(Context c, ImportRow row) {
         throw new UnsupportedOperationException();
       }

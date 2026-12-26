@@ -14,6 +14,7 @@ import com.arkaa.patient.application.RegistrationDocuments;
 import com.arkaa.patient.application.RegistrationDocuments.DocumentServiceUnavailable;
 import com.arkaa.platform.events.EventPublisher;
 import com.arkaa.platform.events.EventingConfiguration;
+import com.arkaa.platform.export.ExportIdCheck;
 import com.arkaa.platform.persistence.PersistenceConfiguration;
 import com.arkaa.platform.security.ResourceServerConfiguration;
 import java.net.URI;
@@ -54,11 +55,25 @@ public class PatientApplication {
     return new PatientStore(jdbc, protector);
   }
 
+  /**
+   * CORE-049: list pages that carry an export id are served only after the audit service confirms
+   * it, asked with the patient service's own service credential. Without a configured audit address
+   * every export id is refused (fail closed).
+   */
   @Bean
   PatientOperations operations(
-      PatientStore store, @Value("${arkaa.patient.pipeline-actor:}") String pipeline) {
-    return new PatientOperations(
-        store, Clock.systemUTC(), pipeline.isBlank() ? null : UUID.fromString(pipeline));
+      PatientStore store,
+      DocumentServiceClient.Credentials credentials,
+      @Value("${arkaa.patient.pipeline-actor:}") String pipeline,
+      @Value("${arkaa.patient.audit-service.url:}") String audit,
+      @Value("${arkaa.patient.audit-service.ssl-bundle:}") String sslBundle,
+      SslBundles sslBundles) {
+    var importer = pipeline.isBlank() ? null : UUID.fromString(pipeline);
+    if (audit.isBlank()) return new PatientOperations(store, Clock.systemUTC(), importer);
+    var trust = sslBundle.isBlank() ? null : sslBundles.getBundle(sslBundle).createSslContext();
+    var check =
+        new ExportIdCheck(URI.create(audit), () -> credentials.forDocuments(null, null), trust);
+    return new PatientOperations(store, Clock.systemUTC(), importer, check::permits);
   }
 
   @Bean

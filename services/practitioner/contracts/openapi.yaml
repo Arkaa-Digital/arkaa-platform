@@ -18,6 +18,11 @@ paths:
         - $ref: '#/components/parameters/TenantContext'
         - $ref: '#/components/parameters/FacilityContext'
         - {in: query, name: facilityId, required: true, schema: {type: string, format: uuid}}
+        - name: X-Export-Id
+          in: header
+          required: false
+          description: Export id from registerExport (audit contract). The page is served only after the audit check passes (403 and no rows otherwise, also when the check cannot be made); the ids returned are recorded under the export id. Without it the list behaves as before (CORE-049).
+          schema: {type: string, format: uuid}
         - {in: query, name: departmentId, required: false, schema: {type: string, format: uuid}}
         - in: query
           name: type

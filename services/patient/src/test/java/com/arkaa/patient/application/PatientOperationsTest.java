@@ -18,7 +18,17 @@ import org.springframework.security.access.AccessDeniedException;
 
 class PatientOperationsTest implements Directory {
   private final UUID actor = UUID.randomUUID(), key = UUID.randomUUID();
-  private final PatientOperations service = new PatientOperations(this, Clock.systemUTC(), actor);
+  private final List<String> checks = new java.util.ArrayList<>();
+  private boolean permitted = true;
+  private final PatientOperations service =
+      new PatientOperations(
+          this,
+          Clock.systemUTC(),
+          actor,
+          (tenant, facility, export, user, type) -> {
+            checks.add(tenant + "/" + facility + "/" + export + "/" + user + "/" + type);
+            return permitted;
+          });
   private final Filter filter =
       new Filter("ALL", null, null, null, null, null, null, null, 1, null);
   private final Row row =
@@ -35,6 +45,7 @@ class PatientOperationsTest implements Directory {
           false);
   private String audit;
   private boolean failed;
+  private int searches;
 
   private RequestDataScope user(Map<String, Scope> grants) {
     return new RequestDataScope(
@@ -46,6 +57,7 @@ class PatientOperationsTest implements Directory {
   }
 
   public List<Row> search(Context c, Filter f) {
+    searches++;
     return List.of(row, row);
   }
 
@@ -56,6 +68,11 @@ class PatientOperationsTest implements Directory {
   public void audit(Context c, String operation, List<UUID> patients) {
     if (failed) throw new IllegalStateException();
     audit = operation;
+  }
+
+  public void auditExport(Context c, UUID exportId, List<UUID> patients) {
+    if (failed) throw new IllegalStateException();
+    audit = "EXPORT " + exportId + " " + patients;
   }
 
   public boolean allocated(Context c, ImportRow row) {
@@ -93,5 +110,55 @@ class PatientOperationsTest implements Directory {
     assertThrows(AccessDeniedException.class, () -> service.ingest(read, key, rowInput));
     service.ingest(user(Map.of("PAT.PATIENT.IMPORT", Scope.FACILITY)), key, rowInput);
     assertEquals("IMPORT", audit);
+  }
+
+  @Test
+  void exportIdIsCheckedBeforeServingAndRecordsTheIdsReturned() {
+    var read = user(Map.of("PAT.PATIENT.READ", Scope.FACILITY));
+    var export = UUID.randomUUID();
+    var page = service.page(read, key, filter, false, export);
+    assertEquals(1, page.items().size());
+    assertEquals(
+        List.of(
+            read.tenant().tenantId()
+                + "/"
+                + read.facility().facilityId()
+                + "/"
+                + export
+                + "/"
+                + actor
+                + "/PATIENT"),
+        checks);
+    assertEquals("EXPORT " + export + " [" + actor + "]", audit);
+  }
+
+  @Test
+  void refusedExportIdServesAndRecordsNothing() {
+    permitted = false;
+    var read = user(Map.of("PAT.PATIENT.READ", Scope.FACILITY));
+    assertThrows(
+        AccessDeniedException.class,
+        () -> service.page(read, key, filter, false, UUID.randomUUID()));
+    assertEquals(0, searches);
+    assertEquals(null, audit);
+  }
+
+  @Test
+  void withoutAnExportIdTheListBehavesAsBefore() {
+    permitted = false;
+    var read = user(Map.of("PAT.PATIENT.READ", Scope.FACILITY));
+    assertEquals(1, service.page(read, key, filter, false, null).items().size());
+    assertEquals("LIST", audit);
+    assertEquals(List.of(), checks);
+  }
+
+  @Test
+  void withoutAnExportCheckEveryExportIdIsRefused() {
+    var closed = new PatientOperations(this, Clock.systemUTC(), actor);
+    var read = user(Map.of("PAT.PATIENT.READ", Scope.FACILITY));
+    assertThrows(
+        AccessDeniedException.class,
+        () -> closed.page(read, key, filter, false, UUID.randomUUID()));
+    assertEquals(0, searches);
   }
 }

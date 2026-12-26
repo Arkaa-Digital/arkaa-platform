@@ -52,6 +52,13 @@ public class AuditApi {
     return service.export(request);
   }
 
+  @PostMapping("/exports/{exportId}/check")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void checkExport(
+      @PathVariable UUID exportId, @RequestBody AuditQueries.ExportCheck request) {
+    service.checkExport(exportId, request);
+  }
+
   @org.springframework.web.bind.annotation.ExceptionHandler(ResponseStatusException.class)
   public org.springframework.http.ProblemDetail problem(ResponseStatusException failure) {
     return failure.getBody();

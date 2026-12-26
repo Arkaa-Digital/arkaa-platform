@@ -65,6 +65,11 @@ paths:
     post:
       summary: Facility patient search
       parameters:
+        - name: X-Export-Id
+          in: header
+          required: false
+          description: Export id from registerExport (audit contract). The page is served only after the audit check passes (403 and no rows otherwise, also when the check cannot be made); the ids returned are recorded under the export id. Without it the list behaves as before (CORE-049).
+          schema: {type: string, format: uuid}
         - name: Idempotency-Key
           in: header
           required: true
@@ -581,6 +586,11 @@ paths:
       parameters:
         - {name: search, in: query, schema: {type: string, maxLength: 200}}
         - {name: cursor, in: query, schema: {type: string}}
+        - name: X-Export-Id
+          in: header
+          required: false
+          description: Export id from registerExport (audit contract). The page is served only after the audit check passes (403 and no rows otherwise, also when the check cannot be made); the ids returned are recorded under the export id. Without it the list behaves as before (CORE-049).
+          schema: {type: string, format: uuid}
       responses:
         '200':
           description: Up to 200 facilities ordered by immutable code

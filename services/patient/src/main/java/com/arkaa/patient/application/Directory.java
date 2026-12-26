@@ -145,6 +145,9 @@ public interface Directory {
 
   void audit(Context context, String operation, List<UUID> patients);
 
+  /** One access entry for a page served for an export: the export id and the ids returned. */
+  void auditExport(Context context, UUID exportId, List<UUID> patients);
+
   boolean allocated(Context context, ImportRow row);
 
   void ingest(Context context, ImportRow row);

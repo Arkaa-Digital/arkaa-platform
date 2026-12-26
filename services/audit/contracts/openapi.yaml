@@ -95,6 +95,52 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /api/v1/audit/exports/{exportId}/check:
+    post:
+      operationId: checkExport
+      description: >-
+        Service only (service credential, CORE-045) with the allow-listed operation
+        AUD.EXPORT.CHECK; user tokens are refused. The tenant is the one X-Tenant-Id names for the
+        service call. A serving service
+        calls this before it serves a list page that carries `X-Export-Id`. The export passes when
+        it exists, was registered by the named user in the named tenant for the same entity type,
+        and is less than 15 minutes old counted from registration. Returns no row data and does
+        not say which condition failed. A serving service that cannot get an answer refuses the
+        page (fail closed). After serving the page it records one EXPORT access entry with the
+        export id and the ids of the records returned (ids only, no row data).
+      parameters:
+        - name: X-Tenant-Id
+          in: header
+          required: true
+          schema: {type: string, format: uuid}
+        - name: exportId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [userId, entityType]
+              properties:
+                userId: {type: string, format: uuid}
+                entityType: {type: string, maxLength: 60}
+      responses:
+        '204':
+          description: The export id may be used for this user, tenant and entity type
+        '400':
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: Not a service caller, or the export id is unknown, another user's or tenant's, another entity type's, or expired
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
 components:
   schemas:
     Action:
@@ -110,6 +156,16 @@ components:
     bearer: {type: http, scheme: bearer}
   parameters:
     Cursor: {name: cursor, in: query, schema: {type: string}}
+    ExportId:
+      name: X-Export-Id
+      in: header
+      required: false
+      description: >-
+        Export registered with registerExport. When present, a list endpoint serves the page only
+        after checkExport passes (403 and no rows otherwise, also when the check cannot be made)
+        and records the ids of the records returned under the export id. When absent, the list
+        behaves as without an export.
+      schema: {type: string, format: uuid}
   responses:
     Page:
       description: Up to 50 events newest first
