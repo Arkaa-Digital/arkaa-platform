@@ -140,6 +140,13 @@ public final class CompactRuntime implements AutoCloseable {
     var auditServer = audit == null ? null : audit.getWebServer();
     String internalAudit =
         tls == null || auditServer == null ? null : address(auditServer.getPort());
+    if (service == CompactManifest.Service.AUTH) {
+      options.addAll(
+          exportCheck(
+              "auth",
+              environment.getProperty("arkaa.auth.audit-service.url", ""),
+              internalAudit));
+    }
     if (service == CompactManifest.Service.ORGANISATION) {
       options.add("--arkaa.events.schema=organisation_service");
       options.add("--arkaa.events.topic=organisation.events");
@@ -188,22 +195,24 @@ public final class CompactRuntime implements AutoCloseable {
   }
 
   /**
-   * Service clients each service allow-lists (CORE-045): the audit service lets the patient and
-   * organisation services check an export id (CORE-049) and nothing else; every other service
-   * allows none here.
+   * Service clients each service allow-lists (CORE-045): the audit service lets the patient,
+   * organisation and auth services check an export id (CORE-049) and nothing else; every other
+   * service allows none here.
    */
   static List<String> serviceClients(CompactManifest.Service service) {
     return service == CompactManifest.Service.AUDIT
         ? List.of(
             "--arkaa.security.service-clients.arkaa-patient-service=AUD.EXPORT.CHECK",
-            "--arkaa.security.service-clients.arkaa-organisation-service=AUD.EXPORT.CHECK")
+            "--arkaa.security.service-clients.arkaa-organisation-service=AUD.EXPORT.CHECK",
+            "--arkaa.security.service-clients.arkaa-auth-service=AUD.EXPORT.CHECK")
         : List.of();
   }
 
   /**
-   * The audit address a service ({@code patient} or {@code organisation}) checks export ids with
-   * (CORE-049): the configured one, else the compact audit service over internal HTTPS. Without
-   * either, export ids are refused (fail closed), so no plain HTTP address is ever handed out.
+   * The audit address a service ({@code patient}, {@code organisation} or {@code auth}) checks
+   * export ids with (CORE-049): the configured one, else the compact audit service over internal
+   * HTTPS. Without either, export ids are refused (fail closed), so no plain HTTP address is ever
+   * handed out.
    */
   static List<String> exportCheck(String service, String configured, String internalAudit) {
     if (!configured.isBlank() || internalAudit == null || !internalAudit.startsWith("https://")) {
