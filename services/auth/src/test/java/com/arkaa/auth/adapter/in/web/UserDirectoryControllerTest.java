@@ -183,6 +183,18 @@ class UserDirectoryControllerTest {
   }
 
   @Test
+  void anExportIdWithoutAValidFacilityAnswers403WithNoRows() {
+    var export = UUID.randomUUID().toString();
+    var missing = api.list(session(TENANT), null, null, null, null, export, null);
+    var malformed = api.list(session(TENANT), null, null, null, null, export, "not-a-facility");
+
+    assertEquals(403, missing.getStatusCode().value());
+    assertEquals(403, malformed.getStatusCode().value());
+    assertTrue(!(missing.getBody() instanceof UserDirectoryController.PageBody));
+    assertTrue(!(malformed.getBody() instanceof UserDirectoryController.PageBody));
+  }
+
+  @Test
   void listAndReadNeedTenantWideReadWhichManageDoesNotImply() {
     granted = Set.of(TenantAdministration.MANAGE);
 
