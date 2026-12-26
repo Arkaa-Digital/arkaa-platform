@@ -98,15 +98,17 @@ public final class OrganisationStore implements Organisation {
   }
 
   @Override
-  public void auditExport(UUID exportId, String entityType, List<UUID> recordIds) {
+  public void auditExport(
+      UUID exportId, UUID facilityId, String entityType, List<UUID> recordIds) {
     var actor = scope().actorId();
     jdbc.update(
         """
         INSERT INTO organisation_service.organisation_access
-          (id, tenant_id, export_id, entity_type, record_ids, created_by, updated_by)
-        VALUES (gen_random_uuid(), ?, ?, ?, CAST(? AS uuid[]), ?, ?)
+          (id, tenant_id, facility_id, export_id, entity_type, record_ids, created_by, updated_by)
+        VALUES (gen_random_uuid(), ?, ?, ?, ?, CAST(? AS uuid[]), ?, ?)
         """,
         scope().tenant().tenantId(),
+        facilityId,
         exportId,
         entityType,
         "{" + String.join(",", recordIds.stream().map(UUID::toString).toList()) + "}",

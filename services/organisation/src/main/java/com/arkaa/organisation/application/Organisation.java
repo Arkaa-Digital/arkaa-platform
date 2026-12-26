@@ -26,7 +26,7 @@ public interface Organisation {
   boolean claimBackfill(String name);
 
   /** One access entry for a page served for an export: the export id and the ids returned. */
-  void auditExport(UUID exportId, String entityType, List<UUID> recordIds);
+  void auditExport(UUID exportId, UUID facilityId, String entityType, List<UUID> recordIds);
 
   record DeactivationResult(Facility facility, boolean changed) {}
 

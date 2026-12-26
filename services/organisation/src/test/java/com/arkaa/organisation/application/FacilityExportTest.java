@@ -17,6 +17,9 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionOperations;
 
 /** CORE-049: facility list pages served for an export are checked first and audited by id. */
 class FacilityExportTest {
@@ -79,12 +82,48 @@ class FacilityExportTest {
           assertEquals(201, rows.size());
           assertEquals(1, audited.size());
           assertEquals(EXPORT, audited.getFirst()[0]);
-          assertEquals("FACILITY", audited.getFirst()[1]);
+          assertEquals(FACILITY, audited.getFirst()[1]);
+          assertEquals("FACILITY", audited.getFirst()[2]);
           @SuppressWarnings("unchecked")
-          var ids = (List<UUID>) audited.getFirst()[2];
+          var ids = (List<UUID>) audited.getFirst()[3];
           assertEquals(rows.stream().limit(200).map(Facility::id).toList(), ids);
         });
     assertEquals(List.of(TENANT, FACILITY, EXPORT, ACTOR, "FACILITY"), List.of(asked.getFirst()));
+  }
+
+  @Test
+  void theExportCheckRunsBeforeTheTransactionOpens() {
+    var open = new boolean[1];
+    var openWhenChecked = new ArrayList<Boolean>();
+    TransactionOperations transactions =
+        new TransactionOperations() {
+          @Override
+          public <T> T execute(TransactionCallback<T> action) {
+            open[0] = true;
+            try {
+              return action.doInTransaction(new SimpleTransactionStatus());
+            } finally {
+              open[0] = false;
+            }
+          }
+        };
+    var administration =
+        new OrganisationAdministration(
+            records(3),
+            event -> {},
+            Clock.systemUTC(),
+            (tenant, facility, exportId, user, type) -> {
+              openWhenChecked.add(open[0]);
+              return true;
+            },
+            transactions);
+    PersistenceContext.run(
+        new TenantContext(TENANT),
+        ACTOR,
+        () -> assertEquals(3, administration.search("", "", EXPORT, FACILITY).size()));
+    assertEquals(List.of(false), openWhenChecked);
+    assertEquals(1, searched.size());
+    assertEquals(1, audited.size());
   }
 
   @Test
