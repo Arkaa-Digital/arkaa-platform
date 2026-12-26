@@ -2,11 +2,29 @@ package com.arkaa.compact.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** CORE-049: the compact runtime wires the export id check over internal HTTPS only. */
 class CompactExportCheckTest {
+  @Test
+  void servicesStartInEnumOrderSoAuditAndDocumentPrecedePatient() {
+    var manifest =
+        new CompactManifest(
+            new LinkedHashSet<>(
+                List.of(
+                    CompactManifest.Service.PATIENT,
+                    CompactManifest.Service.DOCUMENT,
+                    CompactManifest.Service.AUDIT)));
+    assertEquals(
+        List.of(
+            CompactManifest.Service.AUDIT,
+            CompactManifest.Service.DOCUMENT,
+            CompactManifest.Service.PATIENT),
+        List.copyOf(manifest.services()));
+  }
+
   @Test
   void auditServiceAllowsOnlyThePatientServiceToCheckExports() {
     assertEquals(
