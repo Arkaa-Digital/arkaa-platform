@@ -130,7 +130,7 @@ class UserDirectoryTest {
         () -> directory.list(TENANT, ACTOR, FACILITY, query, UUID.randomUUID()));
     assertThrows(
         UserDirectory.ExportRefused.class,
-        () -> refusing.list(TENANT, null, query, UUID.randomUUID()));
+        () -> refusing.list(TENANT, null, FACILITY, query, UUID.randomUUID()));
     assertTrue(recorded.isEmpty());
   }
 
