@@ -136,9 +136,18 @@ public final class CompactRuntime implements AutoCloseable {
       options.add(trust + "type=" + tls.type());
     }
     options.addAll(serviceClients(service));
+    var audit = running.get(CompactManifest.Service.AUDIT);
+    var auditServer = audit == null ? null : audit.getWebServer();
+    String internalAudit =
+        tls == null || auditServer == null ? null : address(auditServer.getPort());
     if (service == CompactManifest.Service.ORGANISATION) {
       options.add("--arkaa.events.schema=organisation_service");
       options.add("--arkaa.events.topic=organisation.events");
+      options.addAll(
+          exportCheck(
+              "organisation",
+              environment.getProperty("arkaa.organisation.audit-service.url", ""),
+              internalAudit));
     }
     if (service == CompactManifest.Service.PATIENT) {
       options.add("--arkaa.events.schema=patient_service");
@@ -150,12 +159,11 @@ public final class CompactRuntime implements AutoCloseable {
         options.add("--arkaa.patient.document-service.url=" + address(documentServer.getPort()));
         options.add("--arkaa.patient.document-service.ssl-bundle=compact-internal-trust");
       }
-      var audit = running.get(CompactManifest.Service.AUDIT);
-      var auditServer = audit == null ? null : audit.getWebServer();
       options.addAll(
           exportCheck(
+              "patient",
               environment.getProperty("arkaa.patient.audit-service.url", ""),
-              tls == null || auditServer == null ? null : address(auditServer.getPort())));
+              internalAudit));
     }
     var builder = new SpringApplicationBuilder(application).registerShutdownHook(false);
     if (service == CompactManifest.Service.AUDIT) {
@@ -163,6 +171,10 @@ public final class CompactRuntime implements AutoCloseable {
     }
     if (service == CompactManifest.Service.AUTH) {
       builder.environment(serviceEnvironment(environment, "arkaa.auth."));
+    }
+    if (service == CompactManifest.Service.ORGANISATION) {
+      // The organisation service credential reaches only the organisation service (CORE-049).
+      builder.environment(serviceEnvironment(environment, "arkaa.organisation."));
     }
     if (service == CompactManifest.Service.PATIENT) {
       // Identifier keys reach only the patient service (CORE-040).
@@ -176,27 +188,30 @@ public final class CompactRuntime implements AutoCloseable {
   }
 
   /**
-   * Service clients each service allow-lists (CORE-045): the audit service lets the patient service
-   * check an export id (CORE-049); every other service allows none here.
+   * Service clients each service allow-lists (CORE-045): the audit service lets the patient and
+   * organisation services check an export id (CORE-049) and nothing else; every other service
+   * allows none here.
    */
   static List<String> serviceClients(CompactManifest.Service service) {
     return service == CompactManifest.Service.AUDIT
-        ? List.of("--arkaa.security.service-clients.arkaa-patient-service=AUD.EXPORT.CHECK")
+        ? List.of(
+            "--arkaa.security.service-clients.arkaa-patient-service=AUD.EXPORT.CHECK",
+            "--arkaa.security.service-clients.arkaa-organisation-service=AUD.EXPORT.CHECK")
         : List.of();
   }
 
   /**
-   * The audit address the patient service checks export ids with (CORE-049): the configured one,
-   * else the compact audit service over internal HTTPS. Without either, export ids are refused
-   * (fail closed), so no plain HTTP address is ever handed out.
+   * The audit address a service ({@code patient} or {@code organisation}) checks export ids with
+   * (CORE-049): the configured one, else the compact audit service over internal HTTPS. Without
+   * either, export ids are refused (fail closed), so no plain HTTP address is ever handed out.
    */
-  static List<String> exportCheck(String configured, String internalAudit) {
+  static List<String> exportCheck(String service, String configured, String internalAudit) {
     if (!configured.isBlank() || internalAudit == null || !internalAudit.startsWith("https://")) {
       return List.of();
     }
     return List.of(
-        "--arkaa.patient.audit-service.url=" + internalAudit,
-        "--arkaa.patient.audit-service.ssl-bundle=compact-internal-trust");
+        "--arkaa." + service + ".audit-service.url=" + internalAudit,
+        "--arkaa." + service + ".audit-service.ssl-bundle=compact-internal-trust");
   }
 
   private static ConfigurableEnvironment serviceEnvironment(

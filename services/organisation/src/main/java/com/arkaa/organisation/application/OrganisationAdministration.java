@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 @Transactional(readOnly = true)
@@ -37,6 +38,7 @@ public class OrganisationAdministration {
   private final UuidV7 ids;
   private final ExportGate exports;
   private final TransactionOperations transactions;
+  private final TransactionOperations readOnly;
 
   /** Confirms an export id for a user, tenant and entity type (CORE-049); false refuses. */
   @FunctionalInterface
@@ -67,6 +69,18 @@ public class OrganisationAdministration {
     this.ids = new UuidV7(clock);
     this.exports = exports;
     this.transactions = transactions;
+    this.readOnly = readOnly(transactions);
+  }
+
+  /** The plain list reads only; with a transaction template it runs in a read-only transaction. */
+  static TransactionOperations readOnly(TransactionOperations transactions) {
+    if (transactions instanceof TransactionTemplate template
+        && template.getTransactionManager() != null) {
+      var copy = new TransactionTemplate(template.getTransactionManager(), template);
+      copy.setReadOnly(true);
+      return copy;
+    }
+    return transactions;
   }
 
   public Optional<Profile> profile() {
@@ -107,7 +121,7 @@ public class OrganisationAdministration {
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
   public List<Facility> search(String term, String cursor, UUID exportId, UUID facility) {
     if (exportId == null) {
-      return transactions.execute(status -> search(term, cursor));
+      return readOnly.execute(status -> search(term, cursor));
     }
     if (term.length() > 200 || !cursor.matches("[A-Z0-9_-]{0,20}")) {
       throw new Invalid("INVALID-SEARCH", "Search or cursor is invalid");
