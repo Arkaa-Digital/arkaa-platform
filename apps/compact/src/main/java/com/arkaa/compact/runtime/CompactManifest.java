@@ -3,6 +3,7 @@ package com.arkaa.compact.runtime;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;
 import tools.jackson.databind.JsonNode;
@@ -22,8 +23,10 @@ record CompactManifest(Set<Service> services) {
     PATIENT
   }
 
+  /** Services iterate in enum order, the start order: audit and document before patient. */
   CompactManifest {
-    services = Set.copyOf(services);
+    services =
+        services.isEmpty() ? Set.of() : Collections.unmodifiableSet(EnumSet.copyOf(services));
   }
 
   static CompactManifest read(Path path) throws IOException {
