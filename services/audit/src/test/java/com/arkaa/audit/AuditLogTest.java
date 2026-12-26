@@ -173,14 +173,6 @@ class AuditLogTest {
   }
 
   @Test
-  void visibleHistoryAndSearch() {
-    var tenant = UUID.randomUUID();
-    var facility = UUID.randomUUID();
-    var record = UUID.randomUUID();
-    var actor = UUID.randomUUID();
-    var other = UUID.randomUUID();
-    var log = new AuditLog(runtime);
-  @Test
   void exportCheckPassesOnlyForTheRegisteringUserEntityTypeTenantAndWindow() {
     var tenant = UUID.randomUUID();
     var facility = UUID.randomUUID();
@@ -357,6 +349,14 @@ class AuditLogTest {
             .value());
   }
 
+  @Test
+  void visibleHistoryAndSearch() {
+    var tenant = UUID.randomUUID();
+    var facility = UUID.randomUUID();
+    var record = UUID.randomUUID();
+    var actor = UUID.randomUUID();
+    var other = UUID.randomUUID();
+    var log = new AuditLog(runtime);
     var scope =
         new com.arkaa.platform.security.RequestDataScope(
             new TenantContext(tenant),

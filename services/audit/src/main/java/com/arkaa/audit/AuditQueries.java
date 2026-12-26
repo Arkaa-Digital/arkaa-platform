@@ -410,7 +410,6 @@ public class AuditQueries {
                 AuditEvent.ActorType.USER, scope.facility().facilityId(), null, null, null, null)));
     return Map.of("exportId", id);
   }
-}
 
   /**
    * Passes only for a service caller holding {@code AUD.EXPORT.CHECK} when the export was
@@ -444,3 +443,4 @@ public class AuditQueries {
             Timestamp.from(now));
     if (matches == null || matches != 1) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
   }
+}
