@@ -49,7 +49,10 @@ public class AuditQueries {
   private final AuditLog log;
   private final DirectoryNames directory;
   private final Supplier<RequestDataScope> caller;
-  private final java.time.Clock clock = java.time.Clock.systemUTC();
+  private static final String EXPORT_CHECK = "AUD.EXPORT.CHECK";
+  static final java.time.Duration EXPORT_WINDOW = java.time.Duration.ofMinutes(15);
+  private final Supplier<java.util.Optional<String>> service;
+  private final java.time.Clock clock;
   private final JsonMapper json = new JsonMapper();
   private final Map<User, Name> names = new ConcurrentHashMap<>();
 
@@ -104,6 +107,14 @@ public class AuditQueries {
     }
   }
 
+  /** A serving service's check of an export id (CORE-049): the user and entity type it serves. */
+  public record ExportCheck(UUID userId, String entityType) {
+    @com.fasterxml.jackson.annotation.JsonAnySetter
+    public void reject(String key, Object value) {
+      throw new IllegalArgumentException("Unexpected export check field");
+    }
+  }
+
   @Autowired
   public AuditQueries(JdbcOperations jdbc, AuditLog log, DirectoryNames directory) {
     this(jdbc, log, directory, RequestDataScope::require);
@@ -114,10 +125,28 @@ public class AuditQueries {
       AuditLog log,
       DirectoryNames directory,
       Supplier<RequestDataScope> caller) {
+    this(
+        jdbc,
+        log,
+        directory,
+        caller,
+        com.arkaa.platform.security.ServiceCaller::current,
+        java.time.Clock.systemUTC());
+  }
+
+  AuditQueries(
+      JdbcOperations jdbc,
+      AuditLog log,
+      DirectoryNames directory,
+      Supplier<RequestDataScope> caller,
+      Supplier<java.util.Optional<String>> service,
+      java.time.Clock clock) {
     this.jdbc = jdbc;
     this.log = log;
     this.directory = directory;
     this.caller = caller;
+    this.service = service;
+    this.clock = clock;
   }
 
   private static String permission(String type) {
@@ -382,3 +411,36 @@ public class AuditQueries {
     return Map.of("exportId", id);
   }
 }
+
+  /**
+   * Passes only for a service caller holding {@code AUD.EXPORT.CHECK} when the export was
+   * registered from a screen by the given user in the caller's tenant, for the same entity type,
+   * less than 15 minutes ago. Every other case is 403 without saying which condition failed.
+   */
+  public void checkExport(UUID exportId, ExportCheck request) {
+    if (service.get().isEmpty() || !allowed(EXPORT_CHECK))
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    if (exportId == null) throw invalid("exportId");
+    if (request == null || request.userId() == null) throw invalid("userId");
+    if (request.entityType() == null
+        || request.entityType().isBlank()
+        || request.entityType().length() > 60) throw invalid("entityType");
+    var now = clock.instant();
+    var matches =
+        jdbc.queryForObject(
+            """
+            select count(*) from audit_service.audit_log
+            where tenant_id=? and id=? and entity_id=? and action='EXPORT' and actor_type='USER'
+              and actor_user_id=? and entity_type=? and occurred_at>? and occurred_at<=?
+              and after_json->>'_source'='SCREEN'
+            """,
+            Integer.class,
+            caller.get().tenant().tenantId(),
+            exportId,
+            exportId,
+            request.userId(),
+            request.entityType(),
+            Timestamp.from(now.minus(EXPORT_WINDOW)),
+            Timestamp.from(now));
+    if (matches == null || matches != 1) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+  }

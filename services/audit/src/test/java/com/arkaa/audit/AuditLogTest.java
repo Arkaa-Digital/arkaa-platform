@@ -180,6 +180,183 @@ class AuditLogTest {
     var actor = UUID.randomUUID();
     var other = UUID.randomUUID();
     var log = new AuditLog(runtime);
+  @Test
+  void exportCheckPassesOnlyForTheRegisteringUserEntityTypeTenantAndWindow() {
+    var tenant = UUID.randomUUID();
+    var facility = UUID.randomUUID();
+    var actor = UUID.randomUUID();
+    var registrant =
+        new com.arkaa.platform.security.RequestDataScope(
+            new TenantContext(tenant),
+            new com.arkaa.kernel.domain.FacilityContext(facility),
+            actor,
+            null,
+            Map.of(
+                "PAT.PATIENT.EXPORT", com.arkaa.platform.security.RequestDataScope.Scope.TENANT));
+    var service =
+        new com.arkaa.platform.security.RequestDataScope(
+            new TenantContext(tenant),
+            new com.arkaa.kernel.domain.FacilityContext(facility),
+            UUID.randomUUID(),
+            null,
+            Map.of("AUD.EXPORT.CHECK", com.arkaa.platform.security.RequestDataScope.Scope.TENANT));
+    var noGrant =
+        new com.arkaa.platform.security.RequestDataScope(
+            new TenantContext(tenant),
+            new com.arkaa.kernel.domain.FacilityContext(facility),
+            UUID.randomUUID(),
+            null,
+            Map.of());
+    var now = Instant.now();
+    database.execute("call audit_service.create_month(date_trunc('month', now())::date)");
+    var log = new AuditLog(runtime);
+    var registered = new java.util.concurrent.atomic.AtomicReference<UUID>();
+    inTenant(
+        tenant,
+        actor,
+        () ->
+            registered.set(
+                new AuditQueries(
+                        runtime,
+                        log,
+                        (t, u) -> "Editor",
+                        () -> registrant,
+                        java.util.Optional::empty,
+                        java.time.Clock.fixed(now, ZoneOffset.UTC))
+                    .export(
+                        new AuditQueries.Export(
+                            "PAT.S02",
+                            "PAT",
+                            "PATIENT",
+                            "ALL_MATCHING",
+                            Map.of(),
+                            null,
+                            1234,
+                            "CSV"))
+                    .get("exportId")));
+    var exportId = registered.get();
+    java.util.function.BiFunction<
+            java.util.function.Supplier<com.arkaa.platform.security.RequestDataScope>,
+            Instant,
+            AuditQueries>
+        checker =
+            (scope, at) ->
+                new AuditQueries(
+                    runtime,
+                    log,
+                    (t, u) -> "Editor",
+                    scope,
+                    () -> java.util.Optional.of("patient-service"),
+                    java.time.Clock.fixed(at, ZoneOffset.UTC));
+    var minute = java.time.Duration.ofMinutes(1);
+    inTenant(
+        tenant,
+        actor,
+        () -> {
+          checker
+              .apply(() -> service, now.plus(minute.multipliedBy(14)))
+              .checkExport(exportId, new AuditQueries.ExportCheck(actor, "PATIENT"));
+          assertForbidden(
+              () ->
+                  checker
+                      .apply(() -> service, now)
+                      .checkExport(
+                          exportId, new AuditQueries.ExportCheck(UUID.randomUUID(), "PATIENT")));
+          assertForbidden(
+              () ->
+                  checker
+                      .apply(() -> service, now)
+                      .checkExport(exportId, new AuditQueries.ExportCheck(actor, "DEPARTMENT")));
+          assertForbidden(
+              () ->
+                  checker
+                      .apply(() -> service, now)
+                      .checkExport(
+                          UUID.randomUUID(), new AuditQueries.ExportCheck(actor, "PATIENT")));
+          assertForbidden(
+              () ->
+                  checker
+                      .apply(() -> service, now.plus(minute.multipliedBy(15)))
+                      .checkExport(exportId, new AuditQueries.ExportCheck(actor, "PATIENT")));
+          assertForbidden(
+              () ->
+                  checker
+                      .apply(() -> noGrant, now)
+                      .checkExport(exportId, new AuditQueries.ExportCheck(actor, "PATIENT")));
+          assertForbidden(
+              () ->
+                  new AuditQueries(
+                          runtime,
+                          log,
+                          (t, u) -> "Editor",
+                          () -> service,
+                          java.util.Optional::empty,
+                          java.time.Clock.fixed(now, ZoneOffset.UTC))
+                      .checkExport(exportId, new AuditQueries.ExportCheck(actor, "PATIENT")));
+        });
+    var otherTenant = UUID.randomUUID();
+    var elsewhere =
+        new com.arkaa.platform.security.RequestDataScope(
+            new TenantContext(otherTenant),
+            new com.arkaa.kernel.domain.FacilityContext(facility),
+            UUID.randomUUID(),
+            null,
+            Map.of("AUD.EXPORT.CHECK", com.arkaa.platform.security.RequestDataScope.Scope.TENANT));
+    inTenant(
+        otherTenant,
+        actor,
+        () ->
+            assertForbidden(
+                () ->
+                    checker
+                        .apply(() -> elsewhere, now)
+                        .checkExport(exportId, new AuditQueries.ExportCheck(actor, "PATIENT"))));
+  }
+
+  @Test
+  void exportCheckRejectsAMalformedRequest() {
+    var scope =
+        new com.arkaa.platform.security.RequestDataScope(
+            new TenantContext(UUID.randomUUID()),
+            new com.arkaa.kernel.domain.FacilityContext(UUID.randomUUID()),
+            UUID.randomUUID(),
+            null,
+            Map.of("AUD.EXPORT.CHECK", com.arkaa.platform.security.RequestDataScope.Scope.TENANT));
+    var api =
+        new AuditQueries(
+            runtime,
+            new AuditLog(runtime),
+            (t, u) -> "Editor",
+            () -> scope,
+            () -> java.util.Optional.of("patient-service"),
+            java.time.Clock.systemUTC());
+    var id = UUID.randomUUID();
+    assertEquals(
+        400,
+        assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> api.checkExport(id, new AuditQueries.ExportCheck(null, "PATIENT")))
+            .getStatusCode()
+            .value());
+    assertEquals(
+        400,
+        assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () ->
+                    api.checkExport(
+                        id, new AuditQueries.ExportCheck(UUID.randomUUID(), "x".repeat(61))))
+            .getStatusCode()
+            .value());
+  }
+
+  private static void assertForbidden(org.junit.jupiter.api.function.Executable call) {
+    assertEquals(
+        403,
+        assertThrows(org.springframework.web.server.ResponseStatusException.class, call)
+            .getStatusCode()
+            .value());
+  }
+
     var scope =
         new com.arkaa.platform.security.RequestDataScope(
             new TenantContext(tenant),
