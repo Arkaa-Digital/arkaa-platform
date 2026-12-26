@@ -383,6 +383,35 @@ public final class IdentityConfigurationStore
     });
   }
 
+  /**
+   * CORE-049: audits a refused export id in the account audit of the caller's tenant: the export id
+   * and the request facility only, no rows and no account data.
+   */
+  @Override
+  public void refused(UUID tenant, UUID facility, UUID actor, UUID exportId) {
+    Objects.requireNonNull(tenant);
+    Objects.requireNonNull(actor, "An audit actor is required");
+    Objects.requireNonNull(exportId);
+    var after =
+        facility == null
+            ? "{\"outcome\":\"REFUSED\"}"
+            : "{\"outcome\":\"REFUSED\",\"facility\":\"" + facility + "\"}";
+    write.executeWithoutResult(status -> {
+      tenantScope(tenant);
+      jdbc.update(
+          """
+          INSERT INTO auth_service.audit_log (
+            id, tenant_id, created_by, entity_type, entity_id, action, after_value)
+          VALUES (?, ?, ?, 'USER_EXPORT', ?, 'EXPORT_REFUSED', ?::jsonb)
+          """,
+          ids.generate(),
+          tenant,
+          actor,
+          exportId,
+          after);
+    });
+  }
+
   private void auditProvider(
       UUID tenant, UUID actor, UUID id, String action, String before, String after) {
     jdbc.update(

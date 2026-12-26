@@ -68,12 +68,28 @@ public final class UserDirectory implements com.arkaa.platform.security.Director
       permitted = false;
     }
     if (!permitted) {
+      refused(tenant, facility, actor, exportId);
       throw new ExportRefused();
     }
     var page = list(tenant, query);
     exported.record(
         tenant, facility, actor, exportId, page.items().stream().map(Account::id).toList());
     return page;
+  }
+
+  /**
+   * Audits a refused export id for the caller; the refusal stands even when it cannot be audited,
+   * and a request without an actor has no one to audit.
+   */
+  private void refused(UUID tenant, UUID facility, UUID actor, UUID exportId) {
+    if (actor == null) {
+      return;
+    }
+    try {
+      exported.refused(tenant, facility, actor, exportId);
+    } catch (RuntimeException unaudited) {
+      // Fail closed: the export stays refused and nothing is read.
+    }
   }
 
   /** Most accounts whose lock state one list request reads when it filters by lock state. */
@@ -370,6 +386,9 @@ public final class UserDirectory implements com.arkaa.platform.security.Director
   @FunctionalInterface
   public interface ExportRecord {
     void record(UUID tenant, UUID facility, UUID actor, UUID exportId, List<UUID> users);
+
+    /** Audits a refused export id (no rows were read); the facility may be missing. */
+    default void refused(UUID tenant, UUID facility, UUID actor, UUID exportId) {}
   }
 
   /** The export id was not confirmed, or could not be checked. */

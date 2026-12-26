@@ -106,6 +106,54 @@ class UserDirectoryTest {
   }
 
   @Test
+  void exportPage_refusalIsAuditedForTheCallerAndStandsWhenTheAuditFails() {
+    var refusals = new ArrayList<String>();
+    var auditing =
+        new UserDirectory.ExportRecord() {
+          @Override
+          public void record(
+              UUID tenant, UUID facility, UUID actor, UUID exportId, List<UUID> users) {
+            refusals.add("record");
+          }
+
+          @Override
+          public void refused(UUID tenant, UUID facility, UUID actor, UUID exportId) {
+            refusals.add(tenant + " " + facility + " " + actor + " " + exportId);
+          }
+        };
+    var exportId = UUID.randomUUID();
+    var query = new Query(null, null, 0, 20);
+    var refusing = new UserDirectory(accounts, accounts, (t, f, id, u, type) -> false, auditing);
+
+    assertThrows(
+        UserDirectory.ExportRefused.class,
+        () -> refusing.list(TENANT, ACTOR, FACILITY, query, exportId));
+    assertThrows(
+        UserDirectory.ExportRefused.class,
+        () -> refusing.list(TENANT, null, FACILITY, query, exportId));
+    assertEquals(List.of(TENANT + " " + FACILITY + " " + ACTOR + " " + exportId), refusals);
+
+    var unaudited =
+        new UserDirectory(
+            accounts,
+            accounts,
+            (t, f, id, u, type) -> false,
+            new UserDirectory.ExportRecord() {
+              @Override
+              public void record(
+                  UUID tenant, UUID facility, UUID actor, UUID exportId, List<UUID> users) {}
+
+              @Override
+              public void refused(UUID tenant, UUID facility, UUID actor, UUID exportId) {
+                throw new IllegalStateException("account audit unavailable");
+              }
+            });
+    assertThrows(
+        UserDirectory.ExportRefused.class,
+        () -> unaudited.list(TENANT, ACTOR, null, query, exportId));
+  }
+
+  @Test
   void exportPage_isRefusedWithNothingReadForAForeignUnknownOrUncheckableId() {
     accounts.add(TENANT, account("Arjun Das", "arjun", true, false));
     var recorded = new ArrayList<List<UUID>>();

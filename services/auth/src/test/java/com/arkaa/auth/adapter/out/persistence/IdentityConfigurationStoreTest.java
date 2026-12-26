@@ -14,6 +14,7 @@ import com.arkaa.auth.domain.ProviderConfiguration;
 import com.arkaa.auth.domain.SignInOptions;
 import com.arkaa.platform.persistence.ServiceMigrations;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -198,6 +199,36 @@ class IdentityConfigurationStoreTest {
     assertThrows(
         NullPointerException.class,
         () -> store.record(tenant, null, ACTOR, exportId, List.of(first)));
+  }
+
+  @Test
+  void refusedExports_areAuditedWithTheExportIdAndFacilityOnly() {
+    var tenant = UUID.randomUUID();
+    var facility = UUID.randomUUID();
+    var exportId = UUID.randomUUID();
+    var noFacility = UUID.randomUUID();
+
+    store.refused(tenant, facility, ACTOR, exportId);
+    store.refused(tenant, null, ACTOR, noFacility);
+    store.refused(UUID.randomUUID(), facility, ACTOR, UUID.randomUUID());
+
+    var rows =
+        admin.queryForList(
+            "select entity_type, entity_id, created_by, action, after_value::text as after"
+                + " from auth_service.audit_log where tenant_id = ?",
+            tenant);
+    assertEquals(2, rows.size());
+    var after = new HashMap<Object, Object>();
+    rows.forEach(row -> after.put(row.get("entity_id"), row.get("after")));
+    assertEquals("{\"outcome\": \"REFUSED\"}", after.get(noFacility));
+    assertEquals(
+        "{\"outcome\": \"REFUSED\", \"facility\": \"" + facility + "\"}", after.get(exportId));
+    for (var row : rows) {
+      assertEquals("USER_EXPORT", row.get("entity_type"));
+      assertEquals("EXPORT_REFUSED", row.get("action"));
+      assertEquals(ACTOR, row.get("created_by"));
+    }
+    assertThrows(NullPointerException.class, () -> store.refused(tenant, facility, null, exportId));
   }
 
   @Test
