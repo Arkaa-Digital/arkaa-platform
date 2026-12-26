@@ -16,6 +16,8 @@ import java.util.regex.Pattern;
  * web adapter (tenant-wide read for lists, tenant-wide manage for actions).
  */
 public final class UserDirectory implements com.arkaa.platform.security.DirectoryNames {
+  private static final System.Logger LOG = System.getLogger(UserDirectory.class.getName());
+
   @Override
   public String displayName(UUID tenant, UUID user) {
     return accounts.find(tenant, user).map(Account::name).orElse("Former user");
@@ -88,7 +90,8 @@ public final class UserDirectory implements com.arkaa.platform.security.Director
     try {
       exported.refused(tenant, facility, actor, exportId);
     } catch (RuntimeException unaudited) {
-      // Fail closed: the export stays refused and nothing is read.
+      // Fail closed: the export stays refused and nothing is read. The warning carries no ids.
+      LOG.log(System.Logger.Level.WARNING, "A refused user export could not be audited");
     }
   }
 
