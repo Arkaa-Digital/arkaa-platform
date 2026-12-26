@@ -48,12 +48,15 @@ class CompactMigrationsTest {
               Integer.class);
       assertTrue(applied > 0, schema);
     }
-    assertEquals(
-        "audit_service_owner",
-        sql.queryForObject(
-            "SELECT tableowner FROM pg_tables"
-                + " WHERE schemaname = 'audit_service' AND tablename = 'audit_log'",
-            String.class));
+    for (String schema : migrated) {
+      // Every table, the Flyway history included, belongs to the schema's owner role.
+      assertEquals(
+          List.of(schema + "_owner"),
+          sql.queryForList(
+              "SELECT DISTINCT tableowner::text FROM pg_tables WHERE schemaname = ?",
+              String.class,
+              schema));
+    }
     // Change capture comes with every service but audit (platform ServiceMigrations).
     assertFalse(exists(sql, "audit_service.audit_pending"));
     assertTrue(exists(sql, "organisation_service.audit_pending"));
@@ -97,6 +100,31 @@ class CompactMigrationsTest {
     var refused =
         assertThrows(IllegalStateException.class, () -> CompactMigrations.migrate(missing));
     assertTrue(refused.getMessage().contains("arkaa.compact.migration.url"), refused.getMessage());
+  }
+
+  @Test
+  void aMigrationUrlCannotCarryCredentialsOrOptions(@TempDir Path directory) throws Exception {
+    for (String url :
+        List.of(
+            "jdbc:postgresql://db:5432/arkaa?options=-c%20role%3Dpostgres",
+            "jdbc:postgresql://db:5432/arkaa?sslmode=require&password=secret",
+            "jdbc:postgresql://db:5432/arkaa?USER=postgres")) {
+      var settings = settings(manifest(directory, "[TEN]"), true);
+      settings
+          .getPropertySources()
+          .addFirst(new MapPropertySource("url", Map.of("arkaa.compact.migration.url", url)));
+      var refused =
+          assertThrows(IllegalArgumentException.class, () -> CompactMigrations.migrate(settings));
+      assertFalse(refused.getMessage().contains("secret"), refused.getMessage());
+    }
+  }
+
+  @Test
+  void onlyPlainPostgresUrlsAreAccepted() {
+    assertTrue(CompactMigrations.safe("jdbc:postgresql://db:5432/arkaa"));
+    assertTrue(CompactMigrations.safe("jdbc:postgresql://db:5432/arkaa?sslmode=verify-full"));
+    assertFalse(CompactMigrations.safe("jdbc:mysql://db/arkaa"));
+    assertFalse(CompactMigrations.safe("jdbc:postgresql://db/arkaa?Options=-c%20role%3Dx"));
   }
 
   @Test
