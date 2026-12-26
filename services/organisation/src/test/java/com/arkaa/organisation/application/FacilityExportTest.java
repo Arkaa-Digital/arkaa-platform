@@ -1,6 +1,7 @@
 package com.arkaa.organisation.application;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -17,9 +18,13 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.AbstractPlatformTransactionManager;
+import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** CORE-049: facility list pages served for an export are checked first and audited by id. */
 class FacilityExportTest {
@@ -161,5 +166,52 @@ class FacilityExportTest {
         ACTOR,
         () -> assertEquals(3, administration.search("", "", null, FACILITY).size()));
     assertTrue(audited.isEmpty());
+  }
+
+  private static final class RecordingManager extends AbstractPlatformTransactionManager {
+    final List<Boolean> readOnly = new ArrayList<>();
+
+    @Override
+    protected Object doGetTransaction() {
+      return new Object();
+    }
+
+    @Override
+    protected void doBegin(Object transaction, TransactionDefinition definition) {
+      readOnly.add(definition.isReadOnly());
+    }
+
+    @Override
+    protected void doCommit(DefaultTransactionStatus status) {}
+
+    @Override
+    protected void doRollback(DefaultTransactionStatus status) {}
+  }
+
+  @Test
+  void thePlainListRunsReadOnlyAndTheExportPageReadWrite() {
+    var manager = new RecordingManager();
+    var administration =
+        new OrganisationAdministration(
+            records(3),
+            event -> {},
+            Clock.systemUTC(),
+            (tenant, facility, exportId, user, type) -> true,
+            new TransactionTemplate(manager));
+    PersistenceContext.run(
+        new TenantContext(TENANT),
+        ACTOR,
+        () -> {
+          assertEquals(3, administration.search("", "", null, FACILITY).size());
+          assertEquals(3, administration.search("", "", EXPORT, FACILITY).size());
+        });
+    assertEquals(List.of(true, false), manager.readOnly);
+    assertEquals(1, audited.size());
+  }
+
+  @Test
+  void withoutATransactionTemplateTheSameOperationsAreUsed() {
+    var none = TransactionOperations.withoutTransaction();
+    assertSame(none, OrganisationAdministration.readOnly(none));
   }
 }

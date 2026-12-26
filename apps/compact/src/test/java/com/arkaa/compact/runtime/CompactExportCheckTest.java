@@ -26,9 +26,11 @@ class CompactExportCheckTest {
   }
 
   @Test
-  void auditServiceAllowsOnlyThePatientServiceToCheckExports() {
+  void auditServiceAllowsOnlyThePatientAndOrganisationServicesToCheckExports() {
     assertEquals(
-        List.of("--arkaa.security.service-clients.arkaa-patient-service=AUD.EXPORT.CHECK"),
+        List.of(
+            "--arkaa.security.service-clients.arkaa-patient-service=AUD.EXPORT.CHECK",
+            "--arkaa.security.service-clients.arkaa-organisation-service=AUD.EXPORT.CHECK"),
         CompactRuntime.serviceClients(CompactManifest.Service.AUDIT));
   }
 
@@ -47,18 +49,29 @@ class CompactExportCheckTest {
         List.of(
             "--arkaa.patient.audit-service.url=https://127.0.0.1:8443",
             "--arkaa.patient.audit-service.ssl-bundle=compact-internal-trust"),
-        CompactRuntime.exportCheck("", "https://127.0.0.1:8443"));
+        CompactRuntime.exportCheck("patient", "", "https://127.0.0.1:8443"));
+  }
+
+  @Test
+  void organisationServiceChecksExportsWithTheInternalAuditServiceOverHttps() {
+    assertEquals(
+        List.of(
+            "--arkaa.organisation.audit-service.url=https://127.0.0.1:8443",
+            "--arkaa.organisation.audit-service.ssl-bundle=compact-internal-trust"),
+        CompactRuntime.exportCheck("organisation", "", "https://127.0.0.1:8443"));
   }
 
   @Test
   void aConfiguredAuditAddressIsKept() {
     assertEquals(
-        List.of(), CompactRuntime.exportCheck("https://audit.example", "https://127.0.0.1:8443"));
+        List.of(),
+        CompactRuntime.exportCheck(
+            "organisation", "https://audit.example", "https://127.0.0.1:8443"));
   }
 
   @Test
   void withoutInternalHttpsOrAnAuditServiceExportIdsStayRefused() {
-    assertEquals(List.of(), CompactRuntime.exportCheck("", null));
-    assertEquals(List.of(), CompactRuntime.exportCheck("", "http://127.0.0.1:8080"));
+    assertEquals(List.of(), CompactRuntime.exportCheck("organisation", "", null));
+    assertEquals(List.of(), CompactRuntime.exportCheck("patient", "", "http://127.0.0.1:8080"));
   }
 }
