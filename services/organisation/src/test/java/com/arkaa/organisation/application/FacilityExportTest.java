@@ -28,6 +28,15 @@ class FacilityExportTest {
   private final List<Object[]> audited = new ArrayList<>();
   private final List<String> searched = new ArrayList<>();
 
+  private static Facility facility(int i) {
+    return new Facility(
+        UUID.randomUUID(),
+        new FacilityInput("F" + i, "Facility " + i, "CLINIC", Map.of(), "29", "Asia/Kolkata", null),
+        "ACTIVE",
+        null,
+        0);
+  }
+
   private Organisation records(int rows) {
     return (Organisation)
         Proxy.newProxyInstance(
@@ -37,23 +46,7 @@ class FacilityExportTest {
                 switch (method.getName()) {
                   case "search" -> {
                     searched.add((String) args[0]);
-                    yield IntStream.range(0, rows)
-                        .mapToObj(
-                            i ->
-                                new Facility(
-                                    UUID.randomUUID(),
-                                    new FacilityInput(
-                                        "F" + i,
-                                        "Facility " + i,
-                                        "CLINIC",
-                                        Map.of(),
-                                        "29",
-                                        "Asia/Kolkata",
-                                        null),
-                                    "ACTIVE",
-                                    null,
-                                    0))
-                        .toList();
+                    yield IntStream.range(0, rows).mapToObj(FacilityExportTest::facility).toList();
                   }
                   case "auditExport" -> {
                     audited.add(args);
@@ -110,8 +103,7 @@ class FacilityExportTest {
 
   @Test
   void withoutAnExportCheckEveryExportIdIsRefused() {
-    var administration =
-        new OrganisationAdministration(records(3), event -> {}, Clock.systemUTC());
+    var administration = new OrganisationAdministration(records(3), event -> {}, Clock.systemUTC());
     PersistenceContext.run(
         new TenantContext(TENANT),
         ACTOR,
